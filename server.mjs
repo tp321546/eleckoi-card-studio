@@ -15804,7 +15804,25 @@ const server = createServer(async (req, res) => {
         const params = existsSync(PARAMS) ? JSON.parse(readFileSync(PARAMS, 'utf8')) : null
         return json(res, 200, { ok: true, project: PROJECT, vault: VAULT, entries, runtime, params,
           创建配置: readJson(join(VAULT, 'creation.json'), null),
-          版本: 版本, 戳: 当前页面戳() })
+          版本: 版本, 戳: 当前页面戳(),
+          一键制卡与流程入口: {
+            极简一键制卡页: '/?mobile=1',
+            PC顶栏按钮: '#ms-enter-simple-btn（✨ 一键制卡 / 诊断改卡）',
+            六步世界构筑流水线: [
+              '1.判定世界构筑策略（相似世界观扩展 / 全新造一个世界）',
+              '2.世界总架构师（核心法则/成长/属性/元素克制/地理）',
+              '3.战斗与数值设计师（职业/招式/功法/装备/道具/特殊规则，40种真实引擎效果原子）',
+              '4.叙事与活人编剧（队友对手/可玩事件/第一屏开场白）',
+              '5.四角色世界评审会交叉质检与冲突仲裁',
+              '6.写入独立工程并完成引擎硬体检',
+            ],
+            接口: {
+              模型与DSH思考等级: 'GET /api/mobile/models | POST /api/mobile/models/select',
+              一键制卡: 'POST /api/mobile/world-job/start | GET /api/mobile/world-job | POST /api/mobile/world-job/retry | POST /api/mobile/world-job/reset',
+              无损读卡诊断改卡: 'GET /api/mobile/characters | POST /api/mobile/characters/load | POST /api/mobile/characters/diagnose | POST /api/mobile/characters/chat-edit | POST /api/mobile/characters/undo | POST /api/mobile/characters/import-new',
+              全部制卡流程与Skill: 'GET /api/ai/workflow-guide?format=md | ?doc=SKILL.md | ?doc=世界构筑与多AI协作制卡流程.md',
+            },
+          } })
       }
       /* 导出严格模式的只读身份端点：在第一次写之前核实「这是本次工程」。 */
       if (path === '/api/export-identity' && req.method === 'GET') {

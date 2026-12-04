@@ -460,43 +460,58 @@ console.log('装好了。')
 console.log('')
 console.log('================ 最后一步 ================')
 console.log('')
-/* ---- 顺手写配置 ---- */
+/* ---- 顺手写配置（严禁把 Temp / 压缩软件临时预览目录写进 root，防止清理丢卡） ---- */
+function 是临时解压目录(r) {
+  const s = String(r || '').replace(/\//g, '\\')
+  if (!s) return false
+  return /\\AppData\\Local\\Temp\\/i.test(s)
+    || /360zip\$Temp|Rar\$|7zO[0-9A-Fa-f]+|WinRAR|Bandizip\\Temp|\\Temp\\pk\d+/i.test(s)
+}
 const CFG = path.join(path.dirname(path.dirname(PROFILE)), 'eleckoi-card-runtime.json')
-if (工作室) {
+if (工作室 || existsSync(CFG)) {
   try {
     let 旧 = null
     try { 旧 = JSON.parse(readFileSync(CFG, 'utf8')) } catch (e) {}
+    const 传入是临时 = 工作室 && 是临时解压目录(工作室)
+    const 旧是临时 = 旧 && typeof 旧.root === 'string' && 是临时解压目录(旧.root)
+    let 安全根 = 传入是临时 ? '' : (工作室 || (旧 && !旧是临时 ? 旧.root : '') || '')
+    if (传入是临时) {
+      console.log('⚠️  检测到你在压缩软件临时目录中直接运行安装（' + 工作室 + '）')
+      console.log('   已自动改用插件自带的持久工作室目录（root 置空），防止临时文件清理导致丢卡。')
+    } else if (旧是临时 && !工作室) {
+      console.log('⚠️  检测到旧配置指向临时目录（' + 旧.root + '），已自动清理为插件自带持久工作室目录。')
+    }
     /* **合并不覆盖** —— 人家可能已经配好了 byCharacter。
        整个覆盖会把那些映射冲掉，表现是「玩 A 卡却读了 B 卡的设定」，而且不报错。 */
     const 新配 = Object.assign({}, 旧 || {}, {
-      root: 工作室,
+      root: 安全根,
       strict: true,
       studio: Object.assign({ autoStart: true, openBrowser: false, port: 7317, maxRestarts: 3 }, (旧 && 旧.studio) || {})
     })
-    if (!新配.project) {
+    if (!新配.project && 安全根) {
       let 挑 = ''
       try {
-        const ps = readdirSync(path.join(工作室, 'projects'))
-        挑 = ps.filter(function (x) { return existsSync(path.join(工作室, 'projects', x, 'vault', 'card.json')) })[0] || ps[0] || ''
+        const ps = readdirSync(path.join(安全根, 'projects'))
+        挑 = ps.filter(function (x) { return existsSync(path.join(安全根, 'projects', x, 'vault', 'card.json')) })[0] || ps[0] || ''
       } catch (e) {}
       新配.project = 挑
     }
     writeFileSync(CFG, JSON.stringify(新配, null, 2) + '\n', 'utf8')
     console.log('配置写好了：' + CFG)
-    console.log('   工作室目录：' + 工作室)
-    console.log('   默认工程：' + (新配.project || '(没找到)'))
+    console.log('   工作室目录：' + (安全根 || '（自动使用插件自带持久工作室目录）'))
+    console.log('   默认工程：' + (新配.project || '(自动选择)'))
   } catch (e) {
     console.error('')
     console.error('✗ 插件装好了，但**写配置失败** —— 卡在：写 ' + CFG)
     console.error('  原始错误：' + ((e && (e.code ? e.code + ' ' : '') + (e.message || String(e))) || '(没有错误信息)'))
-    console.error('  插件本身是好的；配置请手工填：{ "root": "...", "project": "...", "strict": true }')
+    console.error('  插件本身是好的；配置请手工填：{ "root": "", "project": "", "strict": true }')
     process.exit(1)
   }
 } else {
   console.log('**还差一步：写配置文件**')
   console.log('   ' + CFG)
   console.log('')
-  console.log('   { "root": "你的工作室目录", "project": "工程名", "strict": true }')
+  console.log('   { "root": "", "project": "", "strict": true }')
 }
 console.log('')
 console.log('然后【重启 ElecKoi】。')

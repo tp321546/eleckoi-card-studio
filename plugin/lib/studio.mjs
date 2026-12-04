@@ -710,11 +710,21 @@ export function makeStudio(cfg, log) {
      否则用插件自带的 工作室/（别人装插件也带得走）。
      cfg 用 typeof 兜一下，免得这个作用域里根本没有它。
      ============================================================ */
+  const 是临时解压目录 = (r) => {
+    const s = String(r || '').replace(/\//g, '\\')
+    if (!s) return false
+    return /\\AppData\\Local\\Temp\\/i.test(s)
+      || /360zip\$Temp|Rar\$|7zO[0-9A-Fa-f]+|WinRAR|Bandizip\\Temp|\\Temp\\pk\d+/i.test(s)
+  }
   const 自带的根 = (function () {
     try { return path.join(import.meta.dirname, '..', '工作室') } catch (e) { return '' }
   })()
   const 有效根 = (function () {
     const 配置根 = (typeof cfg === 'object' && cfg && typeof cfg.root === 'string') ? cfg.root : ''
+    if (配置根 && 是临时解压目录(配置根) && 自带的根 && existsSync(path.join(自带的根, 'server.mjs'))) {
+      log('[工作台] 忽略临时/压缩预览目录 root（' + 配置根 + '），改用插件自带持久目录：' + 自带的根)
+      return 自带的根
+    }
     if (配置根 && existsSync(path.join(配置根, 'server.mjs'))) return 配置根
     if (自带的根 && existsSync(path.join(自带的根, 'server.mjs'))) return 自带的根
     return 配置根

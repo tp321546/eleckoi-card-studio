@@ -767,8 +767,33 @@
     if (logBox) logBox.scrollTop = logBox.scrollHeight;
   }
 
+  function enterSimpleMode() {
+    try {
+      sessionStorage.setItem('ms_force_mobile', '1');
+      sessionStorage.removeItem('ms_force_desktop');
+    } catch (e) {}
+    ensureShell();
+    document.body.setAttribute('data-mobile-simple', '1');
+    render();
+    loadModels();
+    loadJob();
+    loadCharacters();
+  }
+
+  function bindDesktopEntry() {
+    var btn = document.getElementById('ms-enter-simple-btn');
+    if (btn && !btn.getAttribute('data-ms-bound')) {
+      btn.setAttribute('data-ms-bound', '1');
+      btn.addEventListener('click', enterSimpleMode);
+    }
+  }
+
   function boot() {
     ensureShell();
+    bindDesktopEntry();
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', bindDesktopEntry);
+    }
     if (isMobileEnv()) {
       document.body.setAttribute('data-mobile-simple', '1');
       render();

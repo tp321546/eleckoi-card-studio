@@ -1,4 +1,10 @@
-# ElecKoi 卡制作器插件（eleckoi-card-runtime）
+# ElecKoi 卡制作器插件（eleckoi-card-runtime · v2.01.00293）
+
+> **⚡ 一键制卡与无损诊断改卡直达（PC & 手机通用，AI 与作者第一眼入口）**
+> - **页面入口**：手机端打开侧边栏「写卡工作台」默认直入极简首页「✨ 一键制卡 / 🩺 诊断改卡」；PC 完整工作台顶栏亦常驻显眼按钮 **`✨ 一键制卡 / 诊断改卡`**（直链 `http://127.0.0.1:7317/?mobile=1`）。
+> - **6 步一键制卡 API**：`POST /api/mobile/world-job/start`（策略判定 → 世界总架构师 → 战斗数值师[40种引擎效果原子] → 叙事活人编剧 → 四角色世界评审会 → 写入工程；支持 `/retry` 断点续跑与 `/reset` 重来）。
+> - **已有卡无损诊断改卡（原卡 0 覆盖）**：`GET /api/mobile/characters` → `POST /load` → `POST /diagnose`（AI 诊断方框）→ `POST /chat-edit` → `POST /undo` → `POST /import-new`（强制另存为新角色）。
+> - **全部 39 份分卡型流程与创世 Skill**：`GET /api/ai/workflow-guide?format=md`（`?doc=SKILL.md` / `?doc=世界构筑与多AI协作制卡流程.md`）。
 
 装在 ElecKoi 的 DSH 用户 profile 里，提供侧边栏「写卡工作台」入口，并在每轮生成前做卡运行时投影和常驻 EJS 预渲染。
 

@@ -1,5 +1,12 @@
 # AI 制卡说明书 · ElecKoi 卡制作器（AI 专用）
 
+> **⚡ 一眼速查 · 一键制卡与无损诊断改卡入口（v2.01.00293 · PC & 手机通用）**
+> - **页面入口**：`http://127.0.0.1:7317/?mobile=1`（PC 完整工作台顶栏常驻 **`✨ 一键制卡 / 诊断改卡`** 按钮，手机端默认直入）。
+> - **6 步一键制卡 API**：`POST /api/mobile/world-job/start`（策略判定 → 世界总架构师 → 战斗数值师[40种引擎效果原子] → 叙事活人编剧 → 四角色世界评审会 → 写入工程；支持 `/retry` 断点续跑与 `/reset` 重来）。
+> - **无损读卡诊断与对话改卡 API（绝不覆盖原卡）**：`GET /api/mobile/characters` → `POST /load` → `POST /diagnose` → `POST /chat-edit` → `POST /undo` → `POST /import-new`。
+> - **DSH 原生模型与真实思考等级**：`GET /api/mobile/models` · `POST /api/mobile/models/select`。
+> - **创世技能书与全部 39 份分卡型流程**：`GET /api/ai/workflow-guide?format=md`（`?doc=SKILL.md` / `?doc=世界构筑与多AI协作制卡流程.md` / `?doc=分卡型制卡流程.md` / `?doc=开放世界制卡流程.md`）。
+
 > 作者：**tp321546**（GitHub · 与 LICENSE / README 署名一致）
 > 你（AI）要用这本说明把「一段故事 / 一张旧卡」变成一张符合 ElecKoi 契约的卡。
 > 人类作者看的是 `制卡说明书.md`；本文件只讲**卡数据契约**与**生成纪律**。

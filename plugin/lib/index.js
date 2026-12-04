@@ -86,10 +86,19 @@ function readConfig() {
 /* 工作台在哪儿（配置的 root 优先，没有就用插件自带的 `工作室/`）。
    两边必须用同一个判断 —— 否则会出现「工作台在 A 跑、卡运行时去 B 找卡」，
    而那正是让「星尘物语」在 ElecKoi 里一直没生效的原因（2026-10-31）。 */
+function 是临时解压目录(r) {
+  const s = String(r || '').replace(/\//g, '\\')
+  if (!s) return false
+  return /\\AppData\\Local\\Temp\\/i.test(s)
+    || /360zip\$Temp|Rar\$|7zO[0-9A-Fa-f]+|WinRAR|Bandizip\\Temp|\\Temp\\pk\d+/i.test(s)
+}
+
 function 有效工作室根(defRoot) {
   /* **判据是 `server.mjs`，不是 `projects/`**（和工作台 `studio.mjs` 的 `有效根` 同一把尺子）。
      刚装好的插件 `工作室/projects/` 还不存在（第一次运行时才建），
-     用 `projects` 判会把自带工作室判成"无效"，又退回到那个已经被删掉的配置 root。 */
+     用 `projects` 判会把自带工作室判成"无效"，又退回到那个已经被删掉的配置 root。
+     **2026-12-04 丢卡硬守卫**：若配置里的 root 落在 Temp / 360zip$Temp / Rar$ 等压缩软件临时目录，
+     强制忽略并切回插件自带的持久 工作室/，避免临时目录被清导致丢卡或劫持新版本。 */
   const 是工作室 = function (r) {
     try {
       if (!r) return false
@@ -102,6 +111,10 @@ function 有效工作室根(defRoot) {
   const 自带 = (function () {
     try { return path.join(PACKAGE_ROOT, '工作室') } catch (e) { return '' }
   })()
+  if (defRoot && 是临时解压目录(defRoot) && 是工作室(自带)) {
+    warn('配置中的 root 指向临时/压缩预览目录（' + defRoot + '），已自动切换至插件自带持久工作室目录以防丢卡：' + 自带)
+    return 自带
+  }
   if (是工作室(defRoot)) return defRoot
   if (是工作室(自带)) return 自带
   return defRoot || ''
@@ -1954,26 +1967,36 @@ export function apply(ctx) {
       const 插件文档目录 = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
       const 技能路径 = path.join(插件文档目录, 'skills', 'eleckoi-world-architect', 'SKILL.md')
       const 流程路径 = path.join(插件文档目录, '世界构筑与多AI协作制卡流程.md')
+      const 工作台地址 = 当前端口 ? `http://127.0.0.1:${当前端口}` : 'http://127.0.0.1:7317'
       const 入口提示 = 当前端口
-        ? `当前插件已随附本地写卡工作台（端口 ${当前端口}），完整分册文档位于插件目录：\n  · 创世技能书：${技能路径}\n  · 世界构筑公开流程：${流程路径}`
+        ? [
+            `【一键制卡 & 诊断改卡直达入口（PC & 手机通用，工作台端口 ${当前端口}）】`,
+            `  · 极简一键制卡 / 诊断改卡界面：${工作台地址}/?mobile=1 （PC 完整工作台顶栏也有「✨ 一键制卡 / 诊断改卡」按钮）`,
+            `  · 一键制卡 6 步流水线接口：POST ${工作台地址}/api/mobile/world-job/start（步骤：1.世界策略判定[扩展/创世] → 2.世界总架构师 → 3.战斗与数值师[40种效果原子] → 4.叙事活人编剧 → 5.四角色世界评审会 → 6.写入工程并体检；支持 /retry 断点续跑与 /reset 重来）`,
+            `  · 已有卡无损诊断与对话改卡接口：GET ${工作台地址}/api/mobile/characters → POST /load → POST /diagnose（AI诊断方框）→ POST /chat-edit → POST /undo → POST /import-new（强制另存新角色，原卡 0 覆盖）`,
+            `  · 模型与 DSH 原生思考等级：GET ${工作台地址}/api/mobile/models · POST ${工作台地址}/api/mobile/models/select`,
+            `  · 全部 39 份分卡型制卡流程与 Skill 直读：GET ${工作台地址}/api/ai/workflow-guide?format=md（可加 &doc=SKILL.md 或分卡型文档名）`,
+            `  · 创世技能书本地路径：${技能路径}`,
+            `  · 世界构筑公开流程路径：${流程路径}`,
+          ].join('\n')
         : `完整分册文档位于本插件目录：\n  · 创世技能书：${技能路径}\n  · 世界构筑公开流程：${流程路径}`
       return [
-        '【ElecKoi 卡制作器 · 世界构筑与 AI 制卡作业索引（v2.01.00292 · 创作工作室必读）】',
+        '【ElecKoi 卡制作器 · 一键制卡、世界构筑与 AI 制卡作业总纲（v2.01.00293 · 创作工作室必读）】',
         入口提示,
         '当你在创作工作室协助用户从零造世界、扩展相似世界观、或诊断修改已有 ElecKoi 角色卡时，必须遵守以下核心规范（需要详细参数表、40 种效果原子或体量底线时，请直接阅读上述《创世技能书》与《世界构筑公开流程》）：',
         '1. **绝不覆盖原卡红线**：修改任何现有角色卡时，必须先做安全副本与差异说明，所有导入或写回操作必须由用户明确确认并优先「另存为新角色」，绝不静默覆盖原角色。',
         '2. **世界构筑决策（扩展 vs 全新创世）**：先根据用户想法判定「相似世界观扩展」（在修仙/通用战斗/宝可梦/Galgame 基座上增补招式、功法、装备、道具、队友、事件）还是「全新造一个世界」（从零设计完整 eleckoi.free-world：成长段位、核心属性与派生、元素克制、品阶、职业、状态表、红线与特殊规则招式），并让用户确认或按需自动决策。',
         '3. **多子智能体协作评审（World Council）**：面对中大型世界或深度造卡任务，优先调度同级模型子智能体分担 4 角色——①世界总架构师（法则/属性/地理）、②战斗与数值设计师（职业/招式/功法/装备/道具/特殊规则）、③叙事与活人编剧（有呼吸感的队友对手/开场/事件，禁 AI 模板腔）、④质检评审官（交叉核对冲突与引擎原子合法性），严禁降级模型代写文学与世界观。',
         '4. **真实引擎 40 效果原子与严格落点**：严禁编造引擎不认的假效果！必须严格区分落点——`伤害(必填标签:物攻/特攻/物攻破法/特攻破体/真伤)`、`连击/会心/命中/固定追加/百分比伤害/吸血/自伤/回复/回灵/护盾/防御/能力变化/附加状态/换人/天气/场地/无视免疫/禁疗/清空回复/无视增幅/一击必杀/自爆` 属【招式】；`属性加/属性乘/增伤/减伤/护盾系数/每回合回复/阵法/加速/瞬移/保命/福缘` 属【外物（装备/功法/天赋）】；`反伤/恢复灵力` 两者皆可；`经验效率/解毒` 属【使用（丹药）】。`天气`/`场地`/`附加状态` 必须先在世界定义表中存在。',
-        '5. **四层注意力分散与十步交付**：常驻设定极精简，大 cast（>12 NPC）普通好感合流单条动态 EJS，装备/招式/功法/商铺放程序数据；非宝可梦卡默认每轮正文末行带三项互异建议 `@@O 行动一｜行动二｜行动三@@` 并保留自由输入；BGM 一律纯器乐禁人声；所有前端样式必须兼容手机 WebView 110（`color-mix()` 必带实色降级、竖屏全屏可滚）。',
+        '5. **四层注意力分散与十步交付**：常驻设定极精简，大 cast（>12 NPC）普通好感合流单条动态 EJS，装备/招式/功法/商铺放程序数据；非宝可梦卡默认每轮正文末行带三项互异建议 `@@O 行动一｜行动二｜行动三@@` 并保留自由输入；BGM 一律纯器乐禁人声；所有前端样式必须兼容手机 WebView 110（不使用现代混色函数、竖屏全屏可滚）。',
       ].join('\n')
     }
     ctx.on('system-prompt/assemble', async function (_assembly, context, next) {
       const 结果 = await next()
       if (!Array.isArray(结果?.sections)) return 结果
       const 是创作工作室 = 结果.sections.some(s =>
-        /creator-studio|agent-preset-creator|创作工作室/i.test(String(s?.name || '')) ||
-        (String(s?.name || '') === 'eleckoi:session-instructions' && /创作工作室|创建角色卡|制作角色卡/.test(String(s?.text || '')))
+        /creator-studio|agent-preset-creator|eleckoi-creator|eleckoi:creator|创作工作室/i.test(String(s?.name || '')) ||
+        (String(s?.name || '') === 'eleckoi:session-instructions' && /创作工作室|创建角色卡|制作角色卡|角色卡作者/.test(String(s?.text || '')))
       )
       if (!是创作工作室) return 结果
       if (结果.sections.some(s => s?.name === 创作流程段名)) return 结果

@@ -622,6 +622,28 @@ body[data-mobile-simple="1"] #mobile-simple-shell {
   text-align: center;
 }
 
+/* PC 完整工作台顶栏常驻「✨ 一键制卡 / 诊断改卡」显眼入口按钮 */
+.ms-desktop-entry-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #4f6df5 0%, #6b5ce7 100%);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 12px;
+  min-height: 32px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(79, 109, 245, 0.28);
+}
+
+.ms-desktop-entry-btn:hover {
+  opacity: 0.94;
+}
+
 /* 完整版右下角浮动「回到手机极简版」按钮（窄屏才显示） */
 #ms-reenter-btn {
   display: none;

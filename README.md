@@ -1,4 +1,9 @@
-﻿# ElecKoi 卡制作器（ElecKoi Card Studio）
+﻿# ElecKoi 卡制作器（ElecKoi Card Studio · v2.01.00293）
+
+> **⚡ 一键制卡（6 步世界构筑）与无损诊断改卡（PC & 手机通用）**
+> - **手机版（安卓 DSH 免 Root 插件 `.tgz`，38.81 MB）**：下载 Release 的 `eleckoi-card-runtime-2.1.293.tgz`，在 ElecKoi「插件 → `+ ▼` → 安装第三方插件 → 选择本地插件包」即可安装启用；打开即进入清爽靛蓝极简首页 **「✨ 一键制卡 / 🩺 诊断改卡」**，对齐 DSH 原生每模型思考等级。
+> - **PC 完整版（Windows 一键安装 `.exe`，含 651 个离线素材）**：双击安装即可；完整工作台顶栏常驻 **`✨ 一键制卡 / 诊断改卡`** 按钮，一键切换极简模式；支持直接从 Windows/手机 ElecKoi 读回已有卡、AI 诊断改卡与新建导入（原卡 0 覆盖）。
+> - **AI 作业第一眼入口**：工作台 `GET /api/state` 与 `GET /api/ai/workflow-guide?format=md`（含创世 Skill `skills/eleckoi-world-architect/SKILL.md` 及全部 39 份分卡型制卡流程）直接暴露给创作工作室与外部 AI。
 
 > ElecKoi 的**做卡伴侣**：把一段故事变成一张能玩的卡，并且把「卡数据 / 前端页面 / 媒体资源 / 插件运行时」这一整套讲清楚、做成工具。
 > 一个工程 = 一张卡；做卡的产物可以直接导入 ElecKoi，也可以导出成酒馆兼容的 JSON / PNG 角色卡。
