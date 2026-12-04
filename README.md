@@ -36,24 +36,39 @@
 
 ## 安装与快速开始
 
-### 方式一：用发布包（推荐给作者）
+### 方式一：安卓手机 / ElecKoi（DSH 手机版）免 Root 一键安装（手机推荐）
 
-1. 当前正式版是 **2.01.00290**。前往 [GitHub Releases](https://github.com/tp321546/eleckoi-card-studio/releases) 下载单文件安装 EXE 或免安装 ZIP。[更新日志](更新日志.md)
+无需电脑、无需 Root、无需命令行（已在 Android 15 + ElecKoi 0.3.14 真机实测通过）：
+
+1. 前往 [GitHub Releases（v2.01.00291）](https://github.com/tp321546/eleckoi-card-studio/releases/latest) 下载手机/跨平台标准插件包 **`eleckoi-card-runtime-2.1.291.tgz`**（约 39 MB）到手机「下载」目录；
+2. 打开手机上的 **ElecKoi（安卓 DSH 手机版）**；
+3. 点左上角菜单图标 **`☰`** → 进入 **「插件」**；
+4. 点右上角 **`+ ▼`** → 选择 **「安装第三方插件」**；
+5. 点 **「选择本地插件包」** 选中刚下载的 `eleckoi-card-runtime-2.1.291.tgz`（也可直接粘贴 Release 里的 `.tgz` 直链）→ 点 **「安装」**；
+6. 安装完成后点 **「立即启用」**，等待几秒自动拉起本地工作台；
+7. 再次点左上角 **`☰`**，即可看到 **「写卡工作台」**，点开就能在手机上直接做卡。
+
+> 电脑端 ElecKoi 的「插件 → 安装第三方插件」同样支持该 `.tgz` 包（不含 358 MB 离线大体积图库，轻快省空间）。
+
+### 方式二：Windows 完整发布包（推荐 PC 作者，含 651 个离线内置素材）
+
+1. 当前正式版是 **2.01.00291**。前往 [GitHub Releases](https://github.com/tp321546/eleckoi-card-studio/releases/latest) 下载单文件安装 EXE 或免安装 ZIP。[更新日志](更新日志.md)
 2. 双击对应版本的安装 EXE，或解压 ZIP 后运行解压目录的 `安装.exe`。已有同一作品的作者工程从新版工作台重导，玩家重新导入完整新版 PNG。（注：自编译安装 EXE 无商业证书签名，若 Windows SmartScreen 弹出提示可点击「更多信息 → 仍要运行」，或直接下载 `.zip` 绿色版并用 `SHA256SUMS.txt` 校验。）
-3. 工作台会打开 `http://127.0.0.1:7317`；插件按安装说明装进 ElecKoi。ElecKoi PC 工作区在左侧栏找到「写卡工作台 / 做卡」；安卓从产品导航进入同一个制卡器。
+3. 工作台会打开 `http://127.0.0.1:7317`；插件按安装说明装进 ElecKoi。ElecKoi PC 工作区在左侧栏找到「写卡工作台 / 做卡」；安卓从左上角抽屉 `☰` 进入「写卡工作台」。
 4. 首次进入先看「新手教程」；已有工程会在顶栏「工程 ▾」里列出。
 
-### 方式二：从源码跑
+### 方式三：从源码跑
 
 需要 **Node.js 22+**。
 
 ```bash
 git clone https://github.com/tp321546/eleckoi-card-studio.git
 cd eleckoi-card-studio
-node server.mjs                       # 打开 127.0.0.1:7317
-node server.mjs --project <工程名>     # 指定工程启动
-node build-plugin.mjs && node pack.mjs # 构建插件并打包 ZIP + 安装 EXE
-node engine-selftest.mjs              # 引擎纯度自检
+node server.mjs                          # 打开 127.0.0.1:7317
+node server.mjs --project <工程名>        # 指定工程启动
+node build-plugin.mjs && node pack.mjs    # 构建插件并打包 Windows ZIP + 安装 EXE
+npm run pack:dsh                          # 打包跨平台 / 安卓 DSH 手机版标准 .tgz 插件包
+node engine-selftest.mjs                  # 引擎纯度自检
 ```
 
 ### 快速开始（做一张卡）

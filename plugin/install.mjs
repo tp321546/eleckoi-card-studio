@@ -72,17 +72,31 @@ const 工作室 = rootAt >= 0 ? process.argv[rootAt + 1] : ''
 const 卸 = process.argv.includes('--uninstall')
 
 function 找profile() {
-  const 候选 = [
+  const 候选 = []
+  if (process.env.DSH_PROFILE_DIR) 候选.push(process.env.DSH_PROFILE_DIR)
+  if (process.env.DSH_HOME) {
+    for (const p of ['android', 'mobile', 'desktop', 'default']) {
+      候选.push(path.join(process.env.DSH_HOME, 'profiles', p))
+    }
+  }
+  /* 安卓 ElecKoi / DSH 手机版默认路径 */
+  候选.push(
+    '/data/user/0/com.eleckoi.app/no_backup/unified-runtime/home/profiles/android',
+    '/data/data/com.eleckoi.app/no_backup/unified-runtime/home/profiles/android',
+    path.join(os.homedir(), 'profiles', 'android'),
+    path.join(os.homedir(), 'profiles', 'mobile'),
+    /* 桌面版默认路径 */
     path.join(os.homedir(), 'AppData', 'Roaming', 'eleckoi-desktop', 'dsh-runtime', 'home', 'profiles', 'desktop'),
     path.join(os.homedir(), 'Library', 'Application Support', 'eleckoi-desktop', 'dsh-runtime', 'home', 'profiles', 'desktop'),
-    path.join(os.homedir(), '.config', 'eleckoi-desktop', 'dsh-runtime', 'home', 'profiles', 'desktop')
-  ]
-  return 候选.filter(existsSync)[0] || null
+    path.join(os.homedir(), '.config', 'eleckoi-desktop', 'dsh-runtime', 'home', 'profiles', 'desktop'),
+    path.join(os.homedir(), '.dsh', 'profiles', 'default')
+  )
+  return 候选.filter(d => d && existsSync(path.join(d, 'package.json')))[0] || 候选.filter(existsSync)[0] || null
 }
 
-/* 默认还是自动找；只有显式给了 ELECKOI_PROFILE_DIR 才改道（门禁靠它把目标指到临时目录，
+/* 默认还是自动找；只有显式给了 ELECKOI_PROFILE_DIR 或 DSH_PROFILE_DIR 才改道（门禁靠它把目标指到临时目录，
    这样测试永远不会碰到真实的那份已装目录）。 */
-const PROFILE = process.env.ELECKOI_PROFILE_DIR || 找profile()
+const PROFILE = process.env.ELECKOI_PROFILE_DIR || process.env.DSH_PROFILE_DIR || 找profile()
 if (!PROFILE) {
   console.log('找不到 ElecKoi 的 profile 目录。')
   console.log('请确认 ElecKoi 装过、而且至少启动过一次。')

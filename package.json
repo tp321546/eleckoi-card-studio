@@ -1,6 +1,6 @@
 {
   "name": "eleckoi-card-studio",
-  "version": "2.01.00290",
+  "version": "2.01.00291",
   "description": "ElecKoi 写卡工作台 —— 别人做的卡过我们一手，一个字段都不许少",
   "author": "tp321546 <632917024@qq.com> (https://github.com/tp321546)",
   "license": "MIT",
@@ -19,7 +19,8 @@
     "start": "node server.mjs",
     "check": "node checkall.mjs",
     "roundtrip": "node roundtrip.mjs",
-    "pack": "node pack.mjs"
+    "pack": "node pack.mjs",
+    "pack:dsh": "node tools/pack-dsh-plugin.mjs"
   },
   "engines": {
     "node": ">=22"

@@ -1515,7 +1515,7 @@ function 读一键制卡存档() {
 
 let PROJ_NAME = (function () {
   const i = process.argv.indexOf('--project')
-  const v = i >= 0 ? process.argv[i + 1] : ''
+  const v = i >= 0 ? process.argv[i + 1] : (process.env.ELECKOI_STUDIO_PROJECT || '')
   /* ============================================================
      **没给 `--project` 时用哪个。**
      ------------------------------------------------------------
@@ -23095,9 +23095,24 @@ async function 助手兼容模型目录(cfg) {
 
           /* ④ 起一个**独立的**子进程 —— detached + unref，
                 这样关掉现在这个也不会把它带走。 */
-          const 子 = spawn(process.execPath, [join(HERE, 'server.mjs'), '--no-open', '--project', 名], {
+          let 子命令 = process.execPath
+          let 子参数 = [join(HERE, 'server.mjs'), '--no-open', '--project', 名]
+          if (process.env.ELECKOI_GLIBC_LOADER && process.env.ELECKOI_NODE_PAYLOAD && existsSync(process.env.ELECKOI_GLIBC_LOADER) && existsSync(process.env.ELECKOI_NODE_PAYLOAD)) {
+            子命令 = process.env.ELECKOI_GLIBC_LOADER
+            const 前缀 = ['--inhibit-cache']
+            if (process.env.ELECKOI_GLIBC_LIBRARIES) 前缀.push('--library-path', process.env.ELECKOI_GLIBC_LIBRARIES)
+            if (process.env.ELECKOI_GLIBC_EXEC_SHIM && existsSync(process.env.ELECKOI_GLIBC_EXEC_SHIM)) 前缀.push('--preload', process.env.ELECKOI_GLIBC_EXEC_SHIM)
+            前缀.push(process.env.ELECKOI_NODE_PAYLOAD)
+            if (process.env.ELECKOI_NODE_BOOTSTRAP && existsSync(process.env.ELECKOI_NODE_BOOTSTRAP)) 前缀.push('--require', process.env.ELECKOI_NODE_BOOTSTRAP)
+            子参数 = [...前缀, join(HERE, 'server.mjs'), '--no-open', '--project', 名]
+          }
+          const 子 = spawn(子命令, 子参数, {
             cwd: HERE, detached: true, stdio: 'ignore',
-            env: Object.assign({}, process.env, { PORT: String(用) })
+            env: Object.assign({}, process.env, {
+              PORT: String(用),
+              ELECKOI_STUDIO_NO_OPEN: '1',
+              ELECKOI_STUDIO_PROJECT: 名
+            })
           })
           子.unref()
 
@@ -24024,7 +24039,7 @@ function 端口空着(port) {
     .catch(function () { return true })
 }
 
-const NO_OPEN = process.argv.includes('--no-open')
+const NO_OPEN = process.argv.includes('--no-open') || process.env.ELECKOI_STUDIO_NO_OPEN === '1'
 /* **本机地址要能改。**
    端口被别的工程占着时我们会换一个端口起 ——
    但 url 是照着 PORT 算的，不改的话：

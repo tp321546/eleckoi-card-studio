@@ -347,6 +347,22 @@ export function 找node(cfg) {
         在 ElecKoi 里 process.execPath 就是 ElecKoi.exe。两个都认。 */
   const 自己 = process.env.DSH_DESKTOP_NODE_EXECUTABLE || process.execPath || ''
   if (自己 && /eleckoi\.exe$/i.test(自己)) return { 路: 自己, 来源: 'ElecKoi 自己（跟着 ElecKoi 一起关）', 绑定: true }
+  /* 安卓 ElecKoi 内置 glibc-portable Node（真机 ARM64 与模拟器均直接走与宿主完全一致的拉起链） */
+  const 安卓加载器 = 试(process.env.ELECKOI_GLIBC_LOADER)
+  const 安卓Node本体 = 试(process.env.ELECKOI_NODE_PAYLOAD)
+  if (安卓加载器 && 安卓Node本体) {
+    const 前缀 = ['--inhibit-cache']
+    if (process.env.ELECKOI_GLIBC_LIBRARIES) 前缀.push('--library-path', process.env.ELECKOI_GLIBC_LIBRARIES)
+    if (process.env.ELECKOI_GLIBC_EXEC_SHIM && 试(process.env.ELECKOI_GLIBC_EXEC_SHIM)) {
+      前缀.push('--preload', process.env.ELECKOI_GLIBC_EXEC_SHIM)
+    }
+    前缀.push(安卓Node本体)
+    if (process.env.ELECKOI_NODE_BOOTSTRAP && 试(process.env.ELECKOI_NODE_BOOTSTRAP)) {
+      前缀.push('--require', process.env.ELECKOI_NODE_BOOTSTRAP)
+    }
+    return { 路: 安卓加载器, 前缀, 来源: 'ElecKoi 安卓内置 Node（glibc-portable）', 绑定: true }
+  }
+  if (process.platform !== 'win32' && 自己 && 试(自己)) return { 路: 自己, 来源: '当前宿主 Node（Android / Linux / macOS）', 绑定: true }
   /* ③ 不在 ElecKoi 里（开发 / 命令行测试）→ 才去找真 node。
         下面这段是原来那套兜底，留着给「直接跑插件测试」用。 */
   /* PATH 上找 */
@@ -362,7 +378,7 @@ export function 找node(cfg) {
        'C:\\Program Files (x86)\\nodejs\\node.exe',
        path.join(process.env.LOCALAPPDATA || '', 'Programs', 'nodejs', 'node.exe'),
        path.join(process.env.ProgramFiles || '', 'nodejs', 'node.exe')]
-    : ['/usr/local/bin/node', '/usr/bin/node', '/opt/homebrew/bin/node']
+    : ['/usr/bin/node', '/usr/local/bin/node', '/opt/homebrew/bin/node', '/data/data/com.termux/files/usr/bin/node']
   for (const p of 常见) { const x = 试(p); if (x) return { 路: x, 来源: '常见位置' } }
   return null
 }
@@ -804,7 +820,9 @@ export function makeStudio(cfg, log) {
         而服务端其实已经把人话写在 stderr 里了。 */
      孩子的话 = ''
     说明 = ''
-    const 参数 = ['server.mjs']
+    const 用哪个 = 结点 ? 结点.路 : process.execPath
+    const 前缀 = (结点 && Array.isArray(结点.前缀)) ? 结点.前缀 : []
+    const 参数 = [...前缀, 'server.mjs']
     if (!弹浏览器) 参数.push('--no-open')
     if (工程) 参数.push('--project', 工程)
     if (挑的.话) log('[工作台] ' + 挑的.话)
@@ -813,7 +831,6 @@ export function makeStudio(cfg, log) {
        起出来的东西名字也叫 ElecKoi.exe，于是更新器一句
        taskkill /IM ElecKoi.exe 就把工作室一起杀了（日志里的 -1 退出码）。
        换成真 node 之后按名字杀 ElecKoi 杀不到它，**更新完不用重启。** */
-    const 用哪个 = 结点 ? 结点.路 : process.execPath
     log('[工作台] 启动：' + 用哪个 + ' ' + 参数.join(' ') +
       (结点 ? '（node 来自' + 结点.来源 + (结点.绑定 ? ' —— ElecKoi 关它就关' : '') + '）'
             : '（⚠ 没找到 node，退用 ElecKoi 自己 —— 更新时会被一起杀掉，建议装个 node 或在配置里写 studio.node）'))
@@ -832,6 +849,8 @@ export function makeStudio(cfg, log) {
         env: Object.assign({}, process.env, {
           ELECTRON_RUN_AS_NODE: '1',
           PORT: String(端口),
+          ELECKOI_STUDIO_NO_OPEN: !弹浏览器 ? '1' : '',
+          ...(工程 ? { ELECKOI_STUDIO_PROJECT: 工程 } : {}),
           ...资产连接环境
         })
       })
@@ -885,8 +904,9 @@ export function makeStudio(cfg, log) {
         log('[工作台] ✗ ' + 说明)
       }
     })
-    /* 等它就绪 —— 最多等 8 秒 */
-    for (let i = 0; i < 16; i++) {
+    /* 等它就绪 —— Windows 最多等 15 秒，安卓 / Linux / macOS 最多等 30 秒（兼顾手机与模拟器冷启动） */
+    const 最多轮 = process.platform === 'win32' ? 30 : 60
+    for (let i = 0; i < 最多轮; i++) {
       await new Promise((r) => setTimeout(r, 500))
       if (await studioAlive(端口)) {
         重启次数 = 0
@@ -901,7 +921,7 @@ export function makeStudio(cfg, log) {
       if (!子进程) return   /* 已经退了，exit 那边会处理 */
     }
     状态 = 'failed'
-    说明 = '起来了但一直没响应（等了 8 秒）'
+    说明 = '起来了但一直没响应（等了 ' + Math.round(最多轮 / 2) + ' 秒）'
     log('[工作台] ✗ ' + 说明)
   }
 
