@@ -106,6 +106,7 @@ if (CHECK) {
 const 公开作者流程 = [
   '分卡型制卡流程.md', '前端美化制作流程.md', '战斗模组分步制作流程.md',
   '剧情变量分类与演出对照.md', '剧情交付、同行与程序演出.md', '开放世界制卡流程.md',
+  '世界构筑与多AI协作制卡流程.md',
 ]
 for (const f of ['AI制卡说明书.md', '制卡说明书.md', 'AGENTS.md', '制卡避坑.md', '更新日志.md',
   '插件说明.md', '傻瓜教程.md',
@@ -124,7 +125,9 @@ for (const f of ['AI制卡说明书.md', '制卡说明书.md', 'AGENTS.md', '制
   ...公开作者流程,
   '给下一个AI.md', '给ElecKoi开发者的反馈.md',
   /* **做新东西之前的入口：关联地图。** 根目录与插件两份必须一字不差。 */
-  '关联地图.md', '对照表.md']) {
+  '关联地图.md', '对照表.md',
+  /* **世界构筑 Skill**：创作工作室与外部 AI 的标准创世/改卡技能书，同样双向一致。 */
+  'skills/eleckoi-world-architect/SKILL.md']) {
   const a = join(HERE, 'plugin', f)
   const c = join(HERE, f)
   if (!existsSync(a)) { console.log('·  plugin/' + f + ' 不在，跳过'); continue }
@@ -172,6 +175,7 @@ for (const f of ['AI制卡说明书.md', '制卡说明书.md', 'AGENTS.md', '制
       被拦.push(f)
       continue
     }
+    mkdirSync(dirname(c), { recursive: true })
     writeFileSync(c, 内容, 'utf8')
     console.log('✓ 已同步 plugin/' + f + ' → ' + f)
   }

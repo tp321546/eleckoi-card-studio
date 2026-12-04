@@ -57,7 +57,63 @@ export function createAssistantRoutes({
     return null
   }
 
+  function normalizeEffortId(value) {
+    if (value == null) return ''
+    const v = String(value).trim()
+    return v.length > 64 ? v.slice(0, 64) : v
+  }
+
+  function formatThinkingMeta(reasoning) {
+    if (!reasoning || !Array.isArray(reasoning.efforts) || reasoning.efforts.length === 0) {
+      return {
+        supportsThinking: false,
+        defaultThinking: '',
+        thinkingOptions: [],
+        reasoning: null,
+      }
+    }
+    const opts = []
+    if (reasoning.defaultEffort === undefined || reasoning.defaultEffort === null || reasoning.defaultEffort === '') {
+      opts.push({ id: '', label: '默认' })
+    }
+    for (const ef of reasoning.efforts) {
+      if (!ef || typeof ef.id !== 'string' || !ef.id) continue
+      opts.push({
+        id: ef.id,
+        label: (typeof ef.name === 'string' && ef.name) ? ef.name : ef.id,
+        ...(typeof ef.description === 'string' && ef.description ? { description: ef.description } : {}),
+      })
+    }
+    const defaultThinking = typeof reasoning.defaultEffort === 'string' ? reasoning.defaultEffort : ''
+    return {
+      supportsThinking: opts.length > 0,
+      defaultThinking,
+      thinkingOptions: opts,
+      reasoning: {
+        ...(defaultThinking ? { defaultEffort: defaultThinking } : {}),
+        efforts: reasoning.efforts.map(e => ({
+          id: e.id,
+          name: e.name || e.id,
+          ...(e.description ? { description: e.description } : {}),
+        })),
+      },
+    }
+  }
+
+  function detectFallbackThinking(model) {
+    if (model && typeof model === 'object' && model.reasoning && Array.isArray(model.reasoning.efforts)) {
+      return formatThinkingMeta(model.reasoning)
+    }
+    return {
+      supportsThinking: false,
+      defaultThinking: '',
+      thinkingOptions: [],
+      reasoning: null,
+    }
+  }
+
   // 每次请求都重新读取目录，不缓存、不信任前端指定的 provider/model。
+  // 优先调用宿主原生 bound.resolveModelInfo(providerId, modelId) 读取每个模型在 DSH 中的真实 reasoning efforts！
   async function listCatalog(bound) {
     if (!bound
       || typeof bound.listProviders !== 'function'
@@ -69,7 +125,7 @@ export function createAssistantRoutes({
     if (!providers) throw fail(502, '宿主模型目录格式无效')
 
     const seen = new Set()
-    const result = []
+    const rawEntries = []
 
     for (const provider of providers) {
       const providerId = idOf(provider, 'provider')
@@ -86,14 +142,39 @@ export function createAssistantRoutes({
         if (seen.has(key)) continue
         seen.add(key)
 
-        result.push({
-          provider: providerId,
-          model: modelId,
-          label: labelOf(model, modelId),
-          providerLabel: labelOf(provider, providerId),
-          source: sourceOf(provider, model),
-        })
+        rawEntries.push({ provider, providerId, model, modelId })
       }
+    }
+
+    const canResolve = typeof bound.resolveModelInfo === 'function'
+    const resolvedInfos = canResolve
+      ? await Promise.all(rawEntries.map(async ({ providerId, modelId }) => {
+          try {
+            return await bound.resolveModelInfo(providerId, modelId)
+          } catch {
+            return null
+          }
+        }))
+      : rawEntries.map(() => null)
+
+    const result = []
+    for (let i = 0; i < rawEntries.length; i++) {
+      const { provider, providerId, model, modelId } = rawEntries[i]
+      const info = resolvedInfos[i]
+      const caps = info && typeof info === 'object'
+        ? formatThinkingMeta(info.reasoning)
+        : detectFallbackThinking(model)
+      result.push({
+        provider: providerId,
+        model: modelId,
+        label: (info && typeof info.name === 'string' && info.name) || labelOf(model, modelId),
+        providerLabel: labelOf(provider, providerId),
+        source: sourceOf(provider, model),
+        supportsThinking: caps.supportsThinking,
+        defaultThinking: caps.defaultThinking,
+        thinkingOptions: caps.thinkingOptions,
+        reasoning: caps.reasoning,
+      })
     }
 
     return result
@@ -243,8 +324,29 @@ export function createAssistantRoutes({
       request.once('aborted', abort)
       response.once('close', abort)
 
+      const reqThinking = normalizeEffortId(input.reasoningEffort !== undefined ? input.reasoningEffort : input.thinking)
+      const allowedIds = new Set((selected.thinkingOptions || []).map(x => typeof x === 'string' ? x : x.id))
+      let effectiveEffort = ''
+      if (selected.supportsThinking) {
+        if (reqThinking && allowedIds.has(reqThinking)) {
+          effectiveEffort = reqThinking
+        } else if (reqThinking === '' && allowedIds.has('')) {
+          effectiveEffort = ''
+        } else {
+          effectiveEffort = selected.defaultThinking || ''
+        }
+      }
+      const effectiveSessionId = (typeof input.sessionId === 'string' && /^[\w:.-]{1,120}$/.test(input.sessionId))
+        ? input.sessionId
+        : sessionId
+
+      const preparePayload = {
+        provider: selected.provider,
+        model: selected.model,
+        ...(effectiveEffort ? { reasoningEffort: effectiveEffort } : {}),
+      }
       const call = await bound.prepareCall(
-        { provider: selected.provider, model: selected.model },
+        preparePayload,
         controller.signal,
       )
       if (!call || typeof call.stream !== 'function') {
@@ -256,13 +358,18 @@ export function createAssistantRoutes({
         throw fail(502, '模型消息构造失败')
       }
 
-      const stream = call.stream({
+      const streamOpts = {
         ...(call.config || {}),
         messages,
         system,
-        sessionId,
+        sessionId: effectiveSessionId,
         signal: controller.signal,
-      })
+      }
+      const appliedThinking = (call.config && typeof call.config.reasoningEffort === 'string')
+        ? call.config.reasoningEffort
+        : effectiveEffort
+
+      const stream = call.stream(streamOpts)
 
       const text = await native.readText(stream, controller.signal)
       if (controller.signal.aborted) return
@@ -277,6 +384,9 @@ export function createAssistantRoutes({
         model: selected.model,
         label: selected.label,
         source: selected.source,
+        requestedThinking: reqThinking,
+        appliedThinking,
+        supportsThinking: selected.supportsThinking,
       })
     } catch (error) {
       if (controller?.signal.aborted) return

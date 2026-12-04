@@ -1949,13 +1949,25 @@ export function apply(ctx) {
   })
   if (typeof ctx.on === 'function') {
     const 创作流程段名 = 'eleckoi-card-runtime:workflow-guide'
-    const 创作流程总纲 = [
-      '【ElecKoi 卡制作器 · 通用制卡标准流程（AI 制卡必读）】',
-      '当你在创作工作室协助制作或修改 ElecKoi 角色卡时，遵循以下通用标准流程（完整版与分卡型详版可通过本机工作台 GET http://127.0.0.1:7317/api/ai/workflow-guide?format=md 与 GET http://127.0.0.1:7317/api/接口速查 获取）：',
-      '1. 开工先确认 4 项：卡型（纯普通 / AI Galgame / 普通×修仙 / 普通×通用战斗 / 开放世界分批 / 专用旅程）与玩家身份、启用/暂缓模块、素材策略（BGM 一律纯器乐禁人声，本机 YuE2 挂 yue2-instrumental-kto LoRA）、战斗规则与首战双方。',
-      '2. 十步制作顺序：① 登记作品 → ② 拆原文 → ③ 确定玩家与新局建角（修仙用模板 xiuxian-creation-page 与 /api/card/cultivation-opening）→ ④ 建人物（关键词含常驻地名防 not_found）→ ⑤ 铺世界与四层注意力分散（常驻极精简、>12 NPC 合流单条普通好感·在场态度、装备/功法/招式/商铺进程序数据）→ ⑥ 定变量（程序结算真值）→ ⑦ 排可玩事件与导图连线 → ⑧ 控当轮投放（EJS 走 concept/code/ondemand，#B* 关联自动全屏切幕）→ ⑨ 写第一屏开场 → ⑩ 体检清红并导出同批玩家 PNG + 可编辑工程 ZIP。',
-      '3. 非宝可梦卡默认每轮由 AI 依当下情景主动生成三项互异建议（正文字段末行 @@O 行动一｜行动二｜行动三@@），不锁死主线并常留自由输入。',
-    ].join('\n')
+    const 构造创作流程总纲 = () => {
+      const 当前端口 = (typeof studio === 'object' && studio && Number(studio.端口)) ? Number(studio.端口) : 0
+      const 插件文档目录 = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+      const 技能路径 = path.join(插件文档目录, 'skills', 'eleckoi-world-architect', 'SKILL.md')
+      const 流程路径 = path.join(插件文档目录, '世界构筑与多AI协作制卡流程.md')
+      const 入口提示 = 当前端口
+        ? `当前插件已随附本地写卡工作台（端口 ${当前端口}），完整分册文档位于插件目录：\n  · 创世技能书：${技能路径}\n  · 世界构筑公开流程：${流程路径}`
+        : `完整分册文档位于本插件目录：\n  · 创世技能书：${技能路径}\n  · 世界构筑公开流程：${流程路径}`
+      return [
+        '【ElecKoi 卡制作器 · 世界构筑与 AI 制卡作业索引（v2.01.00292 · 创作工作室必读）】',
+        入口提示,
+        '当你在创作工作室协助用户从零造世界、扩展相似世界观、或诊断修改已有 ElecKoi 角色卡时，必须遵守以下核心规范（需要详细参数表、40 种效果原子或体量底线时，请直接阅读上述《创世技能书》与《世界构筑公开流程》）：',
+        '1. **绝不覆盖原卡红线**：修改任何现有角色卡时，必须先做安全副本与差异说明，所有导入或写回操作必须由用户明确确认并优先「另存为新角色」，绝不静默覆盖原角色。',
+        '2. **世界构筑决策（扩展 vs 全新创世）**：先根据用户想法判定「相似世界观扩展」（在修仙/通用战斗/宝可梦/Galgame 基座上增补招式、功法、装备、道具、队友、事件）还是「全新造一个世界」（从零设计完整 eleckoi.free-world：成长段位、核心属性与派生、元素克制、品阶、职业、状态表、红线与特殊规则招式），并让用户确认或按需自动决策。',
+        '3. **多子智能体协作评审（World Council）**：面对中大型世界或深度造卡任务，优先调度同级模型子智能体分担 4 角色——①世界总架构师（法则/属性/地理）、②战斗与数值设计师（职业/招式/功法/装备/道具/特殊规则）、③叙事与活人编剧（有呼吸感的队友对手/开场/事件，禁 AI 模板腔）、④质检评审官（交叉核对冲突与引擎原子合法性），严禁降级模型代写文学与世界观。',
+        '4. **真实引擎 40 效果原子与严格落点**：严禁编造引擎不认的假效果！必须严格区分落点——`伤害(必填标签:物攻/特攻/物攻破法/特攻破体/真伤)`、`连击/会心/命中/固定追加/百分比伤害/吸血/自伤/回复/回灵/护盾/防御/能力变化/附加状态/换人/天气/场地/无视免疫/禁疗/清空回复/无视增幅/一击必杀/自爆` 属【招式】；`属性加/属性乘/增伤/减伤/护盾系数/每回合回复/阵法/加速/瞬移/保命/福缘` 属【外物（装备/功法/天赋）】；`反伤/恢复灵力` 两者皆可；`经验效率/解毒` 属【使用（丹药）】。`天气`/`场地`/`附加状态` 必须先在世界定义表中存在。',
+        '5. **四层注意力分散与十步交付**：常驻设定极精简，大 cast（>12 NPC）普通好感合流单条动态 EJS，装备/招式/功法/商铺放程序数据；非宝可梦卡默认每轮正文末行带三项互异建议 `@@O 行动一｜行动二｜行动三@@` 并保留自由输入；BGM 一律纯器乐禁人声；所有前端样式必须兼容手机 WebView 110（`color-mix()` 必带实色降级、竖屏全屏可滚）。',
+      ].join('\n')
+    }
     ctx.on('system-prompt/assemble', async function (_assembly, context, next) {
       const 结果 = await next()
       if (!Array.isArray(结果?.sections)) return 结果
@@ -1965,7 +1977,7 @@ export function apply(ctx) {
       )
       if (!是创作工作室) return 结果
       if (结果.sections.some(s => s?.name === 创作流程段名)) return 结果
-      return { ...结果, sections: [...结果.sections, { name: 创作流程段名, text: 创作流程总纲, interpolate: false }] }
+      return { ...结果, sections: [...结果.sections, { name: 创作流程段名, text: 构造创作流程总纲(), interpolate: false }] }
     })
     ctx.on('system-prompt/assemble', async function (_assembly, context, next) {
       const 结果 = await next()

@@ -40,19 +40,23 @@
 
 无需电脑、无需 Root、无需命令行（已在 Android 15 + ElecKoi 0.3.14 真机实测通过）：
 
-1. 前往 [GitHub Releases（v2.01.00291）](https://github.com/tp321546/eleckoi-card-studio/releases/latest) 下载手机/跨平台标准插件包 **`eleckoi-card-runtime-2.1.291.tgz`**（约 39 MB）到手机「下载」目录；
+1. 前往 [GitHub Releases（v2.01.00292）](https://github.com/tp321546/eleckoi-card-studio/releases/latest) 下载手机/跨平台标准插件包 **`eleckoi-card-runtime-2.1.292.tgz`**（约 39 MB）到手机「下载」目录；
 2. 打开手机上的 **ElecKoi（安卓 DSH 手机版）**；
 3. 点左上角菜单图标 **`☰`** → 进入 **「插件」**；
 4. 点右上角 **`+ ▼`** → 选择 **「安装第三方插件」**；
-5. 点 **「选择本地插件包」** 选中刚下载的 `eleckoi-card-runtime-2.1.291.tgz`（也可直接粘贴 Release 里的 `.tgz` 直链）→ 点 **「安装」**；
+5. 点 **「选择本地插件包」** 选中刚下载的 `eleckoi-card-runtime-2.1.292.tgz`（也可直接粘贴 Release 里的 `.tgz` 直链）→ 点 **「安装」**；
 6. 安装完成后点 **「立即启用」**，等待几秒自动拉起本地工作台；
-7. 再次点左上角 **`☰`**，即可看到 **「写卡工作台」**，点开就能在手机上直接做卡。
+7. 再次点左上角 **`☰`**，点开 **「写卡工作台」** 即默认进入**手机极简首页「一键制卡」**：
+   - 顶部直连手机 ElecKoi 已配置模型，支持切换模型与思考强度（关 / 低 / 中 / 高）；
+   - 粘贴文章或写几句想法 → 选「AI 自动判断 / 相似世界观扩展 / 全新造一个世界」与体量档位 → 点 **「开始一键制卡」**（含 6 步进度条、四角色评审纪要、精准报错与断点重试/全部重来）→ **「一键导入 ElecKoi 角色」**；
+   - 顶部切到 **「诊断改卡」** 可读取手机里现有 ElecKoi 角色卡 → 自动生成 **AI 辅助诊断方框** → 全程对话框让 AI 定点改卡/加招式装备 → **「另存为新角色导入 ElecKoi（绝不覆盖原卡）」**；
+   - 也可直接在 ElecKoi **「创作工作室」** 中让 AI 读取内置 Skill（`skills/eleckoi-world-architect/SKILL.md`）与 `世界构筑与多AI协作制卡流程.md` 协作造世界与改卡。
 
 > 电脑端 ElecKoi 的「插件 → 安装第三方插件」同样支持该 `.tgz` 包（不含 358 MB 离线大体积图库，轻快省空间）。
 
 ### 方式二：Windows 完整发布包（推荐 PC 作者，含 651 个离线内置素材）
 
-1. 当前正式版是 **2.01.00291**。前往 [GitHub Releases](https://github.com/tp321546/eleckoi-card-studio/releases/latest) 下载单文件安装 EXE 或免安装 ZIP。[更新日志](更新日志.md)
+1. 当前正式版是 **2.01.00292**。前往 [GitHub Releases](https://github.com/tp321546/eleckoi-card-studio/releases/latest) 下载单文件安装 EXE 或免安装 ZIP。[更新日志](更新日志.md)
 2. 双击对应版本的安装 EXE，或解压 ZIP 后运行解压目录的 `安装.exe`。已有同一作品的作者工程从新版工作台重导，玩家重新导入完整新版 PNG。（注：自编译安装 EXE 无商业证书签名，若 Windows SmartScreen 弹出提示可点击「更多信息 → 仍要运行」，或直接下载 `.zip` 绿色版并用 `SHA256SUMS.txt` 校验。）
 3. 工作台会打开 `http://127.0.0.1:7317`；插件按安装说明装进 ElecKoi。ElecKoi PC 工作区在左侧栏找到「写卡工作台 / 做卡」；安卓从左上角抽屉 `☰` 进入「写卡工作台」。
 4. 首次进入先看「新手教程」；已有工程会在顶栏「工程 ▾」里列出。

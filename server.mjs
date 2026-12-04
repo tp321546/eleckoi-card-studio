@@ -50,6 +50,7 @@ import './prototype/素材词条.js'
 import { isGalgameStageEntry, isAuthorStageSnapshot, publicPersonaEntryText, relationStageScopeOf, stageBody, stageCardContent, stageRuleId, stageRulesForExport } from './lib-galgame-stage-inject.mjs'
 import { 加载Gal关系API, 亲密边界发布视图 } from './lib-one-click-relation-ejs.mjs'
 import { 通用制卡流程总纲, 工作流接口响应 } from './lib-workflow-guide.mjs'
+import { 创建手机工作台路由 } from './lib-mobile-studio.mjs'
 
 /* ============================================================
    **`--test` 是「只跑自检，不起服务」。**
@@ -168,8 +169,11 @@ const 桥口 = process.env.ELE_BRIDGE_PORT || 19100;
    ============================================================ */
 function dsh家() {
   const 显式宿主 = process.env.DSH_HOME?.trim()
-  if (显式宿主 && existsSync(join(显式宿主, 'profiles', 'desktop'))) return 显式宿主
+  if (显式宿主 && ['android', 'mobile', 'desktop', 'default'].some(n => existsSync(join(显式宿主, 'profiles', n)))) return 显式宿主
+  if (显式宿主 && existsSync(join(显式宿主, '.credentials.yaml'))) return 显式宿主
   const 候选 = [
+    '/data/user/0/com.eleckoi.app/no_backup/unified-runtime/home',
+    '/data/data/com.eleckoi.app/no_backup/unified-runtime/home',
     join(process.env.APPDATA || join(os.homedir(), 'AppData', 'Roaming'), 'eleckoi-desktop', 'dsh-runtime', 'home'),
     join(os.homedir(), 'Library', 'Application Support', 'eleckoi-desktop', 'dsh-runtime', 'home'),
     join(os.homedir(), '.config', 'eleckoi-desktop', 'dsh-runtime', 'home'),
@@ -341,7 +345,17 @@ function 读ElecKoi模型解析(逐提供方 = false) {
   const 家 = dsh家()
   if (!家) return null
   let 补丁 = '', 凭据 = ''
-  try { 补丁 = readFileSync(join(家, 'profiles', 'desktop', 'cordis.patch.yml'), 'utf8') } catch (e) {}
+  const 补丁候选 = [
+    process.env.ELECKOI_PROFILE_DIR ? join(process.env.ELECKOI_PROFILE_DIR, 'cordis.patch.yml') : '',
+    process.env.DSH_PROFILE_DIR ? join(process.env.DSH_PROFILE_DIR, 'cordis.patch.yml') : '',
+    join(家, 'profiles', 'android', 'cordis.patch.yml'),
+    join(家, 'profiles', 'mobile', 'cordis.patch.yml'),
+    join(家, 'profiles', 'desktop', 'cordis.patch.yml'),
+    join(家, 'profiles', 'default', 'cordis.patch.yml'),
+  ].filter(Boolean)
+  for (const 路 of 补丁候选) {
+    try { if (existsSync(路)) { 补丁 = readFileSync(路, 'utf8'); break } } catch (e) {}
+  }
   try { 凭据 = readFileSync(join(家, '.credentials.yaml'), 'utf8') } catch (e) {}
   return 解析提供方(补丁, 凭据, 逐提供方)
 }
@@ -843,13 +857,23 @@ async function 调模型(cfg, 消息, 温度, 上限, 超时, 信号) {
   if (!安 && cfg.要会话头) 头['x-opencode-session'] = AI会话号
   var 模型 = cfg.精确模型 ? cfg.model : 规范模型(cfg.baseURL, cfg.model)
   var 体
+  var 思考档 = String(cfg.thinking || '').trim().toLowerCase()
   if (安) {
     var 系统们 = 消息.filter(function (m) { return m && m.role === 'system' }).map(function (m) { return String(m.content || '') }).join(String.fromCharCode(10))
     var 对话们 = 消息.filter(function (m) { return m && m.role !== 'system' }).map(function (m) { return { role: m.role === 'assistant' ? 'assistant' : 'user', content: (Array.isArray(m.content) ? m.content : String(m.content || '')) } })
-    体 = { model: 模型, max_tokens: Math.min(上限 || 8192, 384000), temperature: (温度 == null ? 0.3 : Number(温度)), messages: 对话们, thinking: { type: 'disabled' } }
+    var 思考预算表 = { low: 2048, medium: 6144, high: 12288 }
+    var 思考预算 = 思考预算表[思考档] || 0
+    if (思考预算 > 0) {
+      体 = { model: 模型, max_tokens: Math.min(Math.max(上限 || 8192, 思考预算 + 4096), 384000), messages: 对话们, thinking: { type: 'enabled', budget_tokens: 思考预算 } }
+    } else {
+      体 = { model: 模型, max_tokens: Math.min(上限 || 8192, 384000), temperature: (温度 == null ? 0.3 : Number(温度)), messages: 对话们, thinking: { type: 'disabled' } }
+    }
     if (系统们) 体.system = 系统们
   } else {
     体 = { model: 模型, messages: 消息, temperature: (温度 == null ? 0.3 : Number(温度)), max_tokens: 上限 || undefined, stream: cfg.流式 === true }
+    if (思考档 === 'low' || 思考档 === 'medium' || 思考档 === 'high') {
+      体.reasoning_effort = 思考档
+    }
     if (体.stream) 体.stream_options = { include_usage: true }
   }
   /* **超时要自己控**（选.超时 原来传进来却没用）：真卡住时至少能报「超时」，
@@ -7199,7 +7223,7 @@ function exportCard(作者快照, 作者试玩 = false) {
     }
     return {
       id: x.id, title: String(x.title || ''), content: String(x.content || ''),
-      ...(绑定 === undefined && 已有开场 && 原样.version === 3 ? {} : { variableVersionId: 绑定 })
+      ...(绑定 === undefined && 已有开场 && 原样.version >= 3 ? {} : { variableVersionId: 绑定 })
     }
   })
   if (!items.length) items.push({
@@ -7364,7 +7388,7 @@ function exportCard(作者快照, 作者试玩 = false) {
     defaultOpeningMessageId: 隐藏开场.length && !items.some(x => x.id === o.defaultId) ? items[0].id
       : (导出开场.length && (o.defaultId || 原开场编号.size)) ? o.defaultId : items[0].id
   }
-  const dflt = 校验独立开场(独立开场, 变量配置, 原样?.version === 3)
+  const dflt = 校验独立开场(独立开场, 变量配置, 原样?.version >= 3)
   const 开场表 = { content: dflt.content, items }
   const 战斗模组导出 = 战斗模组数据 ? { ...战斗模组数据 } : null
   if (战斗模组导出) {
@@ -7445,7 +7469,7 @@ function exportCard(作者快照, 作者试玩 = false) {
     ...回复偏好,
     ...(正式来源.frontends ? { frontends: 同步宝可梦前端(正式来源.frontends, 战斗模组导出) } : {}),
     format: 'eleckoi.character-card',
-    version: 正式来源.version === 3 || 库资产.length || 库目录.length ? 3 : 2,
+    version: 正式来源.version >= 3 || 库资产.length || 库目录.length ? 3 : 2,
     ...(库资产.length || 来源库资产 !== undefined ? { library_assets: 库资产 } : {}),
     ...(库目录.length || 来源库目录 !== undefined ? { library_folders: 库目录 } : {}),
     /* ElecKoi 0.2.19 用独立开场白选中的变量版本初始化会话。 */
@@ -11418,7 +11442,7 @@ async function exportCardPng(布局 = null) {
   const 原生 = await 生成原生角色ZIP(undefined, false, 布局, true)
   const card = 原生.card
   const base = cardBaseImage(card)
-  const png = card.version === 3
+  const png = card.version >= 3
     ? pngWriteText(base.bytes, { 'eleckoi-bundle': '1' }, 原生.zip)
     : pngWriteText(base.bytes, { 'eleckoi-card': encodeCardPayload(card) })
   png.__base = base
@@ -11523,7 +11547,7 @@ function elekToEntries(d) {
                '{}' 是非空字符串，于是它真的用空对象当初始状态）
          ============================================================ */
       out.openings.push({
-        title: d.原卡?.version === 3 ? m.title : String(m.title || '').trim() || '开场',
+        title: d.原卡?.version >= 3 ? m.title : String(m.title || '').trim() || '开场',
         content: c,
         原id: cString(m.id),
         variableVersionId: cString(m.variableVersionId),
@@ -13385,7 +13409,7 @@ function 导出开场变量版本(配置, 开场, g, 旧原生开场, 旧作者�
 }
 
 function 有原生独立开场(card) {
-  return card?.version === 2 || card?.version === 3
+  return card?.version === 2 || card?.version === 3 || card?.version === 4
 }
 
 const 战斗模组作者开场键 = '作者开场'
@@ -13450,13 +13474,13 @@ function 预检导入开场绑定(本地开场, 导入开场, 导入来源, 现�
     const 路径 = '开场白「' + 本地.id + '」的 variableVersionId'
     // 只在首次采纳已校验的独立开场来源时迁入同 ID 的明确绑定。
     if (!现来源 && 本地.variableVersionId == null) 本地.variableVersionId = 导入.variableVersionId
-    if (!(来源.version === 3 && 本地.variableVersionId === undefined) && !合法版本.has(本地.variableVersionId)) {
+    if (!(来源.version >= 3 && 本地.variableVersionId === undefined) && !合法版本.has(本地.variableVersionId)) {
       throw new Error(路径 + ' 未绑定，或绑定的变量版本不存在')
     }
     if (导入 && 本地.variableVersionId !== 导入.variableVersionId) throw new Error(路径 + ' 与导入绑定冲突')
   }
   for (const 导入 of 导入编号.values()) {
-    if (!本地编号.has(导入.id) && !(来源.version === 3 && 导入.variableVersionId === undefined) &&
+    if (!本地编号.has(导入.id) && !(来源.version >= 3 && 导入.variableVersionId === undefined) &&
         !合法版本.has(导入.variableVersionId)) {
       throw new Error('开场白「' + 导入.id + '」的 variableVersionId 不存在于目标变量版本')
     }
@@ -13500,14 +13524,14 @@ function 校验独立开场(开场, 变量配置, 允许默认绑定 = false) {
 function decodeCard(card) {
   const warn = []
   if (card.format !== 'eleckoi.character-card') throw new Error('这不是 ElecKoi 角色卡：' + card.format)
-  if (card.version !== 1 && !有原生独立开场(card)) throw new Error('角色卡 version 缺失或不受支持，仅支持数字 1 / 2 / 3')
+  if (card.version !== 1 && !有原生独立开场(card)) throw new Error('角色卡 version 缺失或不受支持，仅支持数字 1 / 2 / 3 / 4')
   校验原生卡根字段(card)
   let characterOpenings = null
   if (有原生独立开场(card)) {
     characterOpenings = 读原生卡对象字段(card.character_openings, 'character_openings')
-    校验独立开场(characterOpenings, 读原生卡对象字段(card.variable_config, 'variable_config'), card.version === 3)
+    校验独立开场(characterOpenings, 读原生卡对象字段(card.variable_config, 'variable_config'), card.version >= 3)
   }
-  if (card.version === 3) validateCardResources(card)
+  if (card.version >= 3) validateCardResources(card)
   解码警告 = []
   const sl = decodeSettingLibrary(card.setting_library)
   warn.push.apply(warn, 解码警告)
@@ -13539,7 +13563,7 @@ function decodeCard(card) {
     ? card.script_library : null
   /* v3 的头像原样保留，和原生资源目录、前端一起用于再导出。 */
   const 原样 = { ...card }
-  if (card.version !== 3) {
+  if (card.version < 3) {
     const 作者头像 = Array.isArray(card.assets) && card.assets.find(a => a?.key === 'author.avatar')
     if (作者头像) 原样.assets = [作者头像]
     else delete 原样.assets
@@ -16907,7 +16931,7 @@ if (body && body.commit) {
             const 源路 = join(目标V, '来源卡.json')
             if (d.characterOpenings) {
               const 现来源 = existsSync(源路) ? 读原生卡对象字段(readFileSync(源路, 'utf8'), '来源卡') : null
-              if (d.原卡.version === 3 && 现来源 && !sameCardResources(现来源, d.原卡)) {
+              if (d.原卡.version >= 3 && 现来源 && !sameCardResources(现来源, d.原卡)) {
                 throw new Error('当前工程已有不同的来源卡资源，请将完整角色卡导入新工程')
               }
               预检导入开场绑定(当前开场, d.characterOpenings, got.原卡, 现来源)
@@ -18597,7 +18621,16 @@ async function 助手兼容模型目录(cfg) {
           }
           const models = 回.models
             .filter(m => m && String(m.provider || '').trim() && String(m.model || '').trim())
-            .map(m => ({ provider: String(m.provider).trim(), model: String(m.model).trim(), label: String(m.label || m.model) }))
+            .map(m => ({
+              provider: String(m.provider).trim(),
+              model: String(m.model).trim(),
+              label: String(m.label || m.model),
+              ...(m.providerLabel ? { providerLabel: String(m.providerLabel) } : {}),
+              ...(m.supportsThinking !== undefined ? { supportsThinking: !!m.supportsThinking } : {}),
+              ...(typeof m.defaultThinking === 'string' ? { defaultThinking: m.defaultThinking } : {}),
+              ...(Array.isArray(m.thinkingOptions) ? { thinkingOptions: m.thinkingOptions } : {}),
+              ...(m.reasoning ? { reasoning: m.reasoning } : {}),
+            }))
           if (!models.length) return { ok: false, 原因: '原生模型目录为空' }
           const 默认 = 回.default && String(回.default.provider || '').trim() && String(回.default.model || '').trim()
             ? { provider: String(回.default.provider).trim(), model: String(回.default.model).trim() }
@@ -18879,6 +18912,211 @@ async function 助手兼容模型目录(cfg) {
             钥匙尾号: ''
           })
         }
+      }
+
+      if (path.startsWith('/api/mobile/')) {
+        if (!server._mobileStudioHandler) {
+          server._mobileStudioHandler = 创建手机工作台路由({
+            HERE,
+            json,
+            T28本机请求,
+            读原生助手目录,
+            读ElecKoi模型解析,
+            调角色资产桥,
+            调模型,
+            getProjectContext: () => ({ PROJ_NAME, PROJECT, VAULT, ENTRIES, MEDIA }),
+            loadCardData: (vaultDir) => {
+              const entriesDir = join(vaultDir, 'entries')
+              const card = readJson(join(vaultDir, 'card.json'), {}) || {}
+              const openingsRaw = readJson(join(vaultDir, 'openings.json'), null)
+              const openings = Array.isArray(openingsRaw) ? openingsRaw
+                : (Array.isArray(openingsRaw?.items) ? openingsRaw.items
+                  : (Array.isArray(openingsRaw?.openings) ? openingsRaw.openings : []))
+              const varsRaw = readJson(join(vaultDir, 'variables.json'), null)
+              const variables = Array.isArray(varsRaw) ? varsRaw
+                : (Array.isArray(varsRaw?.items) ? varsRaw.items
+                  : (Array.isArray(varsRaw?.variables) ? varsRaw.variables : []))
+              const rawEntries = existsSync(entriesDir) ? loadAll(entriesDir) : []
+              const entries = rawEntries.map(e => ({
+                id: e.short || e.id || '',
+                short: e.short || '',
+                file: e.file || '',
+                title: e.title || '',
+                category: e.sub || e.board || '设定',
+                mode: e.delivery === 'always' || e.mode === 'constant' ? 'constant' : 'ondemand',
+                keywords: Array.isArray(e.keywords) ? e.keywords : [],
+                content: String(e.body || e.content || ''),
+                _raw: e,
+              }))
+              return { card, openings, variables, entries }
+            },
+            saveCardData: (vaultDir, data) => {
+              mkdirSync(vaultDir, { recursive: true })
+              const entriesDir = join(vaultDir, 'entries')
+              mkdirSync(entriesDir, { recursive: true })
+              if (data.card) writeFileSync(join(vaultDir, 'card.json'), JSON.stringify(data.card, null, 2) + '\n', 'utf8')
+              if (Array.isArray(data.openings)) {
+                const curOp = readJson(join(vaultDir, 'openings.json'), {}) || {}
+                const curItems = Array.isArray(curOp.items) ? curOp.items : []
+                const formatted = data.openings.map((o, idx) => Object.assign({}, curItems[idx] || {}, {
+                  id: o.id || curItems[idx]?.id || ('open_' + (idx + 1)),
+                  title: o.title || curItems[idx]?.title || ('开场 ' + (idx + 1)),
+                  content: String(o.content || ''),
+                }))
+                const defaultId = (curOp.defaultId && formatted.some(x => x.id === curOp.defaultId))
+                  ? curOp.defaultId : (formatted[0]?.id || '')
+                writeFileSync(join(vaultDir, 'openings.json'), JSON.stringify(Object.assign({}, curOp, { defaultId, items: formatted }), null, 2) + '\n', 'utf8')
+              }
+              if (Array.isArray(data.variables)) {
+                const curVars = readJson(join(vaultDir, 'variables.json'), null)
+                if (curVars && !Array.isArray(curVars) && Array.isArray(curVars.objects)) {
+                  // Preserve existing structured variable schema when editing an imported card
+                  writeFileSync(join(vaultDir, 'variables.json'), JSON.stringify(curVars, null, 2) + '\n', 'utf8')
+                } else {
+                  writeFileSync(join(vaultDir, 'variables.json'), JSON.stringify({ items: data.variables }, null, 2) + '\n', 'utf8')
+                }
+              }
+              if (Array.isArray(data.entries)) {
+                const existing = existsSync(entriesDir) ? loadAll(entriesDir) : []
+                let maxN = existing.reduce((m, e) => Math.max(m, parseInt(String(e.short || '').replace(/\D/g, ''), 10) || 0), 0)
+                for (const item of data.entries) {
+                  const found = existing.find(e => (item.short && e.short === item.short) || (item.file && e.file === item.file) || e.title === item.title)
+                  const short = found?.short || (item.short && /^[IEC]\d+$/i.test(item.short) ? item.short : ('I' + (++maxN)))
+                  const board = found?.board || (item.category === '剧情事件' ? 'event' : 'entity')
+                  const sub = found?.sub || item.category || '设定'
+                  const delivery = item.mode === 'constant' ? 'always' : 'ondemand'
+                  const meta = Object.assign({}, found ? {
+                    short: found.short, title: found.title, board: found.board, sub: found.sub,
+                    delivery: found.delivery, keywords: found.keywords, importance: found.importance,
+                  } : {}, {
+                    short,
+                    title: String(item.title || short),
+                    board,
+                    sub,
+                    delivery,
+                    keywords: Array.isArray(item.keywords) ? item.keywords : [],
+                  })
+                  const filePath = found?.file ? resolve(dirname(vaultDir), found.file) : join(entriesDir, `${short}-${safeName(meta.title).slice(0, 28) || short}.md`)
+                  mkdirSync(dirname(filePath), { recursive: true })
+                  writeFileSync(filePath, serializeEntry(meta, String(item.content || '')), 'utf8')
+                }
+              }
+            },
+            createAndSwitchProject: (workName, meta = {}) => {
+              const base = safeName(workName).slice(0, 40) || ('世界_' + Date.now().toString(36))
+              const projName = 没重名的工程(base)
+              const projDir = join(HERE, 'projects', projName)
+              const vDir = join(projDir, 'vault')
+              mkdirSync(join(vDir, 'entries'), { recursive: true })
+              mkdirSync(join(vDir, 'params'), { recursive: true })
+              mkdirSync(join(projDir, 'runtime'), { recursive: true })
+              mkdirSync(join(projDir, 'media'), { recursive: true })
+              确保工程作品标识(projDir)
+              writeFileSync(join(vDir, 'card.json'), JSON.stringify({
+                name: meta.name || workName,
+                description: meta.summary || '',
+                cardType: meta.cardType || 'generic',
+                每轮剧情候选: meta.cardType !== 'pokemon',
+              }, null, 2) + '\n', 'utf8')
+              绑路径(projName)
+              return { projectName: projName, projectDir: projDir, vaultDir: vDir }
+            },
+            importCardIntoNewProject: async (zipBuf, meta = {}) => {
+              const addr = server.address()
+              const listenPort = (addr && typeof addr === 'object' && addr.port) ? addr.port : PORT
+              const r = await fetch(`http://127.0.0.1:${listenPort}/api/import`, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json', origin: `http://127.0.0.1:${listenPort}` },
+                body: JSON.stringify({ zip: zipBuf.toString('base64'), 到哪: '新工程', commit: true }),
+              })
+              const resJson = await r.json().catch(() => null)
+              if (!r.ok || !resJson?.ok) {
+                throw new Error(resJson?.error || ('无损导入新工程失败（HTTP ' + r.status + '）'))
+              }
+              const projName = resJson.工程 || resJson.工程名 || resJson.project || PROJ_NAME
+              if (projName && projName !== PROJ_NAME) 绑路径(projName)
+              return {
+                projectName: PROJ_NAME,
+                projectDir: PROJECT,
+                vaultDir: VAULT,
+                cardName: (readJson(CARDJSON, {}) || {}).name || meta.sourceName || PROJ_NAME,
+              }
+            },
+            exportCurrentProjectAsNativeZip: async () => {
+              let bundle
+              原生交付编包 = true
+              try {
+                try {
+                  bundle = await 生成原生角色ZIP(randomUUID(), false, null, false)
+                } catch (e) {
+                  if (/缺少前端/.test(String(e?.message || ''))) {
+                    bundle = await 生成原生角色ZIP(undefined, false, null, false)
+                  } else {
+                    // 手机轻量包对既有大卡（含自有前端与大媒体）改卡时，若重编缺少离线内置素材，
+                    // 直接以 original-source.zip 为无损基座，仅覆写修改过的角色资料/开场白/设定条目，
+                    // 100% 保留原卡所有前端、音频、立绘、脚本与变量！
+                    const origZipPath = join(PROJECT, 'backups', 'original-source.zip')
+                    if (!existsSync(origZipPath)) throw e
+                    const origCard = readCharacterBundle(解一个包(readFileSync(origZipPath), 角色资源解包上限))
+                    const curCardJson = readJson(CARDJSON, {}) || {}
+                    if (curCardJson.name) {
+                      origCard.character = Object.assign({}, origCard.character, { name: curCardJson.name })
+                    }
+                    if (typeof curCardJson.description === 'string' && curCardJson.description.trim()) {
+                      origCard.character = Object.assign({}, origCard.character, { description: curCardJson.description })
+                    }
+                    const curOp = readJson(join(VAULT, 'openings.json'), null)
+                    const firstOpText = Array.isArray(curOp?.items) && curOp.items[0]?.content ? String(curOp.items[0].content) : ''
+                    if (firstOpText && typeof origCard.character_openings === 'string') {
+                      try {
+                        const co = JSON.parse(origCard.character_openings)
+                        if (Array.isArray(co.openingMessages) && co.openingMessages.length) {
+                          co.openingMessages[0].content = firstOpText
+                          origCard.character_openings = JSON.stringify(co)
+                        }
+                      } catch {}
+                    }
+                    // 合并新增或修改的设定库条目（保留原有条目、脚本、前端与全部媒体）
+                    if (typeof origCard.setting_library === 'string') {
+                      try {
+                        const sl = JSON.parse(origCard.setting_library)
+                        if (Array.isArray(sl.entries)) {
+                          const curEntries = existsSync(ENTRIES) ? loadAll(ENTRIES) : []
+                          const byTitle = new Map(sl.entries.map((item, idx) => [item.title, idx]))
+                          for (const ce of curEntries) {
+                            const hit = byTitle.get(ce.title)
+                            if (hit !== undefined) {
+                              sl.entries[hit].content = String(ce.body || '')
+                            } else if (ce.title && ce.body) {
+                              sl.entries.push({
+                                id: 'ai_' + randomUUID().slice(0, 8),
+                                title: ce.title,
+                                content: String(ce.body),
+                                enabled: true,
+                                constant: ce.delivery === 'always',
+                                keywords: Array.isArray(ce.keywords) ? ce.keywords : [],
+                              })
+                            }
+                          }
+                          origCard.setting_library = JSON.stringify(sl)
+                        }
+                      } catch {}
+                    }
+                    bundle = {
+                      card: origCard,
+                      name: (origCard.character?.name || PROJ_NAME) + '.zip',
+                      zip: writeCharacterBundle(origCard),
+                    }
+                  }
+                }
+              } finally { 原生交付编包 = false }
+              return bundle
+            },
+            副本名,
+            writeCharacterBundle,
+          })
+        }
+        if (await server._mobileStudioHandler(req, res, path, url, body)) return
       }
 
       if (path === '/api/ai/workflow-guide' && req.method === 'GET') {

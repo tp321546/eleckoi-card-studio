@@ -8,8 +8,11 @@ import { 头像槽引用, 更新原生头像 } from './native-portraits.mjs'
 
 const maxArchiveBytes = 96 * 1024 * 1024
 
-function supportsNativeImport(characters) {
-  return ['prepareImport', 'commitImport', 'discardImport', 'list'].every(
+function supportsNativeImport(characters, product) {
+  const productData = product || characters?.productData
+  const hasPrepare = typeof productData?.prepareCharacterImports === 'function'
+    || typeof characters?.prepareImport === 'function'
+  return hasPrepare && ['commitImport', 'discardImport', 'list'].every(
     name => typeof characters?.[name] === 'function',
   )
 }
@@ -57,9 +60,9 @@ async function updateNativeProfile(characters, input) {
   return { status:'applied', characterId }
 }
 
-async function importNativeArchive(characters, input) {
+async function importNativeArchive(characters, input, product) {
   const rejected = error => ({ status: 'rejected', error })
-  if (!supportsNativeImport(characters)) return rejected('当前宿主未提供完整的角色卡导入接口')
+  if (!supportsNativeImport(characters, product)) return rejected('当前宿主未提供完整的角色卡导入接口')
   const { displayName, base64 } = input ?? {}
   if (typeof displayName !== 'string' || displayName.length > 240 || !/^[^\\/\u0000-\u001f]+\.zip$/iu.test(displayName) ||
       typeof base64 !== 'string' || base64.length > Math.ceil(maxArchiveBytes / 3) * 4) {
@@ -73,8 +76,23 @@ async function importNativeArchive(characters, input) {
 
   let token
   let preview
+  const productData = product || characters?.productData
   try {
-    preview = await characters.prepareImport([{ displayName, mimeType: 'application/zip', base64 }], 'eleckoi')
+    if (typeof productData?.prepareCharacterImports === 'function') {
+      preview = await productData.prepareCharacterImports([{ displayName, bytes }], 'eleckoi')
+    } else {
+      const raw = await characters.prepareImport([{ displayName, mimeType: 'application/zip', base64 }], 'eleckoi')
+      if (raw && typeof raw[Symbol.asyncIterator] === 'function') {
+        for await (const ev of raw) {
+          if (ev && typeof ev === 'object') {
+            if (ev.kind === 'preview' && ev.preview) preview = ev.preview
+            else if (ev.token) preview = ev
+          }
+        }
+      } else {
+        preview = raw
+      }
+    }
     token = preview?.token
   } catch (error) {
     return rejected(error.message || '宿主无法预览角色包')
@@ -84,7 +102,11 @@ async function importNativeArchive(characters, input) {
     if (typeof token === 'string' && token) {
       try { await characters.discardImport(token) } catch {}
     }
-    return rejected(item?.errorMessage || '宿主未确认此角色包可导入')
+    const reason = item?.errorMessage
+      || (Array.isArray(item?.errors) && item.errors.length ? item.errors.map(e => e?.message || String(e)).join('；') : '')
+      || preview?.errorMessage
+      || ('宿主未确认此角色包可导入（' + JSON.stringify({ items: preview?.items?.length, importable: item?.importable, status: item?.status, warnings: item?.warnings?.slice?.(0, 2) }) + '）')
+    return rejected(reason)
   }
 
   let result
@@ -251,7 +273,7 @@ export function createAssetBridge({ assistantNative = null } = {}) {
         if (importing) return send(200, { ok: true, status: 'busy', error: '另一个角色包正在导入' })
         importing = true
         try {
-          const result = await importNativeArchive(active.characters, input)
+          const result = await importNativeArchive(active.characters, input, product)
           return send(200, { ok: true, ...result })
         } finally { importing = false }
       }

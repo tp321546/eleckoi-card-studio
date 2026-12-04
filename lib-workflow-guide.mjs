@@ -10,6 +10,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 export const 公开流程清单 = Object.freeze([
+  { 文件: '世界构筑与多AI协作制卡流程.md', 名称: '世界构筑与多 AI 协作制卡流程（创世/扩展/40效果原子/评审会/无损改卡）', 适用: '手机极简一键制卡、全新造世界、相似世界观扩展、多子智能体评审与已有卡诊断改卡' },
+  { 文件: 'skills/eleckoi-world-architect/SKILL.md', 别名: 'SKILL.md', 名称: 'ElecKoi World Architect Skill（AI 创世与无损改卡作业手册）', 适用: 'ElecKoi 创作工作室与外部 AI Agent 直读的完整世界构筑与引擎契约技能规范' },
   { 文件: '分卡型制卡流程.md', 名称: '分卡型制卡流程（从一篇文章到一张可玩的卡）', 适用: '所有卡型（普通 / Galgame / 修仙 / 通用战斗 / 专用旅程）总流程' },
   { 文件: '开放世界制卡流程.md', 名称: '开放世界制卡流程（多区域与大 cast 分批）', 适用: '多地域、多势力、成批 NPC（≥40 人）开放世界作品' },
   { 文件: '战斗模组分步制作流程.md', 名称: '战斗模组分步制作流程（24 项逐段配置）', 适用: '修仙 / 通用战斗 / 宝可梦世界、招式、装备、功法、商铺、工艺、破境与雷劫' },
@@ -27,7 +29,8 @@ export function 通用制卡流程总纲({ 精简 = false } = {}) {
       '   · 行动建议：非宝可梦卡默认开启每轮 AI 主动三选一（每轮剧情候选: true），正文字段末行带 `@@O 行动一｜行动二｜行动三@@`（互异、贴合现场、不锁死主线、常留自由输入）。',
       '   · 注意力与 Token 分散：常驻纯文本极精简（≤3~10 条、只放全局硬规则与当前世界提要）；大 cast（>12 NPC）普通好感合流为单条动态 EJS `普通好感·在场态度`（陌生人 0 字节）；装备/道具/功法/招式/商铺/配方放前端程序数据，绝不铺成海量常驻设定库条目。',
       '   · 媒体与演出：媒体只写已登记代号（#B/#P/#A/#V），`#B*` 按关联自动切全屏氛围底图；所有场景/探索/战斗 BGM 一律纯器乐禁人声（本地 YuE2 须挂 `yue2-instrumental-kto` LoRA）。',
-      '   · 详版接口与流程：随时读 `GET /api/ai/workflow-guide`、`vault/接口速查.md` 及随包流程文档（分卡型制卡流程.md / 开放世界制卡流程.md / 战斗模组分步制作流程.md / 前端美化制作流程.md）。',
+      '   · 世界构筑与无损改卡（00292）：先判「相似世界观扩展 vs 全新造一个世界」；全新世界按轻快/标准/丰富三档体量底线构筑 `eleckoi.free-world` 并严守 40 种效果原子落点（招式/外物/使用/两者，严禁把外物落点的瞬移/保命/阵法错放进招式，天气/场地须先在世界定义表中存在）；推荐由世界架构师/战斗数值师/叙事编剧/质检官 4 角色同级模型协作评审定稿；改已有卡一律走安全副本并另存为新角色，绝不覆盖原卡。',
+      '   · 详版接口与流程：随时读 `GET /api/ai/workflow-guide`（`?doc=世界构筑与多AI协作制卡流程.md` / `?doc=SKILL.md`）、`vault/接口速查.md` 及随包流程文档。',
     ].join('\n')
   }
 
@@ -66,17 +69,18 @@ export function 通用制卡流程总纲({ 精简 = false } = {}) {
     '- **专用旅程（宝可梦）**：使用宝可梦专用呈现与训练家自设、图鉴、招式与入队流程，不混用普通/修仙词表。',
     '',
     '## 四、详版流程与工作台接口速查',
-    '- `GET /api/ai/workflow-guide`：获取本总纲 JSON（加 `?format=md` 返回 Markdown；加 `?doc=分卡型制卡流程.md` 读取对应详版文档）。',
+    '- `GET /api/ai/workflow-guide`：获取本总纲 JSON（加 `?format=md` 返回 Markdown；加 `?doc=世界构筑与多AI协作制卡流程.md` 或 `?doc=SKILL.md` 读取世界构筑与多 AI 评审详版）。',
     '- `GET /api/接口速查` / `vault/接口速查.md`：读取当前工程真实变量、媒体代号、导图与套装模板接口清单。',
     '- `GET / POST /api/card/cultivation-opening`：读写修仙问道开局建角配置（内置模板 `xiuxian-creation-page`）。',
-    '- 详版随包文档：`分卡型制卡流程.md` · `开放世界制卡流程.md` · `战斗模组分步制作流程.md` · `前端美化制作流程.md` · `AI制卡说明书.md`。',
+    '- 详版随包文档：`世界构筑与多AI协作制卡流程.md` · `skills/eleckoi-world-architect/SKILL.md` · `分卡型制卡流程.md` · `开放世界制卡流程.md` · `战斗模组分步制作流程.md` · `前端美化制作流程.md` · `AI制卡说明书.md`。',
   ].join('\n')
 }
 
 export function 读取流程文档(根, 文件名) {
-  const 项 = 公开流程清单.find(x => x.文件 === String(文件名 || '').trim())
+  const 找 = String(文件名 || '').trim()
+  const 项 = 公开流程清单.find(x => x.文件 === 找 || (x.别名 && x.别名 === 找))
   if (!项) return null
-  for (const 路 of [join(根, 'plugin', 项.文件), join(根, 项.文件)]) {
+  for (const 路 of [join(根, 'plugin', 项.文件), join(根, 项.文件), join(根, '..', 项.文件)]) {
     try {
       if (existsSync(路)) return { ...项, 内容: readFileSync(路, 'utf8') }
     } catch {}

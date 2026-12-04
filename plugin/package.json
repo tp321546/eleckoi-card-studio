@@ -1,6 +1,6 @@
 {
   "name": "eleckoi-card-runtime",
-  "version": "2.01.00291",
+  "version": "2.01.00292",
   "description": "ElecKoi 的做卡伴侣：自动拉起写卡工作台，并在侧边栏底部给一个「做卡」入口。",
   "type": "module",
   "main": "lib/index.js",
@@ -27,7 +27,9 @@
     "战斗模组分步制作流程.md",
     "剧情变量分类与演出对照.md",
     "剧情交付、同行与程序演出.md",
-    "开放世界制卡流程.md"
+    "开放世界制卡流程.md",
+    "世界构筑与多AI协作制卡流程.md",
+    "skills"
   ],
   "dsh": {
     "bundle": {
