@@ -1,0 +1,557 @@
+/* PC 导图工作区：暖白橙色、普通文档流、资料 / 画布 / 属性三列。
+   本文件最后加载；只覆盖 #story.st-ui2，手机沿用原有样式。
+   不写 SVG 几何、缩放 transform 或画布内联高度，保留拖拽与手动调高。 */
+@media (min-width: 900px) {
+  /* 页面外壳：撤掉紫色粗框与浮动角标，不改全局顶栏和六步工作台。 */
+  #story.st-ui2 {
+    padding: 14px 18px 36px;
+  }
+
+  #story.st-ui2 .st-wrap.st2.st-page {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: auto;
+    align-content: start;
+    gap: 10px;
+    width: 100%;
+    max-width: 100%;
+    height: auto !important;
+    min-height: 0;
+    max-height: none;
+    margin: 0 0 16px;
+    padding: 12px !important;
+    overflow: visible;
+    color: var(--tx, #3d2b1e);
+    background: var(--bg, #fdf7f2) !important;
+    border: 1px solid var(--line, #ecd9c7) !important;
+    border-radius: 16px;
+    box-shadow: 0 4px 14px rgba(116, 72, 32, .06) !important;
+  }
+
+  /* 旧角标保留文字，但回到普通流，成为低调的小标题。 */
+  #story.st-ui2 .st-wrap.st2.st-page::before {
+    position: static;
+    top: auto;
+    left: auto;
+    z-index: auto;
+    display: inline-flex;
+    justify-self: start;
+    width: max-content;
+    max-width: 100%;
+    padding: 3px 10px;
+    color: var(--accent-tx, #b8541a);
+    background: var(--accent-bg, #fdeade);
+    border: 1px solid var(--line, #ecd9c7);
+    border-radius: 999px;
+    box-shadow: none;
+    font-size: var(--fs-xs, 12px);
+    font-weight: 700;
+    line-height: 1.4;
+    letter-spacing: 0;
+  }
+
+  #story.st-ui2 .st2-toprow {
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 0;
+  }
+
+  #story.st-ui2 .st2-toprow > * {
+    max-width: 100%;
+  }
+
+  #story.st-ui2 .st2-toprow #st-modebar {
+    gap: 8px;
+    padding: 8px 10px;
+    background: var(--bg-card, #fffdfb);
+    border-color: var(--line, #ecd9c7);
+    border-radius: 12px;
+  }
+
+  #story.st-ui2 .st2-toprow .gal-switch {
+    width: min(660px, 100%) !important;
+    max-width: 100% !important;
+    color: var(--accent-tx, #b8541a);
+    background: var(--accent-bg, #fdeade);
+    border-color: var(--accent, #e07a2f);
+    box-shadow: none;
+  }
+
+  #story.st-ui2 .st2-toprow .gal-switch.on {
+    color: var(--accent-on, #fff);
+    background: var(--accent, #e07a2f);
+    border-color: var(--accent-soft, #cf6a20);
+  }
+
+  #story.st-ui2 .st2-toprow .gal-switch > em {
+    overflow: visible !important;
+    white-space: normal !important;
+    text-overflow: clip !important;
+  }
+
+  /* 时间轴：独立、紧凑的一行块；控件挤不下时自然换行，不覆盖画布。 */
+  #story.st-ui2 .st2-axisrow {
+    position: static !important;
+    top: auto !important;
+    bottom: auto !important;
+    z-index: auto !important;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 0;
+    padding: 5px 6px;
+    overflow: visible;
+    background: var(--bg-card, #fffdfb);
+    border: 1px solid var(--line, #ecd9c7);
+    border-radius: 12px;
+    box-shadow: none;
+  }
+
+  #story.st-ui2 .st2-axisrow .st-axis {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    padding: 2px;
+    border: 0;
+    background: transparent;
+    line-height: 1.4;
+  }
+
+  #story.st-ui2 .st2-axisrow .st-axisscroll {
+    order: 0;
+    flex: 1 1 260px;
+    min-width: 150px;
+    gap: 5px;
+    padding: 2px;
+    overscroll-behavior-x: contain;
+  }
+
+  #story.st-ui2 .st2-axisrow .st-axisctl {
+    order: 0;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  #story.st-ui2 .st2-axisrow .st-axis button {
+    min-height: 30px;
+    padding: 3px 8px;
+    color: var(--tx-2, #6b5241);
+    background: transparent;
+    border-color: var(--line, #ecd9c7);
+  }
+
+  #story.st-ui2 .st2-axisrow .st-seg {
+    flex: none;
+    gap: 4px;
+    padding: 2px 5px 2px 3px;
+    background: var(--bg-soft, #f8ece1);
+    border: 1px solid var(--line-2, #ddc2a8);
+    border-left: 3px solid var(--accent, #e07a2f);
+    border-radius: 9px;
+    box-shadow: none;
+  }
+
+  #story.st-ui2 .st2-axisrow .st-segname {
+    min-width: 0;
+  }
+
+  #story.st-ui2 .st2-axisrow .st-axisw-range {
+    width: 88px;
+  }
+
+  #story.st-ui2 .st2-axisrow .st-axis-empty {
+    order: 0;
+    flex: 1 1 100%;
+    margin: 2px 0 0;
+    padding: 5px 8px;
+    color: var(--tx-2, #6b5241);
+    background: var(--accent-bg, #fdeade);
+    border-color: var(--line-2, #ddc2a8);
+  }
+
+  #story.st-ui2 .st2-axisrow .st-confirm {
+    margin: 4px 0 0;
+    padding: 6px 8px;
+    background: var(--warn-bg, #fdf4e4);
+    border: 1px solid var(--warn-line, #d97706);
+    border-radius: 10px;
+  }
+
+  /* 主编辑区：900px 起始终保持三列，窄 PC 只收缩侧栏，中间画布最大。 */
+  #story.st-ui2 .st2-mid {
+    display: grid;
+    grid-template-columns: clamp(148px, 15vw, 208px) minmax(0, 1fr) clamp(220px, 22vw, 316px);
+    gap: 12px !important;
+    align-items: start;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  #story.st-ui2 .st2-legendwrap,
+  #story.st-ui2 .st2-canvaswrap,
+  #story.st-ui2 .st2-sidewrap {
+    grid-column: auto;
+    width: auto;
+    min-width: 0;
+    max-width: 100%;
+    margin: 0;
+  }
+
+  #story.st-ui2 .st2-legendwrap,
+  #story.st-ui2 .st2-sidewrap {
+    height: auto;
+    min-height: 420px;
+    padding: 10px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    color: var(--tx, #3d2b1e);
+    border-radius: 12px;
+  }
+
+  #story.st-ui2 .st2-legendwrap {
+    background: var(--bg-card, #fffdfb);
+    border: 1px solid var(--line, #ecd9c7);
+    box-shadow: 0 2px 8px rgba(116, 72, 32, .05);
+  }
+
+  /* 右栏保留 JS 同步的内联 max-height / min-height，只清掉蓝色粗框和渐隐。 */
+  #story.st-ui2 .st2-sidewrap {
+    background: var(--bg-card, #fffdfb) !important;
+    border: 1px solid var(--line, #ecd9c7) !important;
+    box-shadow: 0 2px 8px rgba(116, 72, 32, .05) !important;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  #story.st-ui2 .st2-helpcard,
+  #story.st-ui2 .st2-props {
+    color: var(--tx, #3d2b1e);
+    background: var(--bg-card, #fffdfb);
+    border-color: var(--line, #ecd9c7);
+  }
+
+  #story.st-ui2 .st2-legendwrap .st-dragtip {
+    color: var(--tx-2, #6b5241);
+    background: var(--accent-bg, #fdeade);
+    border-color: var(--line-2, #ddc2a8);
+  }
+
+  /* 高度只设下限；renderStorymap 写入的内联 height / flex 继续优先。 */
+  #story.st-ui2 .st2-canvaswrap {
+    position: relative;
+    z-index: auto;
+    display: flex;
+    height: auto;
+    min-height: max(420px, calc(100vh - var(--st-chrome, 320px)));
+    max-height: none;
+    padding: 8px 8px 16px;
+    overflow: visible;
+    background: var(--bg-card, #fffdfb);
+    border: 1px solid var(--line-2, #ddc2a8);
+    border-radius: 12px;
+    box-shadow: 0 4px 14px rgba(116, 72, 32, .07);
+  }
+
+  #story.st-ui2 .st2-canvaswrap .st-canvas {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    height: auto;
+    min-height: 100%;
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: var(--bg-card, #fffdfb);
+    border: 1px solid var(--line-soft, #f4e6d9);
+    border-radius: 10px;
+  }
+
+  /* 右栏内部统一暖白 / 暖沙层级，字段和属性不裁字。 */
+  #story.st-ui2 .st2-sidewrap .st-side {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow: visible;
+    color: var(--tx, #3d2b1e) !important;
+    background: transparent !important;
+  }
+
+  #story.st-ui2 .st2-sidewrap .st-group {
+    color: var(--tx, #3d2b1e) !important;
+    background: var(--bg-card, #fffdfb) !important;
+    border: 1px solid var(--line, #ecd9c7) !important;
+    border-radius: 12px;
+    box-shadow: none;
+  }
+
+  #story.st-ui2 .st2-sidewrap .st-group-h {
+    color: var(--tx-head, #2a1c12);
+    background: var(--bg-soft, #f8ece1);
+    border-bottom: 1px solid var(--line, #ecd9c7);
+  }
+
+  #story.st-ui2 .st2-sidewrap .st-kv {
+    grid-template-columns: minmax(6.8em, 8.6em) minmax(0, 1fr);
+    gap: 8px;
+    color: var(--tx, #3d2b1e) !important;
+    background: var(--bg-card, #fffdfb) !important;
+    border: 1px solid var(--line, #ecd9c7) !important;
+    border-left: 3px solid var(--accent, #e07a2f) !important;
+    box-shadow: none !important;
+  }
+
+  #story.st-ui2 .st2-sidewrap .st-kv > span {
+    padding: 5px 6px;
+    color: var(--tx-2, #6b5241);
+    background: var(--bg-soft, #f8ece1) !important;
+    border: 1px solid var(--line, #ecd9c7) !important;
+  }
+
+  #story.st-ui2 .st2-sidewrap .st-sub {
+    color: var(--tx-2, #6b5241) !important;
+    background: var(--bg-soft, #f8ece1) !important;
+    border: 1px solid var(--line, #ecd9c7) !important;
+    border-left: 3px solid var(--accent, #e07a2f) !important;
+    border-radius: 8px !important;
+  }
+
+  #story.st-ui2 .st2-sidewrap .st-group-b > .st-li,
+  #story.st-ui2 .st2-sidewrap .st-group-b > div:not(.st-kv):not(.st-group) {
+    color: var(--tx, #3d2b1e) !important;
+    background: transparent !important;
+  }
+
+  /* 工具区：不吸附、不限高，分组只用弱边界；所有功能随文档流向下排。 */
+  #story.st-ui2 .st2-toolrow {
+    position: static !important;
+    top: auto !important;
+    bottom: auto !important;
+    z-index: auto !important;
+    min-width: 0;
+    max-width: 100%;
+    max-height: none;
+    padding: 8px 10px 10px;
+    overflow: visible;
+    color: var(--tx, #3d2b1e);
+    background: var(--bg-card, #fffdfb);
+    border: 1px solid var(--line, #ecd9c7);
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(116, 72, 32, .05);
+  }
+
+  #story.st-ui2 .st2-toolrow .st-bar {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+  }
+
+  #story.st-ui2 .st-toolhead {
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 6px;
+    padding: 0 2px 6px;
+    border-bottom: 1px solid var(--line-soft, #f4e6d9);
+  }
+
+  #story.st-ui2 .st-toolhead > b {
+    color: var(--tx-head, #2a1c12);
+    font-size: var(--fs-mid, 14px);
+  }
+
+  #story.st-ui2 .st-toolhead .st-count {
+    flex: 1 1 auto;
+    color: var(--tx-3, #8e735f);
+    opacity: 1;
+  }
+
+  #story.st-ui2 .st-toolhead .st-msg {
+    flex: 1 1 220px;
+    overflow: visible;
+    color: var(--accent-tx, #b8541a);
+    white-space: normal;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+    opacity: 1;
+  }
+
+  #story.st-ui2 .st-tgroups {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 7px;
+  }
+
+  #story.st-ui2 .st2-toolrow .st-tgroup {
+    flex: 0 1 auto;
+    align-items: center;
+    align-content: flex-start;
+    flex-wrap: wrap;
+    gap: 5px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 5px 7px;
+    background: transparent;
+    border: 1px solid var(--line-soft, #f4e6d9);
+    border-radius: 10px;
+    box-shadow: none;
+  }
+
+  #story.st-ui2 .st2-toolrow .st-tgroup[data-st-group="view"] {
+    flex: 1 1 360px;
+  }
+
+  #story.st-ui2 .st2-toolrow .st-tgroup[data-st-group="tools"] {
+    flex: 1 1 390px;
+    background: var(--accent-bg, #fdeade);
+    border-color: var(--line, #ecd9c7);
+  }
+
+  #story.st-ui2 .st2-toolrow .st-tgroup[data-st-group="fix"] {
+    flex: 1 1 320px;
+  }
+
+  #story.st-ui2 .st-tgroup-h {
+    flex: none;
+    padding-right: 7px;
+    color: var(--tx-3, #8e735f);
+    border-right: 1px solid var(--line, #ecd9c7);
+  }
+
+  #story.st-ui2 .st-tgroup-note,
+  #story.st-ui2 .st-zoom-hint {
+    color: var(--tx-3, #8e735f);
+    line-height: 1.45;
+  }
+
+  #story.st-ui2 .st2-toolrow .st-bar button {
+    min-height: 32px;
+    padding: 4px 9px;
+    color: var(--tx-2, #6b5241);
+    background: var(--bg-card, #fffdfb);
+    border: 1px solid var(--line, #ecd9c7);
+    border-radius: 9px;
+    box-shadow: none;
+    font-size: var(--fs-sm, 13px);
+    line-height: 1.35;
+    white-space: normal;
+  }
+
+  #story.st-ui2 .st2-toolrow .st-bar button:not(:disabled):hover {
+    color: var(--accent-tx, #b8541a);
+    background: var(--accent-bg, #fdeade);
+    border-color: var(--accent, #e07a2f);
+  }
+
+  #story.st-ui2 .st2-toolrow .st-bar button.st-big-red {
+    color: var(--bad-tx, #b91c1c);
+    border-color: var(--bad-line, #dc2626);
+  }
+
+  #story.st-ui2 .st2-toolrow .st-bar button.st-big-yel {
+    color: var(--warn-tx, #b45309);
+    border-color: var(--warn-line, #d97706);
+  }
+
+  #story.st-ui2 .st2-toolrow [data-story-task-slot] {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  #story.st-ui2 .st2-toolrow .story-task-picker {
+    width: 100%;
+    max-width: 100%;
+    padding: 0;
+    color: var(--tx-2, #6b5241);
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+  }
+
+  #story.st-ui2 .st2-toolrow .story-task-picker__row {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  #story.st-ui2 .st2-toolrow .story-task-picker__label {
+    color: var(--tx-2, #6b5241);
+    line-height: 1.4;
+  }
+
+  #story.st-ui2 .st2-toolrow .story-task-picker__select {
+    flex: 1 1 180px;
+    min-width: 140px;
+    max-width: 100%;
+    height: 36px;
+    color: var(--tx, #3d2b1e);
+    background: var(--bg-card, #fffdfb);
+    border-color: var(--line-2, #ddc2a8);
+    line-height: 1.35;
+  }
+
+  /* 唯一实心主操作：执行当前 AI 任务；其余按钮保持浅底细边。 */
+  #story.st-ui2 .st2-toolrow .st-bar button.story-task-picker__run {
+    min-width: 82px;
+    min-height: 38px;
+    padding: 0 20px;
+    color: var(--accent-on, #fff);
+    background: var(--accent, #e07a2f);
+    border-color: var(--accent-soft, #cf6a20);
+    box-shadow: 0 2px 6px rgba(197, 96, 28, .18);
+    font-weight: 750;
+  }
+
+  #story.st-ui2 .st2-toolrow .st-bar button.story-task-picker__run:not(:disabled):hover {
+    color: var(--accent-on, #fff);
+    background: var(--accent-soft, #cf6a20);
+    border-color: var(--accent-soft, #cf6a20);
+  }
+
+  #story.st-ui2 .st2-toolrow .story-task-picker__note {
+    max-width: 100%;
+    min-height: 0;
+    overflow: visible;
+    color: var(--tx-3, #8e735f);
+    white-space: normal;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+    line-height: 1.45;
+  }
+
+  #story.st-ui2 .st2-toolrow .st-bar > [data-st="player-choices"] {
+    margin-top: 8px;
+  }
+
+  #story.st-ui2 .st2-toolrow button:focus-visible,
+  #story.st-ui2 .st2-toolrow select:focus-visible,
+  #story.st-ui2 .st2-axisrow button:focus-visible,
+  #story.st-ui2 .st2-axisrow input:focus-visible {
+    outline: 2px solid var(--accent, #e07a2f);
+    outline-offset: 2px;
+  }
+
+  /* 体检仍在工具区之后，普通流占位，不与画布或工具条叠层。 */
+  #story.st-ui2 .st2-healthrow {
+    position: static;
+    z-index: auto;
+    min-width: 0;
+    max-width: 100%;
+    background: var(--bg-card, #fffdfb);
+    border: 1px solid var(--line, #ecd9c7);
+    border-radius: 12px;
+  }
+
+  #story.st-ui2 .st2-healthrow .st-health {
+    position: static;
+    color: var(--tx, #3d2b1e);
+    background: var(--bg-card, #fffdfb);
+    border: 0;
+    border-radius: 12px;
+  }
+}

@@ -1,0 +1,294 @@
+const ATTACHMENT_KEYS = new Set([
+  'image', 'images', 'attachment', 'attachments',
+  'file', 'files', 'audio', 'video',
+])
+const ATTACHMENT_TYPES = new Set([
+  'image', 'image_url', 'input_image', 'file', 'document', 'audio', 'video',
+])
+
+export function createAssistantRoutes({
+  getLlm,
+  getNative,
+  sessionId = 'eleckoi-studio:workbench:assistant',
+  bodyLimit = 8 * 1024 * 1024,
+}) {
+  const fail = (status, message) => {
+    const error = new Error(message)
+    error.status = status
+    return error
+  }
+
+  const publicFailure = (error, fallback) => {
+    const status = Number.isInteger(error?.status) ? error.status : 502
+    const message = status >= 500 && status !== 503
+      ? fallback
+      : (error?.message || fallback)
+    return { status, message }
+  }
+
+  function idOf(value, kind) {
+    if (typeof value === 'string' && value) return value
+    if (!value || typeof value !== 'object') return null
+    for (const key of ['id', kind, 'name']) {
+      if (typeof value[key] === 'string' && value[key]) return value[key]
+    }
+    return null
+  }
+
+  function labelOf(value, fallback) {
+    if (typeof value === 'string') return value
+    if (value && typeof value === 'object') {
+      for (const key of ['label', 'name', 'title']) {
+        if (typeof value[key] === 'string' && value[key]) return value[key]
+      }
+    }
+    return fallback
+  }
+
+  function sourceOf(provider, model) {
+    if (provider && typeof provider.source === 'string' && provider.source) return provider.source
+    if (model && typeof model.source === 'string' && model.source) return model.source
+    return 'host'
+  }
+
+  function listOf(value, key) {
+    if (Array.isArray(value)) return value
+    if (value && Array.isArray(value[key])) return value[key]
+    return null
+  }
+
+  // 每次请求都重新读取目录，不缓存、不信任前端指定的 provider/model。
+  async function listCatalog(bound) {
+    if (!bound
+      || typeof bound.listProviders !== 'function'
+      || typeof bound.listModels !== 'function') {
+      throw fail(503, '当前宿主未提供模型服务')
+    }
+
+    const providers = listOf(await bound.listProviders(), 'providers')
+    if (!providers) throw fail(502, '宿主模型目录格式无效')
+
+    const seen = new Set()
+    const result = []
+
+    for (const provider of providers) {
+      const providerId = idOf(provider, 'provider')
+      if (!providerId) throw fail(502, '宿主模型目录缺少 provider')
+
+      const models = listOf(await bound.listModels(providerId), 'models')
+      if (!models) throw fail(502, '宿主模型目录格式无效')
+
+      for (const model of models) {
+        const modelId = idOf(model, 'model')
+        if (!modelId) throw fail(502, '宿主模型目录缺少 model')
+
+        const key = JSON.stringify([providerId, modelId])
+        if (seen.has(key)) continue
+        seen.add(key)
+
+        result.push({
+          provider: providerId,
+          model: modelId,
+          label: labelOf(model, modelId),
+          providerLabel: labelOf(provider, providerId),
+          source: sourceOf(provider, model),
+        })
+      }
+    }
+
+    return result
+  }
+
+  function hasAttachment(value, depth = 0) {
+    if (depth > 20) throw fail(400, '工作台助手请求结构过深')
+    if (!value || typeof value !== 'object') return false
+    if (Array.isArray(value)) {
+      return value.some(item => hasAttachment(item, depth + 1))
+    }
+    if (ATTACHMENT_TYPES.has(value.type)) return true
+
+    for (const [key, child] of Object.entries(value)) {
+      if (ATTACHMENT_KEYS.has(key) && child != null
+        && (!Array.isArray(child) || child.length > 0)) {
+        return true
+      }
+      if (child && typeof child === 'object' && hasAttachment(child, depth + 1)) {
+        return true
+      }
+    }
+    return false
+  }
+
+  function getPrompt(input) {
+    if (input.prompt != null && input.messages != null) {
+      throw fail(400, 'prompt 与 messages 只能提供一个')
+    }
+
+    let prompt
+    if (typeof input.prompt === 'string') {
+      prompt = input.prompt
+    } else if (Array.isArray(input.messages)) {
+      if (input.messages.length !== 1) {
+        throw fail(400, '文本桥只接受单条用户消息')
+      }
+      const message = input.messages[0]
+      if (!message || message.role !== 'user') {
+        throw fail(400, '文本桥只接受用户消息')
+      }
+      if (typeof message.content === 'string') {
+        prompt = message.content
+      } else if (Array.isArray(message.content) && message.content.length) {
+        if (!message.content.every(part =>
+          part && part.type === 'text' && typeof part.text === 'string')) {
+          throw fail(400, '文本桥只接受文本内容')
+        }
+        prompt = message.content.map(part => part.text).join('')
+      } else {
+        throw fail(400, '用户消息缺少文本内容')
+      }
+    } else {
+      throw fail(400, '缺少 prompt 或单条用户 messages')
+    }
+
+    if (!prompt.trim()) throw fail(400, '文本内容不能为空')
+    if (input.system != null && typeof input.system !== 'string') {
+      throw fail(400, 'system 必须是字符串')
+    }
+
+    return {
+      prompt,
+      system: typeof input.system === 'string' ? input.system : undefined,
+    }
+  }
+
+  async function readJson(request) {
+    const chunks = []
+    let size = 0
+
+    for await (const chunk of request) {
+      size += chunk.length
+      if (size > bodyLimit) throw fail(413, '工作台助手请求超过上限')
+      chunks.push(chunk)
+    }
+
+    let value
+    try {
+      value = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    } catch {
+      throw fail(400, '工作台助手请求不是有效 JSON')
+    }
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      throw fail(400, '工作台助手请求格式无效')
+    }
+    return value
+  }
+
+  async function models(send) {
+    const bound = getLlm()
+    if (!bound) {
+      return send(503, { ok: false, error: '当前宿主未提供模型服务' })
+    }
+
+    try {
+      return send(200, { ok: true, models: await listCatalog(bound) })
+    } catch (error) {
+      const { status, message } = publicFailure(error, '读取宿主模型目录失败')
+      return send(status, { ok: false, error: message })
+    }
+  }
+
+  async function generate(request, response, send) {
+    const bound = getLlm()
+    if (!bound) {
+      return send(503, { ok: false, error: '当前宿主未提供模型服务' })
+    }
+
+    let input
+    try {
+      input = await readJson(request)
+    } catch (error) {
+      const status = Number.isInteger(error?.status) ? error.status : 400
+      return send(status, { ok: false, error: error.message || '请求无效' })
+    }
+
+    let controller = null
+    const abort = () => controller?.abort()
+
+    try {
+      // 没有原生图片 block 支持时必须拒绝，不能静默剔除附件。
+      if (hasAttachment(input)) {
+        return send(415, {
+          ok: false,
+          error: '当前文本桥不支持图片或文件附件，未丢弃附件',
+        })
+      }
+
+      const { prompt, system } = getPrompt(input)
+      const catalog = await listCatalog(bound)
+      const selected = catalog.find(item =>
+        item.provider === input.provider && item.model === input.model)
+
+      if (!selected) {
+        return send(400, { ok: false, error: '所选模型不在宿主允许目录中' })
+      }
+
+      const native = getNative()
+      if (!native
+        || typeof native.createUserMessages !== 'function'
+        || typeof native.readText !== 'function') {
+        return send(503, { ok: false, error: '当前宿主未提供文本生成适配器' })
+      }
+
+      controller = new AbortController()
+      request.once('aborted', abort)
+      response.once('close', abort)
+
+      const call = await bound.prepareCall(
+        { provider: selected.provider, model: selected.model },
+        controller.signal,
+      )
+      if (!call || typeof call.stream !== 'function') {
+        throw fail(502, '模型调用配置无效')
+      }
+
+      const messages = await native.createUserMessages(prompt)
+      if (!Array.isArray(messages) || messages.length === 0) {
+        throw fail(502, '模型消息构造失败')
+      }
+
+      const stream = call.stream({
+        ...(call.config || {}),
+        messages,
+        system,
+        sessionId,
+        signal: controller.signal,
+      })
+
+      const text = await native.readText(stream, controller.signal)
+      if (controller.signal.aborted) return
+      if (typeof text !== 'string' || !text.trim()) {
+        throw fail(502, '模型未返回可展示文本')
+      }
+
+      return send(200, {
+        ok: true,
+        text,
+        provider: selected.provider,
+        model: selected.model,
+        label: selected.label,
+        source: selected.source,
+      })
+    } catch (error) {
+      if (controller?.signal.aborted) return
+      const { status, message } = publicFailure(error, '模型生成失败')
+      return send(status, { ok: false, error: message })
+    } finally {
+      if (controller) {
+        request.removeListener('aborted', abort)
+        response.removeListener('close', abort)
+      }
+    }
+  }
+
+  return { models, generate }
+}

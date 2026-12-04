@@ -1,0 +1,157 @@
+/* 美化保存工具条：PC 紧凑横向布局，样式仅作用于 appearance-save 命名空间。 */
+.appearance-save {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  padding: 12px 14px;
+  color: var(--tx, #3d2b1e);
+  background: var(--bg-card, #fffdfb);
+  border: 1px solid var(--line, #ecd9c7);
+  border-radius: var(--r-3, 14px);
+  box-shadow: var(--sh-1, 0 2px 8px rgba(69, 43, 24, 0.08));
+  font: inherit;
+}
+
+.appearance-save,
+.appearance-save * {
+  box-sizing: border-box;
+}
+
+.appearance-save__bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  min-width: 0;
+}
+
+.appearance-save__title {
+  flex: 0 0 auto;
+  color: var(--tx-head, #2a1c12);
+  font-size: var(--fs-h2, 16px);
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.appearance-save__current {
+  display: inline-flex;
+  align-items: baseline;
+  min-width: 0;
+  max-width: 260px;
+  color: var(--tx-2, #6b5241);
+  font-size: var(--fs-sm, 13px);
+  line-height: 1.4;
+}
+
+.appearance-save__current-label {
+  flex: 0 0 auto;
+}
+
+.appearance-save__current-name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.appearance-save__scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  margin: 0 0 0 auto;
+}
+
+.appearance-save__scope-label {
+  flex: 0 0 auto;
+  color: var(--tx-2, #6b5241);
+  font-size: var(--fs-sm, 13px);
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.appearance-save .appearance-save__select {
+  width: auto;
+  min-width: 164px;
+  max-width: 100%;
+  min-height: 38px;
+  margin: 0;
+  padding: 7px 30px 7px 11px;
+  color: var(--tx, #3d2b1e);
+  background-color: var(--bg-card, #fffdfb);
+  border: 1px solid var(--line-2, #ddc2a8);
+  border-radius: var(--r-2, 11px);
+  outline: none;
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--fs-sm, 14px);
+  line-height: 1.4;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.appearance-save .appearance-save__select:focus-visible {
+  border-color: var(--accent, #e07a2f);
+  box-shadow: 0 0 0 3px var(--accent-bg, #fdeade);
+}
+
+.appearance-save .appearance-save__select:disabled {
+  background-color: var(--bg-soft, #f8ece1);
+  cursor: wait;
+  opacity: 0.68;
+}
+
+.appearance-save .appearance-save__run {
+  flex: 0 0 auto;
+  min-width: 144px;
+  min-height: 40px;
+  margin: 0;
+  padding: 9px 20px;
+  color: var(--accent-on, #ffffff);
+  background: var(--accent, #e07a2f);
+  border: 1px solid var(--accent, #e07a2f);
+  border-radius: var(--r-2, 12px);
+  box-shadow: 0 4px 12px rgba(180, 87, 25, 0.22);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--fs-sm, 14px);
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+  transition: background-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.appearance-save .appearance-save__run:focus-visible {
+  outline: 3px solid var(--accent-bg, #fdeade);
+  outline-offset: 2px;
+}
+
+.appearance-save .appearance-save__run:disabled {
+  box-shadow: none;
+  cursor: wait;
+  opacity: 0.62;
+}
+
+.appearance-save__hint {
+  margin: 8px 0 0;
+  color: var(--tx-3, #8e735f);
+  font-size: var(--fs-xs, 12px);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+@media (hover: hover) {
+  .appearance-save .appearance-save__run:hover:not(:disabled) {
+    background: var(--accent-tx, #c8641d);
+    border-color: var(--accent-tx, #c8641d);
+    box-shadow: 0 6px 16px rgba(180, 87, 25, 0.26);
+    transform: translateY(-1px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .appearance-save .appearance-save__select,
+  .appearance-save .appearance-save__run {
+    transition: none;
+  }
+}

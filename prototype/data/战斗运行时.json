@@ -1,0 +1,544 @@
+{
+ "指纹": "3643658fd29f",
+ "程序版本": "3055f234c16ddc2d49bf8ad82b2feb2948ff99a1e7bcce931b428f57936a6e05",
+ "程序依赖": [
+  {
+   "路径": "prototype/战斗页.js",
+   "sha256": "865107d813e45c7f4a14069f861b8c53f9b1f63e40c062cb2d24a8b999dbeab9"
+  }
+ ],
+ "文件": [
+  {
+   "路径": "prototype/战斗程序版本.js",
+   "哈希": "aa48de400072"
+  },
+  {
+   "路径": "prototype/战斗模组判据.js",
+   "哈希": "a26cf2cea9a8"
+  },
+  {
+   "路径": "prototype/天赋总表.js",
+   "哈希": "f3647307aa7b"
+  },
+  {
+   "路径": "prototype/气运.js",
+   "哈希": "70f4686858b3"
+  },
+  {
+   "路径": "prototype/战斗模型.js",
+   "哈希": "01b590d84293"
+  },
+  {
+   "路径": "prototype/先手判定.js",
+   "哈希": "f823e89980c0"
+  },
+  {
+   "路径": "prototype/环境.js",
+   "哈希": "62f6f7c23b48"
+  },
+  {
+   "路径": "prototype/功法.js",
+   "哈希": "280b889d45cf"
+  },
+  {
+   "路径": "prototype/职业.js",
+   "哈希": "4e52ac458ede"
+  },
+  {
+   "路径": "prototype/灵根.js",
+   "哈希": "2acb18b688b9"
+  },
+  {
+   "路径": "prototype/资质.js",
+   "哈希": "1b6df0870693"
+  },
+  {
+   "路径": "prototype/丹药.js",
+   "哈希": "7c745354f5b6"
+  },
+  {
+   "路径": "prototype/术语.js",
+   "哈希": "a3e671d97050"
+  },
+  {
+   "路径": "prototype/灵石.js",
+   "哈希": "ec4aec86742b"
+  },
+  {
+   "路径": "prototype/材料.js",
+   "哈希": "3aa865e72fbb"
+  },
+  {
+   "路径": "prototype/商人.js",
+   "哈希": "2f47cb8efa16"
+  },
+  {
+   "路径": "prototype/制作.js",
+   "哈希": "98853bd7b594"
+  },
+  {
+   "路径": "prototype/制作配置.js",
+   "哈希": "d389f97d288d"
+  },
+  {
+   "路径": "prototype/制作玩家界面.js",
+   "哈希": "ff309b9b1a82"
+  },
+  {
+   "路径": "prototype/轮回.js",
+   "哈希": "bf65cc60974a"
+  },
+  {
+   "路径": "prototype/招式匹配.js",
+   "哈希": "ab6a258fe713"
+  },
+  {
+   "路径": "prototype/动作提交.js",
+   "哈希": "f463a92e4691"
+  },
+  {
+   "路径": "prototype/修仙行动.js",
+   "哈希": "1411ead2d9db"
+  },
+  {
+   "路径": "prototype/战斗移动布局.js",
+   "哈希": "f97914cedab8"
+  },
+  {
+   "路径": "prototype/普通剧情桥.js",
+   "哈希": "605713fc7790"
+  },
+  {
+   "路径": "prototype/宝可梦机制约束.js",
+   "哈希": "c37e450ecb80"
+  },
+  {
+   "路径": "prototype/宝可梦奖励.js",
+   "哈希": "bd2c2e1baf33"
+  },
+  {
+   "路径": "prototype/对手解析.js",
+   "哈希": "bc6c74b0de32"
+  },
+  {
+   "路径": "prototype/对手合法性.js",
+   "哈希": "788528df681e"
+  },
+  {
+   "路径": "prototype/开赛入口.js",
+   "哈希": "04f5f9f4030a"
+  },
+  {
+   "路径": "prototype/宝可梦首胜演出.js",
+   "哈希": "7b69d338718a"
+  },
+  {
+   "路径": "prototype/宝可梦前端快照.js",
+   "哈希": "e5b16b433017"
+  },
+  {
+   "路径": "prototype/宝可梦开局配置.js",
+   "哈希": "339700c5b7d7"
+  },
+  {
+   "路径": "prototype/宝可梦称呼.js",
+   "哈希": "744affc9b73d"
+  },
+  {
+   "路径": "prototype/宝可梦称呼事务.js",
+   "哈希": "5d1b352a7b9b"
+  },
+  {
+   "路径": "prototype/宝可梦投降事务.js",
+   "哈希": "bdb8f4403a88"
+  },
+  {
+   "路径": "prototype/宝可梦学习.js",
+   "哈希": "c90fbd9c371c"
+  },
+  {
+   "路径": "prototype/宝可梦训练事务.js",
+   "哈希": "a1c68536e22d"
+  },
+  {
+   "路径": "prototype/宝可梦剧情补交.js",
+   "哈希": "809a15f18709"
+  },
+  {
+   "路径": "prototype/宝可梦学习书.js",
+   "哈希": "93b27673bc3c"
+  },
+  {
+   "路径": "prototype/宝可梦中心恢复.js",
+   "哈希": "f6ad1b13c308"
+  },
+  {
+   "路径": "prototype/宝可梦资料.js",
+   "哈希": "296ec55f5738"
+  },
+  {
+   "路径": "prototype/宝可梦收藏.js",
+   "哈希": "54e97c196005"
+  },
+  {
+   "路径": "prototype/宝可梦资料界面.js",
+   "哈希": "3e47c72020e4"
+  },
+  {
+   "路径": "prototype/宝可梦捕获.js",
+   "哈希": "ace303e70380"
+  },
+  {
+   "路径": "prototype/data/宝可梦捕获率.js",
+   "哈希": "ccb3e6dda65a"
+  },
+  {
+   "路径": "prototype/底子.js",
+   "哈希": "3a8bf3608fa9"
+  },
+  {
+   "路径": "prototype/演法.js",
+   "哈希": "acedaf3b6f7f"
+  },
+  {
+   "路径": "prototype/养成值.js",
+   "哈希": "3d4f220b54e8"
+  },
+  {
+   "路径": "prototype/Mod层.js",
+   "哈希": "d7a42288297d"
+  },
+  {
+   "路径": "prototype/霸主.js",
+   "哈希": "bfbb35ae3eaf"
+  },
+  {
+   "路径": "prototype/道具品阶.js",
+   "哈希": "6e7fb3d6bc1a"
+  },
+  {
+   "路径": "prototype/图标.js",
+   "哈希": "35cc27bcf11f"
+  },
+  {
+   "路径": "prototype/数据装配.js",
+   "哈希": "65c46b6c0d09"
+  },
+  {
+   "路径": "prototype/开战协议.js",
+   "哈希": "9a3a5318217e"
+  },
+  {
+   "路径": "prototype/宝可梦-遇敌表.js",
+   "哈希": "644394632e3d"
+  },
+  {
+   "路径": "prototype/宝可梦-御三家.js",
+   "哈希": "03a9fb8baeae"
+  },
+  {
+   "路径": "prototype/回合计.js",
+   "哈希": "9e035ff3f4a6"
+  },
+  {
+   "路径": "prototype/修为.js",
+   "哈希": "571f2d40e056"
+  },
+  {
+   "路径": "prototype/主角自建.js",
+   "哈希": "e1a8af79202b"
+  },
+  {
+   "路径": "prototype/进阶.js",
+   "哈希": "ae2d75744185"
+  },
+  {
+   "路径": "prototype/雷劫.js",
+   "哈希": "96df72363f94"
+  },
+  {
+   "路径": "prototype/亲密度.js",
+   "哈希": "ba775b25b2d8"
+  },
+  {
+   "路径": "prototype/逐源事实.js",
+   "哈希": "ca6116290f4e"
+  },
+  {
+   "路径": "prototype/战斗输入快照.js",
+   "哈希": "28980cc8d488"
+  },
+  {
+   "路径": "prototype/单位档案.js",
+   "哈希": "f0145b096118"
+  },
+  {
+   "路径": "prototype/状态.js",
+   "哈希": "4d514b47f815"
+  },
+  {
+   "路径": "prototype/宝可梦异常.js",
+   "哈希": "46bb77b64153"
+  },
+  {
+   "路径": "prototype/武器种类.js",
+   "哈希": "9b530bbb02a5"
+  },
+  {
+   "路径": "prototype/装备栏.js",
+   "哈希": "aa6459006c0a"
+  },
+  {
+   "路径": "prototype/护甲.js",
+   "哈希": "d2f81c753be2"
+  },
+  {
+   "路径": "prototype/招式区.js",
+   "哈希": "fe7319b7e411"
+  },
+  {
+   "路径": "prototype/战前.js",
+   "哈希": "9b2ded026c55"
+  },
+  {
+   "路径": "prototype/宝可梦-变化威力.js",
+   "哈希": "e4fe2bb783c6"
+  },
+  {
+   "路径": "prototype/宝可梦熟练.js",
+   "哈希": "73914e50b89b"
+  },
+  {
+   "路径": "prototype/训练家成长.js",
+   "哈希": "8f4b80040c9e"
+  },
+  {
+   "路径": "prototype/训练家登记.js",
+   "哈希": "1bb47ad82caa"
+  },
+  {
+   "路径": "prototype/战斗模块.js",
+   "哈希": "526190064a66"
+  },
+  {
+   "路径": "prototype/对战槽.js",
+   "哈希": "f9fe9301b0cb"
+  },
+  {
+   "路径": "prototype/境界压制.js",
+   "哈希": "e152dc564de5"
+  },
+  {
+   "路径": "prototype/克制表.js",
+   "哈希": "66d1cef0c710"
+  },
+  {
+   "路径": "prototype/战斗效果.js",
+   "哈希": "ec0942bfe217"
+  },
+  {
+   "路径": "prototype/宝可梦品阶.js",
+   "哈希": "472e10a93dd6"
+  },
+  {
+   "路径": "prototype/道具效果.js",
+   "哈希": "7be8cd7e3fa0"
+  },
+  {
+   "路径": "prototype/可改接口.js",
+   "哈希": "1cd74628c302"
+  },
+  {
+   "路径": "prototype/战斗规则包.js",
+   "哈希": "280f306c60b0"
+  },
+  {
+   "路径": "prototype/神兽档案.js",
+   "哈希": "a94eaac5ea20"
+  },
+  {
+   "路径": "prototype/特殊机制.js",
+   "哈希": "9b3eefd6a923"
+  },
+  {
+   "路径": "prototype/进化链.js",
+   "哈希": "c895621fb599"
+  },
+  {
+   "路径": "prototype/道馆战.js",
+   "哈希": "3f82793c6b64"
+  },
+  {
+   "路径": "prototype/宝可梦图鉴进度.js",
+   "哈希": "1d65805438ea"
+  },
+  {
+   "路径": "prototype/宝可梦进化.js",
+   "哈希": "44254f07d87e"
+  },
+  {
+   "路径": "prototype/敌方配招.js",
+   "哈希": "4326df1d6da0"
+  },
+  {
+   "路径": "prototype/data/pk-图鉴.js",
+   "哈希": "91d61dde15e5"
+  },
+  {
+   "路径": "prototype/data/pk-招式.js",
+   "哈希": "c03a24a49fed"
+  },
+  {
+   "路径": "prototype/data/pk-特性.js",
+   "哈希": "eae013e1d559"
+  },
+  {
+   "路径": "prototype/data/pk-道具.js",
+   "哈希": "85d2f1088016"
+  },
+  {
+   "路径": "prototype/data/pk-状态.js",
+   "哈希": "da06bdfe2efb"
+  },
+  {
+   "路径": "prototype/data/pk-学习.js",
+   "哈希": "09260930018a"
+  },
+  {
+   "路径": "prototype/data/pk-学习资格.js",
+   "哈希": "3978fe4dce59"
+  },
+  {
+   "路径": "prototype/data/pk-规则.js",
+   "哈希": "6a9eab974784"
+  },
+  {
+   "路径": "prototype/data/神兽-馈赠.js",
+   "哈希": "8fb0306975e9"
+  },
+  {
+   "路径": "prototype/data/其它包.js",
+   "哈希": "0fcba142e7d4"
+  },
+  {
+   "路径": "prototype/宝可梦数据.js",
+   "哈希": "d4e8bf789c99"
+  },
+  {
+   "路径": "prototype/条件判定.js",
+   "哈希": "2995fbc3418f"
+  },
+  {
+   "路径": "prototype/被动触发.js",
+   "哈希": "4b3eb7ebae13"
+  },
+  {
+   "路径": "prototype/羁绊.js",
+   "哈希": "aeafb7fa782a"
+  },
+  {
+   "路径": "prototype/好感.js",
+   "哈希": "c23d4f8f5b9b"
+  },
+  {
+   "路径": "prototype/功法品质.js",
+   "哈希": "014f0e2847da"
+  },
+  {
+   "路径": "prototype/物品绑定.js",
+   "哈希": "acfd907124c5"
+  },
+  {
+   "路径": "prototype/战利.js",
+   "哈希": "b5c6f5e04889"
+  },
+  {
+   "路径": "prototype/原著地区.js",
+   "哈希": "49eaa35ba365"
+  },
+  {
+   "路径": "prototype/原著地区2.js",
+   "哈希": "4fccdfbe3817"
+  },
+  {
+   "路径": "prototype/原著地区3.js",
+   "哈希": "626bdea37c72"
+  },
+  {
+   "路径": "prototype/原著人物.js",
+   "哈希": "d5965c27df8e"
+  },
+  {
+   "路径": "prototype/NPC档案.js",
+   "哈希": "1df065ecbc4a"
+  },
+  {
+   "路径": "prototype/实力档.js",
+   "哈希": "8bfd1ac7e827"
+  },
+  {
+   "路径": "prototype/经验成长.js",
+   "哈希": "d45b4ca1c712"
+  },
+  {
+   "路径": "prototype/人物词条规范.js",
+   "哈希": "41cfd45933ca"
+  },
+  {
+   "路径": "prototype/格式规范.js",
+   "哈希": "fdbef134033a"
+  },
+  {
+   "路径": "prototype/输出协议.js",
+   "哈希": "3052caa1d945"
+  },
+  {
+   "路径": "prototype/状态栏.js",
+   "哈希": "8dbb6d5f2fd1"
+  },
+  {
+   "路径": "prototype/战斗面板.js",
+   "哈希": "bfe2ba7a43b5"
+  },
+  {
+   "路径": "prototype/宝可梦面板.js",
+   "哈希": "ab37fa1583c6"
+  },
+  {
+   "路径": "prototype/宝可梦状态栏.js",
+   "哈希": "70721e922183"
+  },
+  {
+   "路径": "prototype/变化行.js",
+   "哈希": "9bd3dc9f42f5"
+  },
+  {
+   "路径": "prototype/消息钩子.js",
+   "哈希": "0f5e9549af22"
+  },
+  {
+   "路径": "prototype/掉落判定.js",
+   "哈希": "46aa026281de"
+  },
+  {
+   "路径": "prototype/剧情事件.js",
+   "哈希": "5a3bc2cad0ed"
+  },
+  {
+   "路径": "prototype/入队协议.js",
+   "哈希": "ebe936653fba"
+  },
+  {
+   "路径": "prototype/修仙结束结算.js",
+   "哈希": "4d5fd8a7e975"
+  },
+  {
+   "路径": "prototype/宝可梦卡.js",
+   "哈希": "5fd2be6961fc"
+  },
+  {
+   "路径": "prototype/战斗包.js",
+   "哈希": "5678b3519494"
+  }
+ ]
+}

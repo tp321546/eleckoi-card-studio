@@ -1,0 +1,29 @@
+{
+  "base": "assets/",
+  "chars": {
+    "阿棠": {
+      "base": "chars/阿棠_平静.png",
+      "表情": {
+        "平静": "chars/阿棠_平静.png",
+        "微笑": "chars/阿棠_微笑.png",
+        "难过": "chars/阿棠_难过.png"
+      }
+    }
+  },
+  "scene": {
+    "青石镇": "scene/青石镇.jpg",
+    "茶棚": "scene/茶棚.jpg"
+  },
+  "cg": {},
+  "audio": {
+    "bgm": {
+      "rain": "audio/bgm_rain.wav",
+      "theme": "audio/bgm_theme.wav"
+    },
+    "ambient": {
+      "rain": "audio/amb_rain.wav"
+    },
+    "sfx": {}
+  },
+  "video": {}
+}

@@ -1,0 +1,46 @@
+﻿# ============================================================
+# ElecKoi 卡制作器 · Git 提交边界（v2.01.00290）
+# 原则：提交源码、文档与内置素材；不提交打包产物、个人卡片工程、构建镜像、备份与私有配置。
+# ============================================================
+
+# 打包与构建产物（运行 node build-plugin.mjs && node pack.mjs 可一键重建）
+dist/
+plugin/工作室/
+*.zip
+*.exe
+
+# 作者卡片工程与备份（工程已清零；保留空目录占位 .gitkeep）
+projects/*
+!projects/.gitkeep
+backups/
+*.backup-*
+
+# 依赖
+node_modules/
+
+# 运行期与本机私有状态
+runtime/
+prefs.json
+ai.json
+seed.json
+vault-snapshot.json
+*.log
+*.jsonl
+*.sqlite
+*.db
+
+# 临时调试文件与本地截图
+__t.*
+__z.mjs
+_复验结果.json
+说明书图/*.html
+__截图临时/
+说明书截图临时*/
+*.bak
+*.bak-*
+galgame前端项目/tools/产物/
+
+# 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini

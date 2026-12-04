@@ -1,0 +1,26 @@
+# 文本换行统一：仓库内文本一律 LF；二进制原样
+* text=auto eol=lf
+
+*.md          text eol=lf
+*.mjs         text eol=lf
+*.js          text eol=lf
+*.json        text eol=lf
+*.yml         text eol=lf
+*.yaml        text eol=lf
+*.txt         text eol=lf
+*.css         text eol=lf
+*.html        text eol=lf
+*.cmd         text eol=crlf
+*.ps1         text eol=crlf
+
+*.png         binary
+*.jpg         binary
+*.jpeg        binary
+*.webp        binary
+*.gif         binary
+*.svg         text eol=lf
+*.zip         binary
+*.exe         binary
+*.woff        binary
+*.woff2       binary
+*.ttf         binary

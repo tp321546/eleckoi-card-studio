@@ -1,0 +1,1067 @@
+/* 制作流程工作台外壳：桌面紧凑导航与工具行，手机独立导航与纵向工具。 */
+
+/* T33 单步执行工作台：中性面板、墨色文字与蓝绿步骤点；仅覆盖本组件视觉。 */
+.maker-workbench {
+  --maker-workbench-panel: var(--bg-card, #fff);
+  --maker-workbench-ink: var(--tx-1, #1f2933);
+  --maker-workbench-muted: var(--tx-2, #64707a);
+  --maker-workbench-accent: var(--accent, #0f7c7b);
+  --maker-workbench-line: color-mix(in srgb, var(--maker-workbench-ink) 13%, var(--maker-workbench-panel));
+  --maker-workbench-soft: color-mix(in srgb, var(--maker-workbench-ink) 4%, var(--maker-workbench-panel));
+  --maker-workbench-accent-soft: color-mix(in srgb, var(--maker-workbench-accent) 12%, var(--maker-workbench-panel));
+  --maker-workbench-accent-line: color-mix(in srgb, var(--maker-workbench-accent) 48%, var(--maker-workbench-panel));
+  --maker-workbench-accent-ink: color-mix(in srgb, var(--maker-workbench-accent) 82%, var(--maker-workbench-ink));
+  --maker-workbench-shadow: 0 8px 24px rgb(15 23 42 / .07);
+}
+
+.maker-workbench .maker-workbench-toolbar,
+.maker-workbench .maker-workbench-content {
+  border: 1px solid var(--maker-workbench-line);
+  background: var(--maker-workbench-panel);
+  color: var(--maker-workbench-ink);
+  box-shadow: var(--maker-workbench-shadow);
+}
+
+.maker-workbench .maker-workbench-toolbar {
+  gap: 8px 16px;
+  padding: 10px;
+  border-radius: 14px;
+}
+
+.maker-workbench .maker-workbench-content {
+  padding: 14px;
+  border-radius: 16px;
+}
+
+.maker-workbench .maker-workbench-editor-tabs {
+  gap: 5px;
+  padding: 3px;
+  border: 1px solid var(--maker-workbench-line);
+  border-radius: 12px;
+  background: var(--maker-workbench-soft);
+}
+
+.maker-workbench .maker-workbench-editor-tabs .maker-workbench-editor-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 7px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--maker-workbench-muted);
+  font-weight: 650;
+  line-height: 1.35;
+  transition: border-color .16s ease, background-color .16s ease, color .16s ease, box-shadow .16s ease;
+}
+
+.maker-workbench .maker-workbench-editor-tabs .maker-workbench-editor-tab::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  opacity: .55;
+  transform: rotate(45deg);
+  transition: border-radius .16s ease, opacity .16s ease, transform .16s ease;
+}
+
+.maker-workbench .maker-workbench-editor-tabs .maker-workbench-editor-tab[aria-current="page"] {
+  border-color: var(--maker-workbench-accent-line);
+  border-radius: 999px;
+  background: var(--maker-workbench-accent-soft);
+  color: var(--maker-workbench-accent-ink);
+  box-shadow: 0 1px 3px rgb(15 23 42 / .08);
+  font-weight: 750;
+}
+
+.maker-workbench .maker-workbench-editor-tabs .maker-workbench-editor-tab[aria-current="page"]::before {
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 1;
+  transform: none;
+}
+
+.maker-workbench .maker-workbench-editor-tabs .maker-workbench-editor-tab:not([aria-current="page"]):not(:disabled):hover {
+  border-color: var(--maker-workbench-line);
+  background: var(--maker-workbench-panel);
+  color: var(--maker-workbench-ink);
+}
+
+.maker-workbench .maker-workbench-combo {
+  border: 1px solid var(--maker-workbench-line);
+  border-radius: 10px;
+  background: var(--maker-workbench-soft);
+  color: var(--maker-workbench-ink);
+  text-align: left;
+}
+
+.maker-workbench .maker-workbench-combo:not(:disabled):hover {
+  border-color: var(--maker-workbench-accent-line);
+  background: var(--maker-workbench-accent-soft);
+  color: var(--maker-workbench-accent-ink);
+}
+
+.maker-workbench .maker-workbench-auxiliary {
+  gap: 7px;
+}
+
+.maker-workbench .maker-workbench-auxiliary :is(.maker-workbench-auxiliary-button, .maker-workbench-auxiliary-select) {
+  border: 1px solid var(--maker-workbench-line);
+  border-radius: 10px;
+  background: var(--maker-workbench-soft);
+  color: var(--maker-workbench-muted);
+}
+
+.maker-workbench .maker-workbench-auxiliary :is(.maker-workbench-auxiliary-button, .maker-workbench-auxiliary-select):not(:disabled):hover {
+  border-color: var(--maker-workbench-accent-line);
+  background: var(--maker-workbench-accent-soft);
+  color: var(--maker-workbench-accent-ink);
+}
+
+.maker-workbench .maker-workbench-combo:focus-visible,
+.maker-workbench .maker-workbench-editor-tabs .maker-workbench-editor-tab:focus-visible,
+.maker-workbench .maker-workbench-auxiliary :is(.maker-workbench-auxiliary-button, .maker-workbench-auxiliary-select):focus-visible {
+  outline: 2px solid var(--maker-workbench-accent);
+  outline-offset: 2px;
+}
+
+.maker-workbench .maker-workbench-combo:disabled,
+.maker-workbench .maker-workbench-editor-tabs .maker-workbench-editor-tab:disabled,
+.maker-workbench .maker-workbench-auxiliary :is(.maker-workbench-auxiliary-button, .maker-workbench-auxiliary-select):disabled {
+  opacity: .48;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+@media (max-width: 720px) {
+  .maker-workbench .maker-workbench-toolbar {
+    padding: 8px;
+    border-radius: 12px;
+  }
+
+  .maker-workbench .maker-workbench-content {
+    padding: 10px;
+    border-radius: 12px;
+  }
+
+  .maker-workbench .maker-workbench-editor-tabs {
+    gap: 4px;
+    padding: 3px;
+  }
+
+  .maker-workbench .maker-workbench-editor-tabs .maker-workbench-editor-tab {
+    padding: 7px 10px;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  .maker-workbench {
+    --maker-workbench-shadow: 0 10px 26px rgb(0 0 0 / .24);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .maker-workbench .maker-workbench-editor-tabs .maker-workbench-editor-tab,
+  .maker-workbench .maker-workbench-editor-tabs .maker-workbench-editor-tab::before {
+    transition: none;
+  }
+}
+.maker-workbench,
+.maker-workbench * {
+  box-sizing: border-box;
+}
+
+.maker-workbench {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  color: var(--tx, #3d2b1e);
+  font-family: inherit;
+}
+
+.maker-workbench-header,
+.maker-workbench-navigation,
+.maker-workbench-content {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.maker-workbench-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line, #ecd9c7);
+  border-radius: 14px;
+  background: var(--bg-card, #fffdfb);
+  box-shadow: 0 4px 14px rgba(116, 72, 32, .06);
+}
+
+.maker-workbench-combo {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 40px;
+  margin: 0;
+  padding: 8px 14px;
+  border: 1px solid var(--accent, #e07a2f);
+  border-radius: 11px;
+  background: var(--accent-bg, #fdeade);
+  color: var(--accent-tx, #b8541a);
+  font-family: inherit;
+  font-size: var(--fs-sm, 13px);
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color .14s, border-color .14s, color .14s;
+}
+
+.maker-workbench-combo[hidden] { display: none !important; }
+
+.maker-workbench-combo:not(:disabled):hover {
+  border-color: var(--accent-tx, #b8541a);
+  background: var(--bg-soft, #f8ece1);
+}
+
+.maker-workbench-combo:disabled {
+  opacity: .62;
+  cursor: not-allowed;
+}
+
+.maker-workbench-combo:focus-visible {
+  outline: 2px solid var(--accent, #e07a2f);
+  outline-offset: 2px;
+}
+
+.maker-workbench-editor {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.maker-workbench-editor-tabs {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.maker-workbench-editor-tab {
+  max-width: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  color: var(--tx-2, #6b5241);
+  font: inherit;
+  font-weight: 650;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.maker-workbench-editor-tab[aria-current="page"],
+.maker-workbench-editor-tab:not(:disabled):hover {
+  color: var(--accent-tx, #b8541a);
+  background: var(--accent-bg, #fdeade);
+}
+
+.maker-workbench-editor-tab[aria-current="page"] {
+  border-color: var(--accent, #e07a2f);
+}
+
+.maker-workbench-editor-tab:focus-visible {
+  outline: 2px solid var(--accent, #e07a2f);
+}
+
+.maker-workbench-editor-tab:disabled {
+  opacity: .62;
+  cursor: not-allowed;
+}
+
+.maker-workbench-auxiliary {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.maker-workbench-auxiliary[hidden] {
+  display: none !important;
+}
+
+/* PC 保留四个小按钮；手机由同一组数据生成一个原生下拉。 */
+.maker-workbench-auxiliary-select { display: none; }
+
+.maker-workbench-auxiliary-button {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 40px;
+  margin: 0;
+  padding: 8px 13px;
+  border: 1px solid var(--line-2, #ddc2a8);
+  border-radius: 11px;
+  background: var(--bg-soft, #f8ece1);
+  color: var(--tx-2, #6b5241);
+  font-family: inherit;
+  font-size: var(--fs-sm, 13px);
+  font-weight: 650;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color .14s, border-color .14s, color .14s;
+}
+
+.maker-workbench-auxiliary-button:not(:disabled):hover {
+  border-color: var(--accent, #e07a2f);
+  background: var(--accent-bg, #fdeade);
+  color: var(--accent-tx, #b8541a);
+}
+
+.maker-workbench-auxiliary-select:disabled,
+.maker-workbench-auxiliary-button:disabled {
+  opacity: .62;
+  cursor: not-allowed;
+}
+
+.maker-workbench-auxiliary-select:focus,
+.maker-workbench-auxiliary-button:focus {
+  outline: 2px solid var(--accent, #e07a2f);
+  outline-offset: 2px;
+}
+
+.maker-workbench-content {
+  margin-top: 12px;
+}
+
+/* T25 1.4 / 5.7 / G.4：顶栏全局入口与就地抽屉。 */
+.maker-workbench-actions {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.maker-workbench-action {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 40px;
+  margin: 0;
+  padding: 8px 13px;
+  border: 1px solid var(--line-2, #ddc2a8);
+  border-radius: 11px;
+  background: var(--bg-soft, #f8ece1);
+  color: var(--tx-2, #6b5241);
+  font-family: inherit;
+  font-size: var(--fs-sm, 13px);
+  font-weight: 650;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color .14s, border-color .14s, color .14s;
+}
+
+.maker-workbench-action:not(:disabled):hover,
+.maker-workbench-action[aria-expanded="true"] {
+  border-color: var(--accent, #e07a2f);
+  background: var(--accent-bg, #fdeade);
+  color: var(--accent-tx, #b8541a);
+}
+
+.maker-workbench-play {
+  border-color: var(--accent, #e07a2f);
+  background: var(--accent-bg, #fdeade);
+  color: var(--accent-tx, #b8541a);
+  font-weight: 750;
+}
+
+.maker-workbench-action:disabled {
+  opacity: .62;
+  cursor: not-allowed;
+}
+
+.maker-workbench-action:focus-visible {
+  outline: 2px solid var(--accent, #e07a2f);
+  outline-offset: 2px;
+}
+
+.maker-workbench-drawer {
+  margin-top: 10px;
+  border: 1px solid var(--line, #ecd9c7);
+  border-radius: 14px;
+  background: var(--bg-card, #fffdfb);
+  box-shadow: 0 8px 22px rgba(116, 72, 32, .1);
+}
+
+.maker-workbench-drawer[hidden] { display: none !important; }
+
+.maker-workbench-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line, #ecd9c7);
+}
+
+.maker-workbench-drawer-title {
+  min-width: 0;
+  margin: 0;
+  color: var(--tx, #3d2b1e);
+  font-size: clamp(15px, 1.2vw, 18px);
+  font-weight: 750;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.maker-workbench-drawer-tools {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.maker-workbench-drawer-refresh,
+.maker-workbench-drawer-close {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line-2, #ddc2a8);
+  border-radius: 11px;
+  background: var(--bg-soft, #f8ece1);
+  color: var(--tx-2, #6b5241);
+  font: inherit;
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.maker-workbench-drawer-refresh:hover,
+.maker-workbench-drawer-close:hover {
+  border-color: var(--accent, #e07a2f);
+  color: var(--accent-tx, #b8541a);
+}
+
+.maker-workbench-drawer-refresh:disabled {
+  opacity: .62;
+  cursor: not-allowed;
+}
+
+.maker-workbench-drawer-refresh:focus-visible,
+.maker-workbench-drawer-close:focus-visible {
+  outline: 2px solid var(--accent, #e07a2f);
+  outline-offset: 2px;
+}
+
+.maker-workbench-drawer-body {
+  max-height: min(70vh, 720px);
+  overflow: auto;
+  padding: 12px;
+  overscroll-behavior: contain;
+}
+
+.maker-workbench-drawer-body[aria-busy="true"] {
+  opacity: .72;
+}
+
+.maker-workbench-drawer-empty {
+  margin: 8px 0;
+  color: var(--tx-2, #6b5241);
+  font-size: var(--fs-sm, 13px);
+  line-height: 1.55;
+}
+
+.maker-workbench-drawer .tpl-head h2 {
+  font-size: clamp(17px, 1.4vw, 21px);
+}
+
+
+/* 当前作品使用紧凑信息面板；主操作是本页真实的编辑入口。 */
+.maker-current-project {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 20px;
+  width: 100%;
+  max-width: 1080px;
+  min-width: 0;
+  margin: 0 auto 16px;
+  padding: 16px 18px;
+  border: 1px solid var(--line, #ecd9c7);
+  border-radius: 14px;
+  background: var(--bg-card, #fffdfb);
+  box-shadow: 0 4px 14px rgba(116, 72, 32, .06);
+}
+
+.maker-current-project-identity,
+.maker-current-project-meta {
+  min-width: 0;
+  grid-column: 1;
+}
+
+.maker-current-project-identity { grid-row: 1; }
+.maker-current-project-meta { grid-row: 2; }
+
+.maker-current-project-label {
+  margin: 0 0 5px;
+  color: var(--tx-2, #6b5241);
+  font-size: var(--fs-xs, 12px);
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: .08em;
+}
+
+.maker-current-project-name {
+  max-width: 64ch;
+  min-width: 0;
+  margin: 0;
+  color: var(--tx, #3d2b1e);
+  font-size: clamp(20px, 1.6vw, 28px);
+  font-weight: 750;
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.maker-current-project-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin: 0;
+}
+
+.maker-current-project-meta-item {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 3px 10px;
+  border: 1px solid var(--line, #ecd9c7);
+  border-radius: 999px;
+  background: var(--bg-soft, #f8ece1);
+}
+
+.maker-current-project-meta-item dt {
+  margin: 0;
+  color: var(--tx-2, #6b5241);
+  font-size: var(--fs-xs, 12px);
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.maker-current-project-meta-item dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--tx, #3d2b1e);
+  font-size: var(--fs-sm, 13px);
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.maker-current-project-actions {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+
+.maker-current-project-continue {
+  min-height: 42px;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.maker-current-project-continue:focus-visible,
+.maker-current-project-actions .run-btn:focus-visible {
+  outline: 2px solid var(--accent, #e07a2f);
+  outline-offset: 3px;
+}
+
+@media (max-width: 960px) {
+  .maker-current-project {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+
+  .maker-current-project-identity,
+  .maker-current-project-meta,
+  .maker-current-project-actions {
+    grid-column: 1;
+  }
+
+  .maker-current-project-identity { grid-row: 1; }
+  .maker-current-project-meta { grid-row: 2; }
+
+  .maker-current-project-actions {
+    grid-row: 3;
+    justify-content: flex-start;
+  }
+
+  .maker-current-project-actions .run-btn { flex: 1 1 auto; }
+}
+
+/* 只压缩本工作台内的导航，不影响其他页面的制作流程组件。 */
+.maker-workbench .maker-flow {
+  margin: 0;
+  padding: 10px;
+  border-radius: 14px;
+  box-shadow: 0 4px 14px rgba(116, 72, 32, .06);
+}
+
+.maker-workbench .maker-flow-desktop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.maker-workbench .maker-flow-steps {
+  gap: 4px;
+}
+
+.maker-workbench .maker-flow-steps .maker-flow-step {
+  gap: 4px;
+  min-height: 38px;
+  padding: 5px 4px;
+  border-radius: 9px;
+}
+
+.maker-workbench .maker-flow-steps .maker-flow-number {
+  width: 20px;
+  height: 20px;
+  font-size: 11px;
+}
+
+.maker-workbench .maker-flow-steps .maker-flow-name {
+  font-size: var(--fs-xs, 12px);
+}
+
+@media (min-width: 721px) {
+  .maker-workbench .maker-flow-steps .maker-flow-step { padding: 0; }
+}
+
+@media (max-width: 720px) {
+  /* 小标题独占一行；辅助工具在下一行右对齐。 */
+  .maker-workbench-toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+    padding: 6px;
+    border-radius: 12px;
+  }
+
+  .maker-workbench-combo {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 10px;
+  }
+
+  .maker-workbench-editor {
+    flex: none;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    width: 100%;
+  }
+
+  .maker-workbench-editor-tabs {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    overscroll-behavior-x: contain;
+  }
+
+  .maker-workbench-editor-tab {
+    flex: 0 0 auto;
+    min-height: 44px;
+    white-space: nowrap;
+  }
+
+  /* 手机把模板库、素材库与试玩收进“更多”下拉，不再各占一行。 */
+  .maker-workbench-actions { display: none; }
+
+  .maker-workbench-auxiliary {
+    display: block;
+    grid-column: 1 / -1;
+    grid-row: 3;
+    justify-self: end;
+    width: 132px;
+    min-width: 0;
+  }
+
+  /* 模板库、素材库等就地抽屉在手机上占满整屏，内部滚动。 */
+  .maker-workbench-drawer {
+    position: fixed;
+    inset: 0;
+    z-index: 15000;
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--bg-card, #fffdfb);
+  }
+
+  .maker-workbench-drawer-head {
+    flex: 0 0 auto;
+    padding: 8px 10px;
+    padding-top: calc(8px + env(safe-area-inset-top));
+  }
+
+  .maker-workbench-drawer-refresh,
+  .maker-workbench-drawer-close {
+    width: 44px;
+    height: 44px;
+  }
+
+  .maker-workbench-drawer-body {
+    flex: 1 1 auto;
+    max-height: none;
+    padding: 10px;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+
+  .maker-workbench-toolbar:not(:has(.maker-workbench-combo:not([hidden]))) .maker-workbench-editor {
+    grid-row: 1;
+  }
+
+  .maker-workbench-toolbar:not(:has(.maker-workbench-combo:not([hidden]))) .maker-workbench-auxiliary {
+    grid-row: 2;
+  }
+
+  .maker-workbench-auxiliary-button { display: none; }
+
+  .maker-workbench-auxiliary-select {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    margin: 0;
+    padding: 8px 24px 8px 6px;
+    border: 1px solid var(--line-2, #ddc2a8);
+    border-radius: 11px;
+    background: var(--bg-soft, #f8ece1);
+    color: var(--tx-2, #6b5241);
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: 650;
+    line-height: 1.35;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .maker-workbench-content {
+    margin-top: 10px;
+  }
+
+  .maker-workbench .maker-flow {
+    padding: 6px;
+    border-radius: 12px;
+  }
+
+  .maker-workbench .maker-flow-desktop {
+    display: none;
+  }
+
+  .maker-workbench .maker-flow-mobile {
+    display: block;
+  }
+
+  .maker-workbench .maker-flow-mobile-summary {
+    gap: 6px;
+    padding: 4px 6px;
+  }
+
+  .maker-workbench .maker-flow-mobile-current {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+
+  .maker-workbench .maker-flow-mobile-label { flex: none; }
+
+  .maker-workbench .maker-flow-mobile-toggle {
+    flex: 0 0 auto;
+    width: auto;
+    min-width: 44px;
+    min-height: 44px;
+    margin-top: 0;
+    padding: 8px;
+  }
+
+}
+
+@media (max-width: 360px) {
+  .maker-workbench-toolbar,
+  .maker-workbench .maker-flow {
+    padding: 6px;
+  }
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .maker-workbench-auxiliary-button {
+    transition: none;
+  }
+}
+
+#scripts fieldset {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+}
+
+#script-library-source {
+  display: block;
+  box-sizing: border-box;
+  width: min(100%, 56rem);
+  resize: vertical;
+  font-family: monospace;
+}
+
+.role-assets-tabs {
+  margin: 12px 0 8px;
+}
+
+[data-role-assets] fieldset {
+  border: 0;
+  margin: 0;
+  padding: 8px 0;
+  min-width: 0;
+}
+
+.pk-author-start-preview {
+  box-sizing: border-box;
+  max-width: 1000px;
+  margin: 16px auto 0;
+  padding: clamp(12px, 3vw, 24px);
+  border: 1px solid var(--line, #777);
+  border-radius: 12px;
+  background: #141c29;
+  color: #fff;
+}
+.pk-author-start-preview[data-preview-device="mobile"] { max-width: 390px; }
+.pk-author-start-cover,
+.pk-author-start-panel {
+  width: min(100%, 38rem);
+  box-sizing: border-box;
+  margin-inline: auto;
+  border-radius: 12px;
+}
+.pk-author-start-cover {
+  display: block;
+  max-height: 34vh;
+  object-fit: cover;
+  margin-bottom: 10px;
+}
+.pk-author-start-panel {
+  display: grid;
+  gap: 12px;
+  padding: clamp(12px, 3vw, 24px);
+  border: 1px solid #59687d;
+  background: #1e2939;
+}
+.pk-author-start-panel :is(h3, p) { margin: 0; }
+.pk-author-start-panel label { display: grid; gap: 4px; }
+.pk-author-start-panel :is(input, select, textarea) { min-width: 0; width: 100%; box-sizing: border-box; }
+.pk-author-start-panel button { min-height: 44px; }
+.pk-author-start-panel .pk-author-start-load {
+  justify-self: center;
+  padding: 4px 12px;
+  border: 0;
+  color: #d4e0ef;
+  background: transparent;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.pk-author-start-story { white-space: pre-wrap; overflow-wrap: anywhere; }
+.pk-author-start-panel video { width: 100%; }
+
+.role-assets-fields {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+
+.role-assets-fields label {
+  min-width: 0;
+}
+
+.role-assets-fields input,
+.role-assets-fields select {
+  max-width: min(22rem, 100%);
+}
+
+/* ============================================================
+   作者端手机：就地帮助与长字段
+   ------------------------------------------------------------
+   只补窄屏差异：桌面仍用原来的角落 ? 与悬停浮层。
+   手机把 ? 放大到可点按，说明改为底部半屏卡片；
+   页面面板收窄左右留白，长输入不再被裁掉。
+   ============================================================ */
+@media (max-width: 720px) {
+  .q {
+    position: relative;
+    width: 22px;
+    height: 22px;
+    min-width: 22px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  /* 视觉仍小，点按热区扩到 44px，避免挤乱行内排版。 */
+  .q::after {
+    content: '';
+    position: absolute;
+    inset: -11px;
+    border-radius: 50%;
+  }
+
+  .qmark.cor {
+    width: 30px;
+    height: 30px;
+    top: 6px;
+    right: 6px;
+    font-size: 15px;
+  }
+
+  .expbox.corbox {
+    position: fixed;
+    top: auto;
+    right: 10px;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    left: 10px;
+    z-index: 16000;
+    max-width: none;
+    max-height: min(60vh, 560px);
+    overflow: auto;
+    border-radius: 16px;
+    padding: 14px 16px;
+    line-height: 1.75;
+    overscroll-behavior: contain;
+  }
+}
+
+/* 作者自己点开的说明卡（手机 ? 说明）。 */
+.author-q-sheet {
+  position: fixed;
+  top: auto;
+  right: 10px;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  left: 10px;
+  z-index: 16000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: min(60vh, 560px);
+  padding: 14px 16px;
+  overflow: auto;
+  border: 1px solid var(--accent, #e07a2f);
+  border-left: 4px solid var(--accent, #e07a2f);
+  border-radius: 16px;
+  background: var(--bg-card, #fffdfb);
+  color: var(--tx-2, #6b5241);
+  box-shadow: 0 12px 32px rgba(61, 43, 30, .28);
+  font-size: var(--fs-sm, 13px);
+  line-height: 1.75;
+  overscroll-behavior: contain;
+}
+
+.author-q-sheet[hidden] { display: none !important; }
+
+.author-q-sheet-text {
+  margin: 0;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.author-q-sheet-close {
+  align-self: flex-end;
+  min-width: 88px;
+  min-height: 44px;
+  margin: 0;
+  padding: 8px 14px;
+  border: 1px solid var(--line-2, #ddc2a8);
+  border-radius: 11px;
+  background: var(--bg-soft, #f8ece1);
+  color: var(--tx-2, #6b5241);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.author-q-sheet-close:hover {
+  border-color: var(--accent, #e07a2f);
+  color: var(--accent-tx, #b8541a);
+}
+
+@media (max-width: 680px) {
+  body > .params:not(#trashpanel):not(#sortpanel):not(#projpanel):not(#auxpanel):not(#backuppanel) {
+    padding: 14px 12px 96px;
+  }
+
+  body > .params input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  body > .params select,
+  body > .params textarea {
+    max-width: 100%;
+  }
+
+  body > .params textarea {
+    min-height: 96px;
+  }
+}

@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>一键造卡 · 宝可梦 / 修仙</title>
+<style>
+  :root { --ink:#1b1d21; --dim:#6b7280; --line:#e5e7eb; --bg:#fafafa; --card:#fff; --ok:#116329; --bad:#b42318; --warn:#8a6116; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:24px; font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif; color:var(--ink); background:var(--bg); }
+  h1 { font-size:20px; margin:0 0 4px; }
+  .sub { color:var(--dim); margin-bottom:18px; }
+  .wrap { max-width: 940px; margin: 0 auto; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin-bottom:16px; }
+  label { display:block; font-size:12px; color:var(--dim); margin:10px 0 4px; }
+  input, select, textarea { width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:6px; font:inherit; background:#fff; }
+  textarea { min-height:70px; resize:vertical; font-family:ui-monospace,Consolas,monospace; font-size:12px; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; }
+  .row > * { flex:1; min-width:180px; }
+  button { padding:9px 16px; border-radius:6px; border:1px solid var(--line); background:#fff; font:inherit; cursor:pointer; }
+  button.primary { background:var(--ink); color:#fff; border-color:var(--ink); }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .stats { display:flex; gap:18px; flex-wrap:wrap; color:var(--dim); font-size:13px; }
+  .stats b { color:var(--ink); font-size:16px; }
+  ul.issues { margin:8px 0 0; padding-left:18px; }
+  ul.issues li { margin:2px 0; }
+  .red { color:var(--bad); } .yellow { color:var(--warn); } .green { color:var(--ok); }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); }
+  th { color:var(--dim); font-weight:500; }
+  .hint { font-size:12px; color:var(--dim); margin-top:6px; }
+  .err { color:var(--bad); white-space:pre-wrap; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>一键造卡</h1>
+  <div class="sub">宝可梦 / 修仙两套战斗包共用同一份造卡逻辑（<code>prototype/宝可梦卡.js</code>）。造出来的卡带变量、条目、洛托姆状态栏，并且已经跑过对账。</div>
+
+  <div class="card">
+    <div class="row">
+      <div>
+        <label>哪一套战斗包</label>
+        <select id="pack">
+          <option value="pokemon">宝可梦（gen5 · 六只队伍）</option>
+          <option value="cultivation">修仙（属性转化 · 减法公式）</option>
+        </select>
+      </div>
+      <div>
+        <label>卡名</label>
+        <input id="name" value="宝可梦·枯叶镇">
+      </div>
+    </div>
+
+    <label>队伍（一行一只，写「图鉴英文名 名字 等级」；宝可梦用图鉴名，修仙随意写名字）</label>
+    <textarea id="team">Pikachu 皮卡丘 22
+Charizard 喷火龙 38
+Venusaur 妙蛙花 36
+Blastoise 水箭龟 36
+Snorlax 卡比兽 35
+Gengar 耿鬼 34</textarea>
+    <div class="hint">宝可梦：等级决定招式与形态；修仙：等级只影响面板，招式从包里按「低 / 中 / 高 + 变化」自动挑。</div>
+
+    <div style="margin-top:14px; display:flex; gap:10px; align-items:center;">
+      <button class="primary" id="go">造一张</button>
+      <button id="dl" disabled>下载 JSON</button>
+      <span id="msg" class="hint"></span>
+    </div>
+  </div>
+
+  <div class="card" id="out" style="display:none">
+    <div class="stats" id="stats"></div>
+    <div id="issues"></div>
+    <div id="table"></div>
+  </div>
+</div>
+
+<script src="data/pk-图鉴.js"></script>
+<script src="data/pk-招式.js"></script>
+<script src="data/pk-特性.js"></script>
+<script src="data/pk-道具.js"></script>
+<script src="data/pk-状态.js"></script>
+<script src="data/pk-规则.js"></script>
+<script src="data/pk-学习.js"></script>
+<script src="data/神兽-馈赠.js"></script>
+<script src="data/其它包.js"></script>
+<script src="宝可梦数据.js"></script>
+<script src="常量.js"></script>
+<script src="战斗模型.js"></script>
+<script src="先手判定.js"></script>
+<script src="环境.js"></script>
+<script src="单位档案.js"></script>
+<script src="状态.js"></script>
+<script src="输出协议.js"></script>
+<script src="克制表.js"></script>
+<script src="战斗效果.js"></script>
+<script src="道具效果.js"></script>
+<script src="战斗规则包.js"></script>
+<script src="神兽档案.js"></script>
+<script src="进化链.js"></script>
+<script src="敌方配招.js"></script>
+<script src="状态栏.js"></script>
+<script src="特殊机制.js"></script>
+<script src="数据装配.js"></script>
+<script src="人物词条规范.js"></script>
+<script src="战斗进卡.js"></script>
+<script src="宝可梦卡.js"></script>
+<script src="战斗模块.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id) };
+  var 包们 = {
+    pokemon: null,
+    cultivation: (window.宝可梦数据 && window.宝可梦数据.修仙包) || null,
+  };
+
+  /* 修仙：从包里挑「低 / 中 / 高 + 一条变化」——和 tools/做通用卡.mjs 同一套规则 */
+  function 挑招(包) {
+    if (!包 || !包.技能) return [];
+    var 伤害 = 包.技能.filter(function (m) { return Number(m.威力) > 0 && String(m.类型) !== '变化' });
+    var 变化 = 包.技能.filter(function (m) { return String(m.类型) === '变化' });
+    var 排 = 伤害.slice().sort(function (a, b) { return Number(a.威力) - Number(b.威力) });
+    var 出 = [];
+    if (排.length) {
+      出.push(排[0].名);
+      if (排.length > 2) 出.push(排[Math.floor(排.length / 2)].名);
+      出.push(排[排.length - 1].名);
+    }
+    if (变化.length) 出.push(变化[0].名);
+    return 出;
+  }
+
+  function 读队伍(pack) {
+    return $('team').value.split(/\r?\n/).map(function (l) { return l.trim() }).filter(Boolean).map(function (l) {
+      var a = l.split(/\s+/);
+      if (pack === 'pokemon') return { 图: a[0], 名: a[1] || a[0], 等级: Number(a[2]) || 30 };
+      var 名 = a[0];
+      return { 名: 名, 等级: Number(a[1]) || 50, 招式: 挑招(包们[pack]) };
+    });
+  }
+
+  var 当前 = null;
+
+  $('go').onclick = function () {
+    var pack = $('pack').value;
+    var K = window.宝可梦卡;
+    $('msg').textContent = '';
+    $('out').style.display = 'none';
+    if (!K) { $('msg').innerHTML = '<span class="err">没加载到 宝可梦卡.js —— 这个页面要在工作室的 prototype/ 下打开</span>'; return; }
+    if (pack !== 'pokemon' && !包们[pack]) { $('msg').innerHTML = '<span class="err">' + pack + ' 包没加载（data/其它包.js）</span>'; return; }
+
+    var o = { 名: $('name').value, 队伍: 读队伍(pack) };
+    if (pack !== 'pokemon') o.包 = 包们[pack];
+
+    try {
+      当前 = pack === 'pokemon' ? K.生成(o) : K.通用(o);
+    } catch (e) {
+      $('msg').innerHTML = '<span class="err">造卡抛错：' + (e && e.message) + '</span>';
+      return;
+    }
+
+    var 红 = (当前.对账 || []).filter(function (x) { return x.级别 === '红' });
+    var 黄 = (当前.对账 || []).filter(function (x) { return x.级别 === '黄' });
+
+    $('stats').innerHTML =
+      '队伍 <b>' + 当前.队伍.length + '</b>　变量 <b>' + 当前.变量.length + '</b>　条目 <b>' + 当前.条目.length + '</b>　' +
+      (红.length ? '<span class="red">红 ' + 红.length + '</span>' : '<span class="green">无红项</span>') +
+      (黄.length ? '　<span class="yellow">黄 ' + 黄.length + '</span>' : '');
+
+    var 问题 = 红.concat(黄);
+    $('issues').innerHTML = 问题.length
+      ? '<ul class="issues">' + 问题.map(function (x) {
+          return '<li class="' + (x.级别 === '红' ? 'red' : 'yellow') + '">[' + x.级别 + '] ' + x.码 + '：' + (x.话 || '') + '</li>';
+        }).join('') + '</ul>'
+      : '<div class="hint green" style="margin-top:8px">对账通过：同组标题唯一、EJS 分类正确、变量都声明过。</div>';
+
+    $('table').innerHTML = '<table><thead><tr><th>条目</th><th>板</th><th>子类</th><th>字数</th></tr></thead><tbody>' +
+      当前.条目.map(function (e) {
+        return '<tr><td>' + e.title + '</td><td>' + e.board + '</td><td>' + e.sub + '</td><td>' + String(e.body || '').length + '</td></tr>';
+      }).join('') + '</tbody></table>';
+
+    $('out').style.display = 'block';
+    $('dl').disabled = false;
+    $('msg').innerHTML = 红.length ? '<span class="red">有红项，别导入 —— 先按上面写的改</span>' : '<span class="green">可以导入</span>';
+  };
+
+  $('dl').onclick = function () {
+    if (!当前) return;
+    var 卡 = window.宝可梦卡.导出(当前);
+    var 文 = JSON.stringify(卡, null, 1);
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([文], { type: 'application/json' }));
+    a.download = (卡.名称 || '卡') + '.json';
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href) }, 2000);
+  };
+})();
+</script>
+</body>
+</html>

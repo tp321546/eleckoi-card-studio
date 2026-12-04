@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="eleckoi-author-api" content="0.1.0">
+<title>状态</title>
+<style>
+  html, body { margin: 0; }
+  body { background: transparent; color: #e3e3ec;
+         font: 14px/1.7 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  .ap { margin: 10px 0; padding: 12px 14px; border: 1px solid #33333e; border-radius: 12px;
+        background: linear-gradient(180deg, rgba(255,255,255,.045), rgba(255,255,255,0) 42%),
+                    linear-gradient(180deg, #1c1c24, #16161b); }
+  .ap-t { color: #a9a9c0; font-size: 13px; margin: 0 0 8px; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+  .k { flex: 0 0 auto; min-width: 3.6em; color: #a9a9c0; }
+  .bar { flex: 1; height: 10px; border-radius: 5px; background: rgba(255,255,255,.09); overflow: hidden; }
+  .bar > i { display: block; height: 100%; border-radius: 5px;
+             background: linear-gradient(90deg, #e07a2f, #ffb066); }
+  .v { margin-left: auto; min-width: 3em; text-align: right; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div class="ap">
+  <div class="ap-t">状态</div>
+  <div class="row"><span class="k">气血</span>
+    <span class="bar"><i id="hp" style="width:0%"></i></span>
+    <span class="v" id="hpn">—</span></div>
+  <div class="row"><span class="k">心情</span><span class="v" id="mood">—</span></div>
+  <div class="row"><span class="k">所在地</span><span class="v" id="where">—</span></div>
+</div>
+<script type="module">
+/* 全部值由这一段填（原生接口），页面里**没有任何 EJS**，不会再有编译期报错 */
+try {
+  const api = await window.ElecKoiReady
+  const 显示 = 值 => 值 == null || 值 === '' ? '—' : String(值)
+  const 画 = (状态 = {}) => {
+    const 血 = 状态?.气血
+    const 有数值 = (typeof 血 === 'number' || (typeof 血 === 'string' && 血.trim() !== '')) && Number.isFinite(Number(血))
+    document.getElementById('hp').style.width = (有数值 ? Math.max(0, Math.min(100, Number(血))) : 0) + '%'
+    document.getElementById('hpn').textContent = 有数值 ? String(血) : '—'
+    document.getElementById('mood').textContent = 显示(状态?.心情)
+    document.getElementById('where').textContent = 显示(状态?.所在地)
+  }
+  const 刷 = async () => {
+    try {
+      画(await api.variables.getState())
+      document.querySelector('.ap-t').textContent = '状态'
+    } catch (错) {
+      画()
+      document.querySelector('.ap-t').textContent = '状态读取失败'
+    }
+  }
+  const 停1 = api.events.on('messages.changed', () => { void 刷() })
+  const 停2 = api.events.on('agent.run.finished', () => { void 刷() })
+  window.addEventListener('pagehide', () => { 停1(); 停2() }, { once: true })
+  await 刷()
+} catch (e) {
+  const 提 = document.querySelector('.ap-t')
+  if (提) 提.textContent = '状态（读取失败：' + (e && e.message ? e.message : e) + '）'
+}
+</script>
+</body>
+</html>

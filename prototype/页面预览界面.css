@@ -1,0 +1,104 @@
+/* PC 普通卡合并预览 UI；所有规则均限定在 page-preview 内。 */
+.page-preview,
+.page-preview * {
+  box-sizing: border-box;
+}
+
+.page-preview {
+  display: grid;
+  gap: 9px;
+  padding: 12px 14px;
+  color: #443b34;
+  background: #fffaf5;
+  border: 1px solid #eadfd4;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(105, 75, 45, 0.05);
+}
+
+.page-preview__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.page-preview__title {
+  flex: 0 0 auto;
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: 650;
+  color: #4c4037;
+}
+
+.page-preview__controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.page-preview__mode {
+  min-width: 128px;
+  height: 34px;
+  padding: 0 28px 0 10px;
+  color: #51463d;
+  background: #ffffff;
+  border: 1px solid #d9ccbf;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.page-preview__mode:focus-visible,
+.page-preview__block:focus-visible {
+  outline: 2px solid rgba(190, 108, 42, 0.38);
+  outline-offset: 2px;
+}
+
+.page-preview__note,
+.page-preview__warning {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.page-preview__note {
+  color: #7a6f65;
+}
+
+.page-preview__blocks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.page-preview__block {
+  min-width: 54px;
+  height: 30px;
+  padding: 0 10px;
+  color: #62564b;
+  background: #ffffff;
+  border: 1px solid #ddd1c5;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.page-preview__block:hover {
+  color: #9b5925;
+  background: #fff5e9;
+  border-color: #d9ae86;
+}
+
+.page-preview__warning {
+  color: #9a622f;
+}
+
+.page-preview [data-b38-pvwrap] {
+  display: block;
+  min-width: 0;
+  padding-top: 10px;
+  border-top: 1px solid #eee4da;
+}

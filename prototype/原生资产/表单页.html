@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<!-- ★ ElecKoi 原生作者 SDK 的版本声明（文档要求：唯一的 <meta name="eleckoi-author-api">） -->
+<meta name="eleckoi-author-api" content="0.1.0">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>创建你的角色</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 10px 12px; background: transparent; color: #e3e3ec;
+         font: 14px/1.6 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  .ap { border: 1px solid #33333e; border-radius: 12px; padding: 10px 12px;
+        background: linear-gradient(180deg, #1c1c24, #16161b); }
+  h1 { font-size: 15px; margin: 0 0 8px; }
+  .field { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+  .field > span { flex: 0 0 3.2em; color: #a9a9c0; font-size: 13px; }
+  input, select { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid #3c3c4a;
+                  border-radius: 8px; background: #1b1b22; color: #e3e3ec; font-size: 14px; }
+  input:focus, select:focus { outline: none; border-color: #e07a2f; }
+  button { width: 100%; padding: 10px; border: 0; border-radius: 9px; font-size: 15px; font-weight: 650;
+           background: linear-gradient(180deg, #e07a2f, #c9641d); color: #fff; cursor: pointer; }
+  button:disabled { opacity: .55; cursor: default; }
+  output { display: block; margin-top: 6px; font-size: 12.5px; min-height: 1.2em; }
+  output.err { color: #ff8a7a; } output.ok { color: #7fd6a0; }
+  .tip { color: #7b7b93; font-size: 11.5px; margin: 6px 0 0; }
+</style>
+</head>
+<body>
+<div class="wrap"><div class="ap">
+  <h1>创建你的角色</h1>
+
+  <label class="field"><span>姓名</span>
+    <input id="name" type="text" placeholder="比如：林小满" autocomplete="off">
+  </label>
+
+  <label class="field"><span>性格</span>
+    <select id="trait">
+      <option value="沉稳">沉稳</option>
+      <option value="爽朗" selected>爽朗</option>
+      <option value="冷淡">冷淡</option>
+    </select>
+  </label>
+
+  <label class="field" style="display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;font:inherit;line-height:1.5;color:inherit;overflow-wrap:anywhere;">
+    玩家自述（可选）
+    <textarea id="player-profile" maxlength="800" rows="3" placeholder="可选填自己的身份，或与其他人物的关系" style="display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;margin:0.4em 0 0;padding:0.6em;resize:vertical;font:inherit;line-height:1.5;color:inherit;background:transparent;border:1px solid currentColor;border-radius:0.35em;"></textarea>
+  </label>
+
+  <button id="go" type="button">开始旅程</button>
+  <output id="msg"></output>
+  <p class="tip">填写后将作为开场消息发送。卡中已有的姓名和性格也会同步更新。</p>
+</div></div>
+
+<script>
+/* 错误兜底：脚本一抛错，宿主默认会把整块界面换成错误框 —— 这里先自己接住，把原因写在页面上 */
+window.addEventListener('error', function (e) {
+  try {
+    var m = document.getElementById('msg')
+    if (m) { m.textContent = '页面出错：' + ((e && e.message) || e); m.className = 'err' }
+  } catch (_) { }
+});
+window.addEventListener('unhandledrejection', function (e) {
+  try {
+    var m = document.getElementById('msg')
+    if (m) { m.textContent = '页面出错：' + ((e && e.reason && e.reason.message) || e.reason || e); m.className = 'err' }
+  } catch (_) { }
+});
+</script>
+<script type="module">
+const 提示 = document.getElementById('msg')
+const 按钮 = document.getElementById('go')
+const 说 = (文, 类) => { 提示.textContent = 文; 提示.className = 类 || '' }
+
+try {
+  /* 文档：作者代码先等 window.ElecKoiReady，拿到原生 SDK */
+  const api = await window.ElecKoiReady
+  const 姓名 = document.getElementById('name')
+  const 性格 = document.getElementById('trait')
+  const 自述 = document.getElementById('player-profile')
+
+  const 初始 = await api.variables.getState()
+  const 初始历史 = 自述 && typeof api.messages?.getPage === 'function' ? await api.messages.getPage() : null
+  if (初始历史 &&
+      (初始历史.hasMore !== false || !Array.isArray(初始历史.items) ||
+       初始历史.items.some(条 => 条.role === 'user' || (条.id !== 'opening' && !条.selectedOpeningId)))) {
+    for (const 控件 of [姓名, 性格, 自述]) 控件?.closest('label')?.setAttribute('hidden', '')
+    姓名.disabled = 性格.disabled = 按钮.disabled = true
+    按钮.hidden = true
+    说('此会话已开始，继续当前存档即可。', 'ok')
+  }
+  if (typeof 初始?.姓名 === 'string') 姓名.value = 初始.姓名
+  if (typeof 初始?.性格 === 'string' && 初始.性格) {
+    if (!Array.from(性格.options).some(项 => 项.value === 初始.性格)) 性格.add(new Option(初始.性格, 初始.性格))
+    性格.value = 初始.性格
+  }
+
+  按钮.addEventListener('click', async () => {
+    if (按钮.disabled) return
+    const 名 = 姓名.value.trim()
+    if (!名) { 说('先填个名字吧', 'err'); 姓名.focus(); return }
+    const 资料 = (自述?.value || '').trim()
+    if (资料.length > 800) { 说('玩家角色说明最多 800 字', 'err'); return }
+    按钮.disabled = true
+    let 已保存 = false
+    try {
+      const 会话 = await api.context.current()
+      if (!会话?.conversationId) throw Error('无法确认当前会话')
+      const 核对 = async () => {
+        const 当前 = await api.context.current()
+        if (当前?.conversationId !== 会话.conversationId || 当前?.characterId !== 会话.characterId)
+          throw Error('会话已切换，请重新进入')
+      }
+      const [现状, 历史] = await Promise.all([api.variables.getState(), 自述 ? api.messages.getPage() : null])
+      await 核对()
+      if (自述 && (历史?.hasMore !== false || !Array.isArray(历史.items) ||
+          历史.items.some(条 => 条.role === 'user' || (条.id !== 'opening' && !条.selectedOpeningId)))) {
+        说('此会话已开始，继续当前存档即可。', 'ok')
+        return
+      }
+      const 支持确认 = typeof 现状?.玩家角色说明已确认 === 'string'
+      const 修改 = {}
+      for (const [键, 值] of Object.entries({ 姓名: 名, 性格: 性格.value,
+        ...(自述 ? { 玩家角色说明: 资料, ...(支持确认 ? { 玩家角色说明已确认: '1' } : {}) } : {}) })) {
+        if (typeof 现状?.[键] === 'string' && 现状[键] !== 值) 修改[键] = 值
+      }
+      if (Object.keys(修改).length) {
+        await api.variables.merge(修改)
+        已保存 = true
+      }
+      await 核对()
+      const 保存 = await api.variables.getState()
+      if (自述 && 保存?.玩家角色说明 !== 资料) throw Error('未能确认玩家角色说明已保存')
+      if (自述 && 支持确认 && 保存?.玩家角色说明已确认 !== '1') throw Error('未能确认玩家角色说明已确认')
+      if (typeof 现状?.姓名 === 'string' && 保存?.姓名 !== 名) throw Error('未能确认玩家姓名已保存')
+      if (typeof 现状?.性格 === 'string' && 保存?.性格 !== 性格.value) throw Error('未能确认玩家性格已保存')
+      await 核对()
+      说('正在提交开场消息…')
+      const 回执 = await api.chat.send('（我叫' + 名 + '，性格' + 性格.value + '。开始吧。）')
+      if (回执?.accepted !== true) throw Error('请检查会话中的开场消息和模型设置')
+      说('开场消息已提交。', 'ok')
+    } catch (错) {
+      说((已保存 ? '角色资料已保存。' : '') + (错?.message || String(错)), 'err')
+      按钮.disabled = false
+    }
+  })
+} catch (错) {
+  说('无法读取会话（' + (错 && 错.message ? 错.message : 错) + '）', 'err')
+  按钮.disabled = true
+}
+</script>
+</body>
+</html>

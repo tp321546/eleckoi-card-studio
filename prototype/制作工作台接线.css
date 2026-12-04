@@ -1,0 +1,234 @@
+/* 宿主布局接线，组件自身的 PC/手机布局由制作流程工作台.css 负责。 */
+#maker-workbench-root { order: 10; flex: 1 0 100%; min-width: 0; }
+#maker-workbench-root .maker-workbench-content { display: none; }
+.topbar:has(#maker-workbench-root) {
+  gap: 8px 16px;
+  padding-bottom: 6px;
+}
+
+.topbar .maker-top-identity,
+.topbar .maker-top-history,
+.topbar .maker-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.topbar .maker-top-identity { flex: 1 1 32rem; flex-wrap: wrap; }
+.topbar .maker-top-identity .brand { flex: 0 0 auto; gap: 8px; }
+.topbar .maker-top-identity .pj-btn {
+  flex: 1 1 10rem;
+  max-width: min(260px, 100%);
+  min-width: min(10rem, 100%);
+  margin: 0;
+}
+.topbar .maker-top-identity .pj-btn b { min-width: 0; }
+.topbar .maker-top-identity .pj-btn :is(.pj-label, .pj-caret) { flex: none; white-space: nowrap; }
+.topbar :is(.maker-top-history, .maker-top-actions) { flex-wrap: wrap; }
+.topbar .maker-top-identity .uirow {
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.topbar .maker-top-identity .uirow .seg button { padding: 6px 10px; }
+
+.topbar:has(#maker-workbench-root) .tools {
+  position: static;
+  flex: 1 1 530px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px 16px;
+  min-width: 0;
+  margin-left: auto;
+}
+.topbar .tools #search {
+  display: block;
+  flex: 1 1 145px;
+  width: auto;
+  min-width: 110px;
+  max-width: 260px;
+}
+.topbar :is(#pj-open, #search, .maker-top-history button, .maker-top-actions button):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.topbar .maker-top-history #save-status {
+  min-width: 0;
+  max-width: 160px;
+  justify-content: flex-start;
+}
+.topbar .maker-top-history #save-status .chip-status {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* T25 1.4 / 5.7：较窄 PC 上让库入口换行，但抽屉仍在工作台内就地展开。 */
+@media (min-width: 721px) and (max-width: 1180px) {
+  #maker-workbench-root .maker-workbench-toolbar { flex-wrap: wrap; }
+  #maker-workbench-root .maker-workbench-actions {
+    flex: 1 1 100%;
+    justify-content: flex-start;
+  }
+}
+.delivery-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0; }
+.delivery-controls select { min-width: 0; max-width: 100%; min-height: 44px; font: inherit; }
+.delivery-controls [data-delivery-action] { min-height: 44px; min-width: 100px; margin: 0; }
+.delivery-controls #delivery-description { flex: 1 0 100%; margin: 0; color: var(--tx-2, #6b5241); font-size: var(--fs-sm, 13px); line-height: 1.5; }
+.delivery-part { flex: 1 0 100%; margin: 6px 0 0; }
+.delivery-part[hidden] { display: none; }
+.delivery-part > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-weight: 600; color: var(--tx-1, #3b2a1e); }
+.delivery-part .pcard-sub { margin: 6px 0; color: var(--tx-2, #6b5241); font-size: var(--fs-sm, 13px); line-height: 1.5; }
+.delivery-part .delivery-part-run { min-height: 44px; min-width: 100px; margin: 8px 0 0; }
+#preview .delivery-methods { margin: 14px 0 12px; }
+#preview .delivery-methods .big-choice { min-height: 64px; }
+#preview .delivery-methods .big-choice.on {
+  background: var(--bg-card);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+#preview .delivery-methods .big-choice.on b { color: var(--accent-tx); }
+[data-pokemon-appearance] > div,
+[data-bp-first-op] { max-width: 560px; }
+[data-bp-first-op] { margin-top: 16px; }
+[data-pokemon-appearance] label:not([hidden]) { display: block; margin: 8px 0; }
+[data-pokemon-appearance] label > select,
+[data-pokemon-appearance] label > input { display: block; max-width: 100%; }
+[data-pokemon-message-effects] > summary { cursor: pointer; }
+/* T25 G.3：当前作品组合的切换面板（动作在当前步骤打开，保存/取消回原步骤） */
+.maker-combo-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 20000;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 24px;
+  overflow: auto;
+  background: rgba(61, 43, 30, .34);
+}
+
+.maker-combo-dialog {
+  width: min(720px, 100%);
+  margin: auto;
+  padding: 18px;
+  border: 1px solid var(--line, #ecd9c7);
+  border-radius: 16px;
+  background: var(--bg-card, #fffdfb);
+  color: var(--tx, #3d2b1e);
+  box-shadow: 0 18px 48px rgba(61, 43, 30, .3);
+}
+
+.maker-combo-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.maker-combo-head h2 {
+  margin: 0;
+  font-size: clamp(18px, 1.5vw, 22px);
+  line-height: 1.35;
+}
+
+.maker-combo-head h2:focus { outline: none; }
+
+.maker-combo-close {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--line-2, #ddc2a8);
+  border-radius: 11px;
+  background: var(--bg-soft, #f8ece1);
+  color: var(--tx-2, #6b5241);
+  font: inherit;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.maker-combo-close:hover {
+  border-color: var(--accent, #e07a2f);
+  color: var(--accent-tx, #b8541a);
+}
+
+.maker-combo-note {
+  margin: 8px 0 4px;
+  color: var(--tx-2, #6b5241);
+  font-size: var(--fs-sm, 13px);
+  line-height: 1.5;
+}
+
+.maker-combo-form .maker-create { max-width: 100%; }
+
+@media (max-width: 720px) {
+  .maker-combo-mask { padding: 10px; }
+  .maker-combo-dialog { padding: 14px; border-radius: 14px; }
+  .maker-combo-close { width: 44px; height: 44px; }
+}
+
+@media (max-width: 720px) {
+  .topbar:has(#maker-workbench-root) {
+    gap: 8px 16px;
+    padding: 8px;
+  }
+  .topbar .maker-top-identity {
+    flex: 1 1 100%;
+  }
+  .topbar .maker-top-identity .uirow .seg button,
+  .topbar .maker-top-identity .pj-btn { min-height: 44px; }
+
+  .topbar:has(#maker-workbench-root) .tools {
+    justify-content: flex-start;
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+  .topbar .tools #search {
+    flex-basis: 100%;
+    max-width: none;
+    min-height: 44px;
+  }
+  .topbar :is(.maker-top-history, .maker-top-actions) {
+    flex: 1 1 max-content;
+    flex-wrap: wrap;
+  }
+  .topbar :is(.maker-top-history, .maker-top-actions) button {
+    min-height: 44px;
+    white-space: normal;
+  }
+  #maker-workbench-root { width: 100%; max-width: 100%; }
+
+  /* 预览页标题与说明允许换行，标题不再被压成每行一个字。 */
+  #preview .phead {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 6px 12px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  #preview .phead > h2 {
+    flex: 1 0 100%;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  #preview .phead > .pcard-sub,
+  #preview .phead > .phead-sub {
+    flex: 1 0 100%;
+    min-width: 0;
+    margin-left: 0;
+    line-height: 1.55;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  #preview .phead > .phead-deliver {
+    flex: 0 1 auto;
+    min-height: 44px;
+    margin-left: 0;
+  }
+  #preview .delivery-methods .big-choice { flex: 1 0 100%; }
+}

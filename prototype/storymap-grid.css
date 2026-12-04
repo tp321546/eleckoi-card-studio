@@ -1,0 +1,441 @@
+/* ============================================================
+   storymap-grid.css · 工作室「思维导图 / 时间轴」布局重排（ELE-005 候选）
+   ------------------------------------------------------------
+   对应作者反馈（S-01..S-08 / RH-16..RH-23）：
+     S-01 时间轴看不到      → 时间轴是容器第一行、独占整行、sticky 常驻
+     S-02 后面还有另一个界面 → #story 只允许一个页面块（.st-page）；跨页残留由 JS 收口
+     S-03 缩小后不往下延伸   → 画布高度 = max(视口, 内容)，SVG 高度由视口 ÷ 缩放算
+     S-04 拉伸下面框挡住时间轴 → 行序固定 + 各自 z-index，没有绝对定位 / 负 margin
+     S-05 上面一排按钮搬到下面 → 工具行 .st2-toolrow 排在画布之后
+     S-06/S-07 按钮太多/意义不明 → 工具行分四组；重复的「折叠」已删
+     S-08 解释放左、右边只放属性 → .st2-mid 三列：说明 / 画布 / 属性
+
+   作用域：只在 #story.st-ui2 下生效（renderStorymap 会给 #story 加这个类）。
+   旧规则一行都不改 —— 本文件整份新增；摘掉 link + 那一行 classList.add 就回到原样。
+   铁律：这些行块里**不许出现**绝对定位 / 负 margin —— 那是
+        「时间轴被盖住」和「拉高画布冒出另一个界面」的根源。
+   ============================================================ */
+
+#story.st-ui2 { --st-chrome: 320px; }
+
+/* ---------- ① 单一容器：四行 Grid（页顶槽 / 时间轴 / 中段 / 工具 / 体检） ---------- */
+#story.st-ui2 .st-wrap.st2.st-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-flow: row;
+  align-content: start;
+  align-items: stretch;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+  gap: 10px;
+  overflow: visible;
+}
+
+/* 页顶槽：架子（模式条 / 数值面板）收进这里；空的时候不占高度 */
+#story.st-ui2 .st2-toprow { display: block; min-height: 0; }
+#story.st-ui2 .st2-toprow:empty { display: none; }
+
+/* ---------- ② 时间轴行：独占整行 + 常驻 + 自己的层 ---------- */
+#story.st-ui2 .st2-axisrow {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: var(--bg-panel, #fbf8f2);
+  border: 1px solid #e2d6f7;
+  border-radius: 14px;
+  box-shadow: 0 4px 12px rgba(90, 60, 20, .08);
+  padding: 6px 10px;
+  min-height: 0;
+}
+#story.st-ui2 .st2-axisrow .st-axis { padding: 2px 2px 2px; }
+#story.st-ui2 .st2-axisrow .st-axisscroll { overscroll-behavior-x: contain; }
+/* 一段都没有时的空态：把「在哪建」写在行里（S-01） */
+#story.st-ui2 .st-axis-empty {
+  flex: 1 1 100%;
+  order: 4;
+  margin: 2px 0 0;
+  padding: 6px 10px;
+  border: 1px dashed #e3c9a4;
+  border-radius: 10px;
+  background: #fffaf1;
+  color: #8a6420;
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+}
+
+/* ---------- ③ 中段：左=说明 / 中=画布 / 右=属性 ---------- */
+#story.st-ui2 .st2-mid {
+  display: grid;
+  grid-template-columns: minmax(190px, 226px) minmax(0, 1fr) minmax(300px, 372px);
+  align-items: start;
+  gap: 12px;
+  min-height: 0;
+}
+#story.st-ui2 .st2-legendwrap,
+#story.st-ui2 .st2-sidewrap {
+  width: auto;
+  max-height: clamp(360px, calc(100vh - var(--st-chrome, 320px)), 1400px);
+  overflow: auto;
+}
+#story.st-ui2 .st2-legendwrap { padding: 10px 12px; }
+#story.st-ui2 .st2-sidewrap { padding: 10px 12px; }
+#story.st-ui2 .st2-help { display: flex; flex-direction: column; gap: 8px; }
+#story.st-ui2 .st2-helpcard { background: #fffdf8; }
+#story.st-ui2 .st2-props { background: #fffdf8; }
+
+/* 画布：高度 = max(视口, 内容)。缩小后内容（.st-stage）已被 SVG 撑到视口 ÷ k， */
+/* 所以列底 / 时间轴色带一直往下延伸（S-03），不需要 JS 再改高度。               */
+#story.st-ui2 .st2-canvaswrap {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  height: auto;
+  min-height: clamp(360px, calc(100vh - var(--st-chrome, 320px)), 2600px);
+  max-height: none;
+  padding: 6px;
+}
+#story.st-ui2 .st-canvas {
+  height: auto;
+  min-height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior: contain;
+}
+#story.st-ui2 .st-canvas-grip { z-index: 5; }
+
+/* ---------- ④ 工具行：按钮从顶排搬到这里（S-05），分四组（S-07） ---------- */
+#story.st-ui2 .st2-toolrow {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  background: var(--bg-panel, #fdf9f2);
+  border: 1px solid #e2d6f7;
+  border-radius: 14px;
+  box-shadow: 0 -4px 14px rgba(90, 60, 20, .10);
+  padding: 8px 10px;
+  max-height: 46vh;
+  overflow: auto;
+}
+#story.st-ui2 .st2-toolrow .st-bar {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  box-shadow: none;
+  display: block;
+}
+#story.st-ui2 .st-toolhead {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 0 2px 6px;
+  border-bottom: 1px dashed var(--line-2, #e6dbc9);
+  margin-bottom: 6px;
+}
+#story.st-ui2 .st-toolhead > b { font-size: var(--fs-mid); font-weight: 800; }
+#story.st-ui2 .st-toolhead .st-count { font-size: var(--fs-xs); color: var(--tx-3); }
+#story.st-ui2 .st-toolhead .st-msg { font-size: var(--fs-xs); color: var(--accent-tx, #b45309); }
+#story.st-ui2 .st-tgroups {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+#story.st-ui2 .st-tgroup {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--line-2, #e6dbc9);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .66);
+  min-width: 0;
+}
+#story.st-ui2 .st-tgroup-h {
+  flex: none;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--tx-3);
+  padding-right: 6px;
+  border-right: 1px dashed var(--line-2, #e6dbc9);
+}
+#story.st-ui2 .st-tgroup[data-st-group="view"] { background: rgba(240, 246, 255, .7); }
+#story.st-ui2 .st-tgroup[data-st-group="tools"] { background: rgba(255, 250, 240, .8); }
+#story.st-ui2 .st-tgroup[data-st-group="fix"] { background: rgba(255, 248, 245, .85); border-color: #e8cfc6; }
+#story.st-ui2 .st-tgroup[data-st-group="more"] { background: rgba(250, 250, 250, .8); }
+#story.st-ui2 .st-tgroup-note { font-size: var(--fs-xs); color: var(--tx-3); }
+/* 「更多」：行内展开（不再是弹出菜单）；状态还是 STORY.更多，锚点还是 data-st2="more" */
+#story.st-ui2 .st-tgroup-more { display: none; }
+#story.st-ui2 .st-tgroup.on .st-tgroup-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+#story.st-ui2 .st-tgroup .st-more-sep { width: 1px; height: 22px; margin: 0 2px; background: var(--line-2, #e6dbc9); }
+
+/* ---------- ⑤ 体检行：容器最后一行，永压不到时间轴 ---------- */
+#story.st-ui2 .st2-healthrow {
+  position: relative;
+  z-index: 10;
+  border: 1px solid #e8cfc6;
+  border-radius: 14px;
+  background: #fffdf8;
+  overflow: hidden;
+}
+#story.st-ui2 .st2-healthrow .st-health { position: static; border-bottom: 0; border-radius: 14px; }
+#story.st-ui2 .st2-healthrow:empty { display: none; }
+/* 体检头里那颗「共 N 条」是只读计数（原来的第二颗「折叠」已删 —— S-06） */
+#story.st-ui2 .st-hb-count {
+  font-size: var(--fs-xs);
+  color: var(--tx-3);
+  padding: 0 2px;
+}
+
+/* ---------- ⑥ 右栏顶部两颗粒按钮：加组标题 + 问号（S-06「意义不明」） ---------- */
+#story.st-ui2 .st-opgroup { display: flex; flex-direction: column; gap: 6px; margin: 0 0 8px; }
+#story.st-ui2 .st-opgroup-h {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--tx-3);
+}
+
+/* ---------- ⑦ 窄屏：三列收成两列（属性栏跑到画布下面），行序不变 ---------- */
+@media (max-width: 1280px) {
+  #story.st-ui2 .st2-mid {
+    grid-template-columns: minmax(170px, 200px) minmax(0, 1fr);
+  }
+  #story.st-ui2 .st2-sidewrap {
+    grid-column: 1 / -1;
+    max-height: none;
+  }
+}
+@media (max-width: 900px) {
+  #story.st-ui2 .st2-mid { grid-template-columns: minmax(0, 1fr); }
+  #story.st-ui2 .st2-legendwrap { max-height: none; }
+}
+/* 玩家剧情选择：仅作用于原生 dialog 内部，入口仍使用导图工具区的 .rbtn。 */
+.st-choice-dialog {
+  box-sizing: border-box;
+  width: min(960px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  max-height: 85vh;
+  max-height: 85dvh;
+  margin: auto;
+  padding: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--tx);
+  background: var(--bg-card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 18px 48px rgb(0 0 0 / 24%);
+}
+
+.st-choice-dialog::backdrop {
+  background: rgb(0 0 0 / 52%);
+}
+
+.st-choice-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px;
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--line);
+}
+
+.st-choice-head :is(h1, h2, h3, p) {
+  margin: 0;
+}
+
+.st-choice-head :is(h1, h2, h3) {
+  color: var(--tx);
+  font-size: 1.05rem;
+  line-height: 1.4;
+}
+
+.st-choice-head p {
+  margin-top: 4px;
+  color: var(--tx-2);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.st-choice-head .rbtn {
+  flex: 0 0 auto;
+}
+
+.st-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 16px;
+}
+
+.st-choice-grid > fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 14px;
+  color: var(--tx);
+  background: var(--bg-card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.st-choice-grid > fieldset > legend {
+  max-width: 100%;
+  padding: 0 6px;
+  overflow-wrap: anywhere;
+  color: var(--tx);
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.st-choice-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--tx-2);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.st-choice-field + .st-choice-field {
+  margin-top: 12px;
+}
+
+.st-choice-field :is(select, input, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 12px;
+  color: var(--tx);
+  font: inherit;
+  font-weight: 400;
+  line-height: 1.45;
+  background: var(--bg-card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.st-choice-field textarea {
+  min-height: 96px;
+  resize: vertical;
+}
+
+.st-choice-field :is(select, input, textarea)::placeholder {
+  color: var(--tx-2);
+  opacity: 1;
+}
+
+.st-choice-field :is(select, input, textarea):focus-visible {
+  border-color: var(--tx);
+  outline: 2px solid var(--tx);
+  outline-offset: 2px;
+}
+
+.st-choice-field :is(select, input, textarea):disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.st-choice-status {
+  margin: 0 16px 16px;
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+  color: var(--tx-2);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.st-choice-status:empty {
+  display: none;
+}
+
+.st-choice-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 12px 16px 16px;
+  background: var(--bg-card);
+  border-top: 1px solid var(--line);
+}
+
+.st-choice-dialog .st-choice-actions .rbtn {
+  box-sizing: border-box;
+  display: inline-flex;
+  min-width: 44px;
+  height: auto !important;
+  min-height: 44px !important;
+  max-height: none !important;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  touch-action: manipulation;
+}
+
+@media (max-width: 480px) {
+  .st-choice-dialog {
+    width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px);
+    border-radius: 12px;
+  }
+
+  .st-choice-head {
+    gap: 10px;
+    padding: 14px;
+  }
+
+  .st-choice-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 12px 14px;
+  }
+
+  .st-choice-grid > fieldset {
+    padding: 12px;
+  }
+
+  .st-choice-field :is(select, input, textarea) {
+    min-height: 48px;
+    font-size: 16px;
+  }
+
+  .st-choice-status {
+    margin: 0 14px 14px;
+  }
+
+  .st-choice-actions {
+    padding: 12px 14px 14px;
+  }
+
+  .st-choice-dialog .st-choice-actions .rbtn {
+    flex: 1 1 0;
+    min-height: 48px !important;
+  }
+}
+
+.st-choice-grid[hidden], .st-choice-field[hidden] { display: none; }
+.st-choice-dialog form > .st-choice-field, .st-choice-dialog form > p:not(.st-choice-status) { margin: 12px 16px; }
+

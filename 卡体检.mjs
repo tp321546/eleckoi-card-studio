@@ -1,0 +1,734 @@
+#!/usr/bin/env node
+/* ============================================================
+   卡体检.mjs · 把「转换卡 / 修卡踩过的坑」变成可执行的检查
+   ------------------------------------------------------------
+   **这份脚本就是「问题清单」的机器版。**
+
+   为什么要有它：文档写了几万字，但下一个 AI 不一定会读完，
+   读完了也不一定每条都照着做。**流水线它一定会跑。**
+   所以把清单变成断言，挂在流水线最后一步 ——
+   跑一次就自动过一遍全部已知的坑。
+
+   每条检查都带一个编号（A1 / B20 …），对应 `制卡问题详录.md` 里的那一节 ——
+   报出来的时候能直接翻到解释。
+
+   用法：
+     node 卡体检.mjs <卡.json>            看一张
+     node 卡体检.mjs <目录>               看一整个目录
+     node 卡体检.mjs <卡.json> --安静      只报错
+
+   退出码：有 ★ 就是 1（流水线据此判断要不要拦）
+   ============================================================ */
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { 查重复声明 } from './作用域扫描.mjs'
+
+const 闭段 = String.fromCharCode(10)
+const 参 = process.argv.slice(2).filter((x) => !x.startsWith('--'))
+const 安静 = process.argv.includes('--安静')
+const 目标 = 参[0]
+
+/* ============================================================
+   **照抄 ElecKoi 的围栏判据。**
+   ------------------------------------------------------------
+   从 app.asar 里 product-shared/src/foundation/richMessage.ts 抄的。
+   **照抄源码，别照抄结论** —— 这条是上一轮最大的教训。
+   ============================================================ */
+const 富标记 = /<!--\s*eleckoi\s*:\s*rich\s*-->/i
+const 页文档标记 = /(?:<!doctype\s+html\b|<(?:html|head|body)(?:\s|>))/is
+const 脚本或样式块 = /<(script|style)(?:\s[^>]*)?>[\s\S]*?<\/\1\s*>/i
+const 配对元素 = /<(div|section|article|main|header|footer|nav|aside|table|form|button|details|dialog|canvas|svg|iframe|ul|ol|pre|blockquote)(?:\s|\/?>)/i
+const 带样式元素 = /<(?:a|abbr|address|b|blockquote|code|em|figure|h[1-6]|i|img|input|label|li|ol|p|pre|select|small|span|strong|summary|textarea|ul)(?:\s|\/?>)/i
+
+function 遮围栏(源) {
+  let 出 = '', 围栏 = '', 长 = 0, 行起 = 0
+  const s = String(源)
+  while (行起 < s.length) {
+    const 换 = s.indexOf(闭段, 行起)
+    const 行末 = 换 < 0 ? s.length : 换
+    const 行 = s.slice(行起, 行末)
+    let 前 = 0
+    while (前 < 行.length && 前 < 3 && /[ \t]/.test(行[前])) 前 += 1
+    const 剩 = 行.slice(前)
+    const 符 = 剩[0] || ''
+    const 符长 = (符 === '`' || 符 === '~') ? ((剩.match(new RegExp('^\\' + 符 + '+')) || [''])[0].length) : 0
+    if (!围栏 && 符长 >= 3) { 围栏 = 符; 长 = 符长; 出 += ' '.repeat(行.length) }
+    else if (围栏 && 符 === 围栏 && 符长 >= 长 && !剩.slice(符长).trim()) { 围栏 = ''; 长 = 0; 出 += ' '.repeat(行.length) }
+    else 出 += 围栏 ? ' '.repeat(行.length) : 行
+    if (换 >= 0) { 出 += 闭段; 行起 = 换 + 1 } else 行起 = s.length
+  }
+  return 出
+}
+function 单层围栏内容(源) {
+  const t = String(源).trim()
+  const 一 = t.indexOf(闭段)
+  if (一 < 0) return null
+  const 开 = t.slice(0, 一).trimStart()
+  const 符 = 开[0]
+  if (符 !== '`' && 符 !== '~') return null
+  const 长 = (开.match(new RegExp('^\\' + 符 + '+')) || [''])[0].length
+  if (长 < 3) return null
+  const 末起 = t.lastIndexOf(闭段) + 1
+  if (末起 <= 一) return null
+  const 闭 = t.slice(末起).trim()
+  const 闭长 = (闭.match(new RegExp('^\\' + 符 + '+')) || [''])[0].length
+  if (闭长 < 长 || 闭.slice(闭长).trim()) return null
+  return t.slice(一 + 1, 末起).trim()
+}
+function 认富文档类型(s) {
+  if (!s.includes('<') || !s.includes('>')) return null
+  const c = String(s).trim()
+  if (!c) return null
+  if (富标记.test(c)) return '片段'
+  if (页文档标记.test(c)) return '整页'
+  if (脚本或样式块.test(c) || 配对元素.test(c) || 带样式元素.test(c)) return '片段'
+  return null
+}
+/* **这就是 ElecKoi 真正会拿去渲染的那份东西。**
+   第一行是围栏 → 只取里面；否则看整份像不像富文档。 */
+function 真渲染内容(替) {
+  const 内 = 单层围栏内容(替)
+  if (内 && 认富文档类型(内)) return { 用: 内, 走: '围栏内' }
+  if (认富文档类型(替)) return { 用: String(替), 走: '整份' }
+  return { 用: null, 走: '(不是富文档)' }
+}
+
+function 建检查器() {
+  const 果 = { 过: 0, 坏: [], 提: [] }
+  const 过 = (编号, 话) => { 果.过 += 1; if (!安静) console.log('  ✓ [' + 编号 + '] ' + 话) }
+  const 坏 = (编号, 话, 提示) => {
+    果.坏.push({ 编号, 话, 提示 })
+    console.log('  ★ [' + 编号 + '] ' + 话 + (提示 ? 闭段 + '         → ' + 提示 : ''))
+  }
+  const 提 = (编号, 话) => { 果.提.push({ 编号, 话 }); console.log('  · [' + 编号 + '] ' + 话) }
+  /* **「要作者决定」单独一档。**
+     有些 ★ 是我们能修的（重跑一遍就好），有些是**卡本身就坏的**
+     ——比如界面指向一个 CDN 上已经不存在的文件（B30）。
+     后者不该让整条流水线变红（那不是我们没做好），
+     但也不能装作没看见 —— 所以单独一档，交付时说清楚。
+     （**不乱猜替代品**：猜错的话玩家看到别人的东西，而且没人知道错了。） */
+  const 需作者 = (编号, 话, 提示) => {
+    果.需作者 = 果.需作者 || []
+    果.需作者.push({ 编号, 话, 提示 })
+    console.log('  ▲ [' + 编号 + '] ' + 话 + (提示 ? 闭段 + '         → ' + 提示 : ''))
+  }
+  return { 果, 过, 坏, 提, 需作者 }
+}
+
+/* ============================================================
+   **一张卡的体检。** 分五层：读得懂 → 转换没留坑 → 富消息那半边 → 咬不咬自己。
+   ============================================================ */
+function 体检卡(卡路) {
+  const { 果, 过, 坏, 提, 需作者 } = 建检查器()
+  let 卡 = null
+  try { 卡 = JSON.parse(fs.readFileSync(卡路, 'utf8')) } catch (e) {
+    坏('结构', '读不出来 / 不是合法 JSON：' + String(e.message).slice(0, 80))
+
+    return 果
+  }
+  const 名 = path.basename(卡路).replace(/\.json$/, '')
+  if (!安静) console.log('')
+  console.log('══ ' + 名 + ' ══')
+
+  /* ---------- 第 1 层 · 结构 ---------- */
+  if (卡.format !== 'eleckoi.character-card') 坏('结构', 'format 不对：' + 卡.format)
+  else 过('结构', 'format 对')
+  const 角 = 卡.character || {}
+  if (!String(角.name || '').trim()) 坏('结构', 'character.name 是空的 —— ElecKoi 里会显示「未命名」')
+  else 过('结构', '卡名「' + 角.name + '」')
+  let 库 = null, 变量配 = null
+  try { 库 = JSON.parse(卡.setting_library || '{}') } catch (e) { 坏('结构', 'setting_library 不是合法 JSON') }
+  try { 变量配 = JSON.parse(卡.variable_config || '{}') } catch (e) { 坏('结构', 'variable_config 不是合法 JSON') }
+  const 条目们 = ((库 && 库.versions) || []).flatMap((v) => v.entries || [])
+  const 变量们 = (变量配 && 变量配.variables) || []
+  const 初态 = (变量配 && 变量配.initial_state) || {}
+  const 正则们 = 卡.regex_rules || []
+  过('结构', '设定库 ' + 条目们.length + ' 条 · 变量 ' + 变量们.length + ' 个 · 正则 ' + 正则们.length + ' 条')
+
+  /* ---------- 第 2 层 · 转换管线留下的坑 ---------- */
+  /* A1：有变量但初值是空的 → 玩家进去一片 ??? */
+  if (变量们.length) {
+    if (!Object.keys(初态).length) {
+      坏('A1', '有 ' + 变量们.length + ' 个变量，但 initial_state 是空的 —— 玩家进去状态栏会是一片 ???',
+        '这一步只在界面上有，命令行要显式补：跑 认变量.mjs 或 补变量.mjs')
+    } else 过('A1', '变量初值在（' + Object.keys(初态).length + ' 个顶层键）')
+
+/* A21：变量上下限本身不能是坏的（2026-10-16 加）
+   ------------------------------------------------------------
+   上下限是「AI 写飞了也不会滚雪球」的那道防线，所以它自己得先是对的：
+     · 最小 > 最大 —— 定义就错了，导出成 zod 会直接抛
+     · 初值落在范围外 —— 玩家一进去就是个被夹过的数，作者却以为初值是他写的 */
+const 带限的 = 变量们.filter((v) => typeof v.最小 === 'number' || typeof v.最大 === 'number')
+if (带限的.length) {
+  const 坏限 = []
+  for (const v of 带限的) {
+    const 名 = v.title || v.name
+    const 小 = typeof v.最小 === 'number' ? v.最小 : null
+    const 大 = typeof v.最大 === 'number' ? v.最大 : null
+    if (小 != null && 大 != null && 小 > 大) { 坏限.push(名 + '：最小 ' + 小 + ' 大于最大 ' + 大); continue }
+    const 初 = 初态[名]
+    if (typeof 初 === 'number' && isFinite(初)) {
+      if (小 != null && 初 < 小) 坏限.push(名 + '：初值 ' + 初 + ' 小于最小值 ' + 小)
+      else if (大 != null && 初 > 大) 坏限.push(名 + '：初值 ' + 初 + ' 大于最大值 ' + 大)
+    }
+  }
+  if (坏限.length) 坏('A21', '变量上下限有问题（' + 坏限.length + ' 个）：' + 坏限.join('；'), '去「变量」页改那条变量的最小/最大值，或者改初值')
+  else 过('A21', '变量上下限都对得上（' + 带限的.length + ' 个带范围）')
+} else 过('A21', '没有变量设上下限（不适用）')
+
+/* A22：数值系统的关键变量必须有上下限（黄）
+   ------------------------------------------------------------
+   玩_ / 好感度_（旧名 心轴_） / 心墙_ 是 AI 每轮都在改的那几个 —— 没有硬夹的话，
+   一次写飞（比如 +50）就再也回不来了。这条只提醒，不拦交付。 */
+const 该有上限的 = 变量们.filter((v) => /^(玩_|好感度_|心轴_|心墙_)/.test(String(v.title || v.name || '')))   /* 好感度_ 是新名，心轴_ 是旧名：两套都认（P20） */
+const 漏限的 = 该有上限的.filter((v) => typeof v.最小 !== 'number' && typeof v.最大 !== 'number')
+if (漏限的.length) 提('A22', '这几个数值系统变量没有上下限（' + 漏限的.map((v) => v.title || v.name).join('、') + '）—— AI 写飞了没有硬夹兜底')
+else if (该有上限的.length) 过('A22', '数值系统变量都有上下限（' + 该有上限的.length + ' 个）')
+else 过('A22', '没有数值系统变量（不适用）')
+
+/* A23：旧名提醒（P20 术语统一）—— 好感度_ 是新名，心轴_ 是旧名。
+   两套都认（老卡照跑、上下限照查），这里只提醒一句：新卡别再用旧名。只提黄，不拦交付。 */
+const 旧名变量们 = 变量们.filter((v) => /^心轴_/.test(String(v.title || v.name || '')))
+if (旧名变量们.length) 提('A23', '这张卡用的是旧名 心轴_（新名 好感度_）：' + 旧名变量们.map((v) => v.title || v.name).join('、') + '；编译两套都认，新建变量请用新名')
+  } else 过('A1', '这张卡没有变量（不适用）')
+
+  /* A2：外链残留（离线打不开） */
+  const 全部替 = 正则们.map((r) => String(r.replacement || ''))
+  const 外链 = []
+  for (const t of 全部替) for (const m of t.matchAll(/https?:\/\/[^\s"'\\)\]]+/g)) 外链.push(m[0])
+  const 留的0 = [...new Set(外链.filter((u) => !/^https?:\/\/(127\.0\.0\.1|localhost)/.test(u)))]
+  /* **`.load()` 加载的页面单独判 —— 那条可能要命。**
+     别的外链多半是字体、图片、音乐：加载不上是「少点东西」。
+     而 `$('body').load(CDN地址)` 加载的是**整个界面** —— 加载不上就是一片空白。
+     转换的时候 外链内联.mjs 会把它们抓下来放进「本地页」盒子里，
+     运行期由兼容层接管（tavern-compat.js 里的「本地页缓存」）。
+     所以这里查两件事：① 是不是还没有盒子；② 盒子里的地址全不全。 */
+  const 页面要 = new Map()      /* 规则下标 → Set(地址) */
+   const 盒子里 = new Set()
+   const 缺口里 = new Set()
+   正则们.forEach((r, k) => {
+     const t = String(r.replacement || '')
+     const 集 = new Set()
+     for (const m of t.matchAll(/\.load\(\s*(['"])(https?:\/\/[^'"]+)\1/gi)) {
+       /* **作者自己的开发地址不算。** 实测 租借男友 里同时有两条：
+            https://cdn.jsdelivr.net/gh/…/租借男友/index.html   ← 真的要内联
+            http://localhost:5500/dist/租借男友/index.html      ← 作者本机，谁也拉不到
+          报出来只会是假警报。 */
+       if (/^https?:\/\/(127\.0\.0\.1|localhost)([:\/]|$)/i.test(m[2])) continue
+       集.add(m[2])
+     }
+     if (集.size) 页面要.set(k, 集)
+     const b2 = /id=["']eleckoi-本地页["'][^>]*>([\s\S]*?)<\/script>/i.exec(t)
+     if (b2) { try { for (const k2 of Object.keys(JSON.parse(b2[1]) || {})) 盒子里.add(k2) } catch (e) {} }
+     /* 「试过、拉不到」的地址记在另一个盒子里（外链内联.mjs 写的）。
+        它和「还没去拉」必须分开 —— 前者要作者决定，后者是我们的流程没跑完。 */
+     const b3 = /id=["']eleckoi-本地页缺["'][^>]*>([\s\S]*?)<\/script>/i.exec(t)
+     if (b3) { try { for (const k3 of JSON.parse(b3[1]) || []) 缺口里.add(k3) } catch (e) {} }
+   })
+   if (页面要.size) {
+     const 没拉 = [], 拉不到 = []
+     for (const [k, 集] of 页面要) {
+       for (const u of 集) {
+         if (盒子里.has(u)) continue
+         const 条 = { 名: String(正则们[k].name), 址: u }
+         if (缺口里.has(u)) 拉不到.push(条); else 没拉.push(条)
+       }
+     }
+     if (没拉.length) {
+       坏('A2', '有 ' + 没拉.length + ' 个「整块界面」的页面**还没去拉**：' + 没拉.slice(0, 2).map((x) => x.址.slice(-44)).join('  '),
+         '跑 外链内联.mjs')
+     }
+     if (拉不到.length) {
+       需作者('A2', '有 ' + 拉不到.length + ' 个「整块界面」的页面**试过了、拉不到**（CDN 上是 404）：' + 拉不到.slice(0, 2).map((x) => x.址.slice(-44)).join('  '),
+         '这不是我们能修的 —— **要作者决定**（别自己挑个替代品：猜错的话玩家看到的是别人的界面）')
+     }
+     if (!没拉.length && !拉不到.length) 过('A2', 页面要.size + ' 处「界面靠 CDN」的页面都进了本地页盒子（' + 盒子里.size + ' 个）')
+   } else 过('A2', '没有 $().load(外链) 这种「整块界面靠 CDN」的加载')
+  /* 已经进「本地页」盒子的地址不用再列一遍 —— 它已经被接管了。
+     （不剔掉的话，租借男友那张卡会一直报「还留着 1 个外链」，
+       而那个外链正是盒子里那份的钥匙，属于正常。） */
+  const 留的 = 留的0.filter((u) => !盒子里.has(u))
+  if (留的.length) 提('A2', '还留着 ' + 留的.length + ' 个外链（字体/图片/音乐这类，离线时打不开）：' + 留的.slice(0, 3).map((u) => u.slice(0, 48)).join('  '))
+  else 过('A2', '正则里没有别的外部链接（离线也能跑）')
+
+  /* A5：酒馆那套「运行期宏」—— ElecKoi 一个都不认。
+     ------------------------------------------------------------
+     **从源码读出来的硬事实**（product-shared/src/foundation/characterCardMacros.ts）：
+     ElecKoi 的宏表里**只有 `{{user}}` 和 `{{char}}`**（`/\{\{\s*(user|char)\s*\}\}/gi`），
+     别的 `{{…}}` 它一概不动 —— 原样留着当文字。
+
+     所以「残留宏」分两种，只有第一种是真问题：
+
+       ① **运行期宏**（`{{random:}}` `{{pick:}}` `{{roll:}}`）——
+          酒馆会在跑的时候换成结果，ElecKoi 不换 → 玩家看到的是那串源码。
+          `修卡.mjs` 的 宏安全化 会把它们改写成「（随机取其一：…）」这种文字。
+       ② 别的 `{{…}}`（`{{true/false}}`、`{{1号位宝可梦}}`）—— **无害**。
+          它们本来就是「模板里的占位示例」，留着当文字是对的。
+          （第一版按「凡是 {{x}} 都算残留」报，把这类占位全报了出来 —— 假警报。）
+
+     另外：走**提示词路**的规则里，任何 `{{…}}` 都会被 AI 照抄，
+     所以那一路还要兜底摘掉（这一条由 修卡.mjs 的 摘野宏 负责）。
+     ============================================================ */
+  const 运行期宏 = /\{\{\s*(random|pick|roll)\s*[:：]/gi
+  const 残留 = new Set()
+  for (const t of 全部替) for (const m of String(t).matchAll(运行期宏)) 残留.add(m[0].slice(0, 16))
+  if (残留.size) 坏('A5', '正则里还留着酒馆的运行期宏 ' + 残留.size + ' 处：' + [...残留].slice(0, 4).join(' '), 'ElecKoi 不会把它们换成结果，玩家会看到源码 —— 跑 修卡.mjs 的宏安全化')
+  else 过('A5', '没有残留的运行期宏（random / pick / roll）')
+  /* 提示词路上的野宏 —— 会被 AI 照抄 */
+  const 提示路 = 正则们.filter((r) => r.promptOnly || (!r.displayOnly && !r.promptOnly))
+  const 野宏 = new Set()
+  for (const r of 提示路) {
+    for (const m of String(r.pattern || '').concat(String(r.replacement || '')).matchAll(/\{\{([^{}]{1,60})\}\}/g)) {
+      if (!/^\s*(user|char)\s*$/i.test(m[1])) 野宏.add(m[0].slice(0, 20))
+    }
+  }
+  if (野宏.size) 提('A5', 提示路.length + ' 条走提示词路的规则里还有 ' + 野宏.size + ' 种 {{…}}：' + [...野宏].slice(0, 3).join(' ') + '（AI 会照抄；修卡会自动摘掉）')
+  else 过('A5', '提示词路上没有野宏')
+
+  /* A20：要 AI 按格式写原文的正则，必须有「输出格式规定」接着 */
+  const 要格式 = 正则们.filter((r) => {
+    const t = String(r.replacement || '')
+    if (t.includes('$&')) return false                 /* 接在原文后面显示的，不用 AI 写 */
+    const 内 = 真渲染内容(t)
+    if (内.用) return false                            /* 重前端，也不用 */
+    return /【|\[状态|<状态>|```/.test(t)
+  })
+  const 有格式条 = 条目们.some((e) => /输出格式规定/.test(String(e.title || '')))
+  if (要格式.length && !有格式条) 坏('A20', '有 ' + 要格式.length + ' 条正则要 AI 按格式写原文，但设定库里没有「输出格式规定」—— AI 不会写，正则永远不命中', '去「正则」页点「建起来」')
+  else if (要格式.length) 过('A20', 要格式.length + ' 条要 AI 写格式的，都有「输出格式规定」接着')
+  else 过('A20', '没有需要 AI 配合写格式的正则（不适用）')
+
+  /* B20：有变量就必须有一条讲「变量怎么改」的 */
+  if (变量们.length) {
+    const 有 = 条目们.some((e) => /变量更新/.test(String(e.title || '')) || /eleckoi_apply_variable_patch|变量更新必须用工具/.test(String(e.content || '')))
+    if (!有) 坏('B20', '有变量，但设定库里没有一条讲「变量怎么改」—— AI 回复了变量也不会动', '跑 修卡.mjs 的 变量更新协议')
+    else 过('B20', '有「变量更新」约定条目')
+  } else 过('B20', '没有变量（不适用）')
+
+  /* B21：不能教 AI 用酒馆那套变量协议。
+     ------------------------------------------------------------
+     **判据要收窄。** 我们自己的「变量更新必须用工具」那一条**故意**把
+     `<UpdateVariable>` / `<JSONPatch>` 列出来说「这三个在本环境作废」——
+     那是正确的写法，拿它去报就是假警报。
+     （第一版就报了 4 张卡，全是这一条。）
+
+     所以：内容里同时出现「这些标签」和「作废 / 不解析 / 必须用工具」的，
+     算已经交代清楚了，放过。
+   ============================================================ */
+  const 死标签 = /<UpdateVariable>|<JSONPatch>|json_patch/
+  const 已交代 = /作废|不解析|必须用工具|一字不认|全都作废/
+  const 死格式 = 条目们.filter((e) => {
+    const c = String(e.content || '')
+    return 死标签.test(c) && !已交代.test(c)
+  })
+  if (死格式.length) {
+    const 话 = 死格式.length + ' 条设定在教 AI 用酒馆那套变量协议（<UpdateVariable> / <JSONPatch>）—— ElecKoi 一个字都不认'
+    if (变量们.length) 坏('B21', 话, '跑 变量格式.mjs（它只在有变量的卡上生效）')
+    else 提('B21', 话 + '（这张卡没有变量，所以不影响；留着不动也行）')
+  } else 过('B21', '没有教 AI 用酒馆变量协议的条目')
+
+  /* ---------- 第 3 层 · 富消息那半边 ---------- */
+  const 带层 = 正则们.filter((r) => String(r.replacement || '').includes('eleckoi-tavern-shim'))
+  const 重前端 = 正则们.filter((r) => {
+    const 内 = 真渲染内容(String(r.replacement || ''))
+    return !!内.用 && /<script|<style/i.test(内.用)
+  })
+  if (!带层.length) {
+    /* 原生页（带 <meta name="eleckoi-author-api">）**不需要**兼容层 —— 文档：
+       「此入口不加载兼容脚本、浏览器库或旧全局对象」。判据要认得它，否则每张原生卡都被误报。 */
+    const 是原生页 = 重前端.filter((r) => /eleckoi-author-api/.test(String(r.replacement || '')))
+    const 还要兼容层的 = 重前端.filter((r) => !/eleckoi-author-api/.test(String(r.replacement || '')))
+    if (还要兼容层的.length) 坏('A8', '有 ' + 还要兼容层的.length + ' 条重前端正则，但一条都没插兼容层', '跑 修卡.mjs')
+    else if (是原生页.length) 过('A8', '有 ' + 是原生页.length + ' 条**原生页**（自带 SDK 声明，不需要兼容层）')
+    else 过('A8', '没有重前端（不适用）')
+  } else {
+    /* B24：盒子必须在 ElecKoi 真取到的那份内容里 —— 「改了没效果」的头号原因 */
+    let 盒丢 = 0, 围栏没认出 = 0
+    for (const r of 带层) {
+      const 原 = String(r.replacement || '')
+      const 内 = 真渲染内容(原)
+      /* **两条都要验。** 只验「盒在不在」不够 ——
+         踩过的：盒子插进去了，但**粘在收尾围栏那一行上**，
+         于是围栏认不出、ElecKoi 退到「整份当 HTML」，
+         那三行反引号会当正文显示。
+         而只查 `includes('eleckoi-原文')` 时它是**绿的**（全串里当然有）。 */
+      const 首行是栏 = /^(?: {0,3})(`{3,}|~{3,})/.test(原.trim())
+      if (首行是栏 && 内.走 !== '围栏内') 围栏没认出 += 1
+      if (!内.用 || !内.用.includes('eleckoi-原文')) 盒丢 += 1
+    }
+    if (围栏没认出) 坏('B24', 围栏没认出 + ' 处「首行是围栏，但收尾围栏认不出来」—— ElecKoi 会退到「整份当 HTML」，三行反引号会显示成正文',
+      '多半是插东西的时候把收尾围栏粘到了别的行尾上（块的两头都要有换行）')
+    if (盒丢) 坏('B24', 盒丢 + ' 处兼容层没进到 ElecKoi 真渲染的那份内容里 —— **改了也不会有任何效果**', '看 B24（围栏：ElecKoi 只取围栏里面的内容）')
+    if (!围栏没认出 && !盒丢) 过('B24', '兼容层都在 ElecKoi 会取到的那份内容里，而且围栏认得出（' + 带层.length + ' 处）')
+    /* ============================================================
+       **卡里那份兼容层，是不是磁盘上这一份。**
+       ------------------------------------------------------------
+       兼容层是**同一份代码塞进每一张卡**。改了磁盘那份、忘了重出卡，
+       卡就一直是旧的 —— 而且**看不出来**（界面照跑，只是某个功能不生效）。
+       这次就这样踩了：修好了 shim，13 张卡还是旧的，白测半天。
+
+       判据：把卡里那份和磁盘那份各取一段指纹比一下。
+       不一样就报 ★（附带「跑 node 修卡.mjs 重出一遍」的提示）。
+
+       磁盘那份读不到就跳过 —— 卡体检也可能被单独拿去用（比如别人只拷了卡）。
+       ============================================================ */
+    try {
+      const 磁盘路 = path.join(path.dirname(fileURLToPath(import.meta.url)), 'prototype', 'tavern-compat.js')
+      if (fs.existsSync(磁盘路)) {
+        const 磁盘文 = fs.readFileSync(磁盘路, 'utf8')
+        const 短 = (s) => { let h = 0; for (let k = 0; k < s.length; k += 1) { h = (h * 31 + s.charCodeAt(k)) | 0 } return (h >>> 0).toString(36) }
+        for (const r of 带层) {
+          const mt = /atob\("([A-Za-z0-9+/=]{500,})"\)/.exec(String(r.replacement || ''))
+          if (!mt) continue
+          const 卡里文 = Buffer.from(mt[1], 'base64').toString('utf8')
+          if (卡里文 === 磁盘文) { 过('B37', '卡里的兼容层和磁盘上那份一致（' + 短(卡里文) + '）') }
+          else {
+            坏('B37', '卡里的兼容层不是磁盘上这一份（卡里 ' + 短(卡里文) + ' vs 磁盘 ' + 短(磁盘文) + '）—— **改了兼容层但没重出卡**，卡跑的还是旧的',
+              'node 修卡.mjs <卡.json> --写出 <卡.json>　（幂等，重出一遍就好）')
+          }
+          break
+        }
+      }
+    } catch (e) { console.log('  · [B37] 查不了：' + e.message) }
+  }
+
+  /* ---------- 第 4 层 · 兼容层本身（能不能跑） ---------- */
+  if (带层.length) {
+    const 全 = 正则们.map((r) => String(r.replacement || '')).join('')
+    const m = /atob\("([A-Za-z0-9+/=]{200,})"\)/.exec(全)
+    if (!m) 坏('A9', '兼容层里找不到 base64 正文 —— 层是空壳，跑不起来')
+    else {
+      let s = ''
+      try { s = Buffer.from(m[1], 'base64').toString('utf8') } catch (e) { 坏('A9', 'base64 解不出来：' + e.message) }
+      if (s) {
+        if (s.includes('\uFFFD')) 坏('A9', '解出来的中文是乱码 —— base64 解码没走 UTF-8（TextDecoder）')
+        else 过('A9', '兼容层解出来 ' + s.length + ' 字，中文正常')
+        /* 能力清单：这些是「卡里那个界面能不能活」的必需品 */
+        const 要会 = [
+          ['跨帧采集', 'eleckoi-原文', '从父窗口读整段聊天（不读就只有「等待剧情内容」）'],
+          ['同步楼层号', '楼层数缓', 'getLastMessageId 必须同步返回数字'],
+          ['范围查询', 'function 掐范围', 'getChatMessages("2-5") 这种区间写法'],
+          ['高度反打架', '默认高', '不和 ElecKoi 自己那套量法互相顶'],
+          ['事件解包', 'function 解包', 'eventOn 的返回值要能 .stop()'],
+          ['跨帧变量', '跨帧变量', '玩家填过的东西下一条消息还记得'],
+        ]
+        for (const [名2, 针, 为] of 要会) {
+          if (s.includes(针)) 过(名2, '兼容层带「' + 名2 + '」')
+          else 坏(名2, '兼容层缺「' + 名2 + '」—— ' + 为, '兼容层是 prototype/tavern-compat.js，改完必须重跑 修卡.mjs')
+        }
+        /* E-086：同一个作用域里重复的 var 声明会把前面读到的值清空 */
+        /* E-086：同一个函数里 `var` 了同一个名字 → 后面那句把前面那处的值清空。
+           **必须真的算作用域** —— 不同函数里同名是家常便饭，
+           按「文件里出现过两次」报会出一堆假警报（第一版就是那样，一张卡报 30 个名字）。 */
+        const 重名 = 查重复声明(s)
+        if (重名.length) {
+          const 列 = [...new Set(重名.map((x) => x.名))]
+          坏('E-086', '兼容层里有 ' + 重名.length + ' 处「同一个函数里 var 了同一个名字」：' + 列.slice(0, 6).join(' '),
+            '后面那句会把前面读到的值清空 —— 不报错、不崩，只是「值莫名其妙是空的」')
+        } else 过('E-086', '兼容层里没有重复声明（按函数域算的）')
+        const 裸尾 = new RegExp('<' + '/' + 'script', 'i')
+        if (裸尾.test(s)) 坏('注入', '兼容层正文里有裸的脚本收尾标签 —— 原样注入时会被 HTML 截断（要写成转义形式）')
+        else 过('注入', '兼容层正文里没有裸的收尾标签')
+      }
+    }
+  } else 过('A9', '没有兼容层（不适用）')
+
+  /* ---------- 第 5 层 · 会不会咬到自己 ---------- */
+  /* 条目正文里的收尾标签：原样注入会截断 */
+  const 咬的 = 条目们.filter((e) => new RegExp('<' + '/' + 'script', 'i').test(String(e.content || '')))
+  if (咬的.length) 提('注入', 咬的.length + ' 条设定正文里有脚本收尾标签 —— 如果这条会被原样注入 HTML，会当场截断')
+  else 过('注入', '设定条目正文干净')
+
+  /* A17：文件名里的换行 / 怪异字符 */
+  if (/[\r\n\t]/.test(名)) 坏('A17', '卡名里有换行/制表符 —— 存盘和导入都会出怪事')
+  else 过('A17', '卡名干净')
+
+    /* ============================================================
+       **单条设定超过 4 万字 —— 内容会被 ElecKoi 静默丢掉。**
+       ------------------------------------------------------------
+       判据来自 ElecKoi 自己的源码：
+         settingInjections(context) …
+           content: entry.content.slice(0, 40_000),
+       **不报错、不提示**，作者只会发现「AI 好像忘了我写的后半段」。
+       实测《异世界重生录》[重制版] 的「角色描述」47,701 字 → 丢 7,701 字。
+       **报 ▲ 不报 ★**：这不是卡的毛病，是 ElecKoi 这个客户端的限制 ——
+       卡拿到别的客户端可能一点事没有。拆不拆、怎么拆，作者自己判断。
+       （界面上那条提示在「设定库预览」页最上面，带一个会讲的拆卡按钮。
+         脚本这一条是给**流水线**看的 —— 转完卡就该知道有没有这么一条。）
+       ============================================================ */
+    const 上限 = (typeof 单条注入上限 === 'number') ? 单条注入上限 : 40000
+    /* **字段名两边不一样**：导出的卡里叫 `content`，工作室内存里叫 `body`。
+       这里读的是导出后的卡，所以取 content（body 那个留作兜底）。 */
+    const 超长 = 条目们.filter(function (e) { return String(e.content || e.body || e.digest || '').length > 上限 })
+    if (超长.length) {
+      const 丢 = 超长.reduce(function (n, e) { return n + (String(e.content || e.body || e.digest || '').length - 上限) }, 0)
+      需作者('B38', 超长.length + ' 条设定超过 ElecKoi 的单条 ' + 上限.toLocaleString() + ' 字上限，一共会丢掉 ' + 丢.toLocaleString() + ' 字：' +
+        超长.slice(0, 3).map(function (e) { return String(e.title || e.id) + ' ' + String(e.content || '').length + ' 字' }).join('　'),
+        '这不是卡的毛病（是 ElecKoi 的限制）。要么不管，要么在工作室「设定库预览」页点「帮我拆开这一条」—— 那儿把关键词/关系/变量/正则的影响都写清楚了')
+    } else 过('B38', '没有超过 4 万字的设定')
+
+  /* ============================================================
+     第 6 层 · 富消息前端（B39~B48）
+     ------------------------------------------------------------
+     规矩写在 `ElecKoi制卡器-前端与状态栏-条例.md` 第二十四条，
+     编号一对一。改这里的时候**条例那张表也要跟着改**。
+     ============================================================ */
+  const 去层 = (s) => String(s || '').replace(/atob\(\s*"([A-Za-z0-9+/=]{200,})"\s*\)/g, '⟨兼容层⟩')
+  const 页面们 = 正则们.map((r, i) => ({ i, 名: String(r.name || i), 文: 去层(r.replacement) }))
+    .filter((x) => /<html|<body|<script|<div|<!doctype/i.test(x.文))
+  const 页面文 = 页面们.map((x) => x.文).join('\n')
+
+  /* ---------- B39 · 卡的正文外壳（界面靠它切正文） ---------- */
+  /* 这是 2026-10-15 栽过的那次：协议里一句「正文里只能有剧情」被 AI 扩大解释，
+     把卡的 `<content>` 外壳丢了 → 界面切不出正文 → 一片空白。
+     外壳从**开场白**里认 —— 开场白一定是按卡的格式写的。 */
+  const 认壳 = () => {
+    const 试 = (文) => {
+      const s = String(文 || '')
+      const m = s.match(/^\s*<([^\s/>]+)(?:\s[^>]*)?>([\s\S]*?)<\/\1\s*>/)
+      if (!m) return ''
+      if (m[1].length > 20) return ''
+      if (/open|start|first|开场|首页|序章/i.test(m[1])) return ''   /* 开场专用标记，不是每轮的外壳 */
+      if (String(m[2]).trim().length < 80) return ''                /* 壳里没正文 = 占位标记 */
+      const 尾 = s.replace(/(\s*<[^\s/>]+\/>\s*)+$/, '').trimEnd()
+      const 名2 = m[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      if (!new RegExp('</' + 名2 + '\\s*>$').test(尾)) return ''
+      return m[1]
+    }
+    let 壳 = 试(角.opening)
+    if (壳) return 壳
+    for (const e of 条目们) for (const o of e.opening_messages || []) { 壳 = 试(o.content); if (壳) return 壳 }
+    return ''
+  }
+  const 本壳 = 认壳()
+  /* ============================================================
+     **认不出就不报 —— 这条是刻意「宁可不查」的。**
+     ------------------------------------------------------------
+     试过两版更「积极」的判据，全是噪音：
+       第一版：有富消息页面就报   → 10/12 张卡都报（自给自足的界面根本不需要外壳）
+       第二版：卡里有非标准收尾标签就报 → 还是 10/12 张
+              （`</title>` `</Principle>` `</RotomStatusBlock>` 那些是 **AI 输出格式标记**，
+                不是界面外壳 —— 静态上分不出来）
+
+     **假警报比不查更坏**：作者看两次就不看这一栏了，真问题反而被淹掉。
+     （这条我们自己踩过，记在「制卡改造总账」里。）
+
+     所以 B39 只报**认出来了**这一种情况；真正会把卡弄坏的那条路
+     由 **B40**（协议 vs 外壳）拦 —— 那一条是精确的，不会误报。
+     ============================================================ */
+  if (本壳) 过('B39', '卡片正文外壳『<' + 本壳 + '>』——从开场白里认出来的（协议里要点名写它）')
+  else 过('B39', '开场白里没有正文外壳（界面自给自足，不适用）')
+  /* **协议条要挑对。** 卡里可能有两处都含 `eleckoi_apply_variable_patch`：
+     酒馆原卡那条 `[mvu_update]变量输出格式`，和 ElecKoi 这份 `【ElecKoi·…】`。
+     要判的是**后者** —— 它是工作室生成、也是真正给 AI 下命令的那一条。 */
+  const 协议条 = 条目们.find((e) => /ELECKOIVARPROTO/i.test(String(e.id || '')) || String(e.title || '').includes('ElecKoi'))
+    || 条目们.find((e) => String(e.content || '').includes('eleckoi_apply_variable_patch'))
+
+  /* ---------- B40 · 协议和外壳有没有打架 ---------- */
+  if (协议条) {
+    const 正文 = String(协议条.content || '')
+    /* 概括式禁止：只点了「变量更新」那三个标签，却说「正文里」怎么怎么样。
+       模型会把它扩大解释成「正文不许有任何标记」。 */
+    const 概括禁 = /正文(?:里|中)?(?:只|不能)(?:能)?(?:有|放|写)[^。\n]{0,12}(?:剧情|文字|正文)(?![^。\n]*<(?:UpdateVariable|JSONPatch))/.test(正文)
+    if (概括禁) {
+      坏('B40', '变量更新协议里有一句概括式禁止（「正文里只能有…」）—— AI 会扩大解释成「正文不许有任何标记」，把卡自己的正文外壳一起丢掉，界面就是一片空白',
+        '把它改成点名说清：「作废的只有 <UpdateVariable>/<JSONPatch>/json_patch 这三种」，并紧跟一句「这张卡自己的正文格式一个字都不能少」。修法见 修卡.mjs 的 变量更新协议()')
+    } else if (本壳 && !正文.includes('正文外壳')) {
+      需作者('B40', '这张卡的正文外壳是 <' + 本壳 + '>，但协议里没有点名要求 AI 每轮都包这层壳 —— 它可能自己丢掉，界面就切不出正文',
+        '协议里加一句「正文要包在 <' + 本壳 + '> … </' + 本壳 + '> 里」。修卡.mjs 的 认正文本壳() 会自动认出来并写进去 —— 重跑一遍 修卡.mjs 就好')
+    } else if (本壳) {
+      过('B40', '协议点名了正文外壳 <' + 本壳 + '>（和开场白一致）')
+    } else {
+      过('B40', '协议没有概括式禁止')
+    }
+  } else if (本壳) {
+    过('B40', '没有变量更新协议（不适用）')
+  }
+
+  /* ---------- B41 · replacement 里写了 EJS ---------- */
+  /* **必须排掉「正则字面量里的 EJS」。**
+     第一版直接 `<%=?…%>` 一扫就报 —— 结果命定之诗的 `战斗&生产制作美化` 中招，
+     打开一看是 **lodash 模板编译器自带的那三个正则**：
+
+         kt=/<%-([\s\S]+?)%>/g, Ot=/<%([\s\S]+?)%>/g, It=/<%=([\s\S]+?)%>/g
+
+     那是库的源码，不是卡写的 EJS。判据：**前面紧跟 `/` 的 = 正则字面量，跳过**；
+     正文里真正会显示给玩家的 EJS 长这样：`<div><%= getvar("潮位") %></div>`。 */
+  {
+    const 有EJS = []
+    for (const x of 页面们) {
+      for (const m of x.文.matchAll(/<%=?[\s\S]{0,200}?%>/g)) {
+        const 前 = x.文.slice(Math.max(0, m.index - 3), m.index)
+        if (/\/\s*$/.test(前)) continue                       /* 正则字面量（lodash 那三个）*/
+        if (/\[\\s\\S\]|\.\*\?|\[\^/.test(m[0])) continue      /* 内容像正则，不像模板表达式 */
+        有EJS.push(x.名)
+        break
+      }
+    }
+    const 名s = [...new Set(有EJS)]
+    if (名s.length) {
+      坏('B41', '正则替换里有 EJS（' + 名s.slice(0, 3).join(' ') + '）—— 玩家那条路上不执行 EJS，会原样显示源码给玩家看',
+        '换成 {{get_message_variable::路径}}（只能填值，不能判分支）。要判分支/算派生量就得用 iframe + JS')
+    } else 过('B41', '正则替换里没有 EJS')
+  }
+
+  /* ---------- B42 · {{get_message_variable::X}} 的路径存不存在 ---------- */
+  {
+    const 路径s = new Set()
+    for (const t of 全部替) {
+      for (const m of String(t).matchAll(/\{\{\s*(?:get|format)_message_variable\s*::\s*([^}]+?)\s*\}\}/g)) 路径s.add(m[1])
+    }
+    const 顶层 = new Set(Object.keys(初态 || {}))
+    for (const v of 变量们) { const p = String(v.path || v.name || v.key || '').split('.')[0]; if (p) 顶层.add(p) }
+    const 缺 = [...路径s].filter((p) => {
+      const 头 = String(p).split('.')[0]
+      return 头 && 头 !== 'stat_data' && !顶层.has(头)
+    })
+    if (!路径s.size) 过('B42', '没有用 {{…_message_variable::…}}（不适用）')
+    else if (缺.length) {
+      需作者('B42', '有 ' + 缺.length + ' 个宏读的变量在卡里找不到：' + 缺.slice(0, 5).join(' '),
+        '取不到会原样显示成 null。可能写在别处（局部变量/别的地方种的），也可能真的写错了 —— 打开工作室的变量页对一下')
+    } else 过('B42', '宏读的变量路径都在（' + 路径s.size + ' 个）')
+  }
+
+  /* ---------- B43 · 富消息页面缺错误兜底 ---------- */
+  /* **兼容层自己带兜底**（prototype/tavern-compat.js 里有 window.addEventListener('error')），
+     所以带兼容层的页面不算「没有兜底」—— 第一版没算这个，整片假警报。
+     另外 `.load(CDN)` 那种一行加载器也不算「页面自己的脚本」，
+     真正的错误发生在被加载的那个页面里，在这儿加兜底也没用。
+     判据：**去兼容层之后还有 ≥200 字的内联脚本**，才算「页面自己有逻辑」。 */
+  {
+    const 有兜底 = (文) => /addEventListener\(\s*['"]error['"]/.test(文)
+      || /onerror\s*=/.test(文)
+      || /eleckoi-tavern-shim/.test(文)
+    const 实质脚本 = (文) => {
+      const 净 = 文.replace(/eleckoi-tavern-shim[\s\S]{0,800}?\}\)\(\)/g, '⟨层⟩')
+      let 长 = 0
+      for (const m of 净.matchAll(/<script(?![^>]*type\s*=\s*["'](?:text\/plain|application\/json)["'])[^>]*>([\s\S]*?)<\/script>/gi)) {
+        长 = Math.max(长, m[1].trim().length)
+      }
+      return 长 >= 200
+    }
+    const 差 = 页面们.filter((x) => 实质脚本(x.文) && !有兜底(x.文))
+    if (差.length) {
+      坏('B43', '有 ' + 差.length + ' 份页面带脚本但**没有错误兜底**（' + 差.map((x) => x.名).slice(0, 3).join(' ') + '）—— 宿主的行为是「脚本一抛错，整块界面换成错误框」',
+        '页面里加 window.addEventListener("error", …) 和 addEventListener("unhandledrejection", …)。应用页的 脚本体() 里已经有这两行，照抄')
+    } else 过('B43', '带脚本的页面都有错误兜底' + (页面们.length ? '' : '（没有带脚本的页面）'))
+  }
+
+  /* ---------- B44 · 外链媒体没拉平 ---------- */
+  {
+    const 漏 = []
+    for (const x of 页面们) {
+      for (const m of x.文.matchAll(/<(img|audio|video|source)\b[^>]*\bsrc\s*=\s*["'](https?:\/\/[^"']+)["']/gi)) {
+        if (/^https?:\/\/(127\.0\.0\.1|localhost)([:\/]|$)/i.test(m[2])) continue
+        漏.push(x.名 + ' → ' + m[2].slice(0, 60))
+      }
+    }
+    if (漏.length) {
+      坏('B44', '有 ' + 漏.length + ' 个外链媒体没内联：' + 漏.slice(0, 3).join('　'),
+        '宿主的行为是「一个资源加载失败 → 整块界面变错误框」。跑 外链内联.mjs 把它们抓下来内联（小图/短音效直接内联）')
+    } else 过('B44', '没有残留的外链媒体')
+  }
+
+  /* ---------- B45 · 多页跳转 ---------- */
+  {
+    const 跳 = 页面们.filter((x) => /\blocation\s*\.\s*(?:href\s*=|replace\s*\(|assign\s*\()/.test(x.文))
+    if (跳.length) {
+      坏('B45', '页面里有跳转（' + 跳.map((x) => x.名).slice(0, 3).join(' ') + '）—— 宿主每个文档只发一次 frontend-ready、**从不重发**，一跳转界面可能永久空白',
+        '改成单页多步：步骤用 JS 切，不重新加载文档')
+    } else 过('B45', '页面里没有跳转（单页）')
+  }
+
+  /* ---------- B46 · 自己写了高度逻辑 ---------- */
+  {
+    const 自己量 = []
+    for (const x of 页面们) {
+      if (/new\s+ResizeObserver/.test(x.文) && /height|Height/.test(x.文)) 自己量.push(x.名 + '(ResizeObserver)')
+      else if (/setInterval\s*\([^)]{0,120}(?:scrollHeight|offsetHeight|clientHeight)/.test(x.文)) 自己量.push(x.名 + '(定时量高)')
+    }
+    if (自己量.length) {
+      坏('B46', '页面在自己写高度逻辑（' + 自己量.slice(0, 3).join(' ') + '）—— 会和兼容层那套打架',
+        '高度一律交给兼容层：**一行都别自己写**。2026-10 那两个「每 3 秒跳一次」就是这么来的（缩探 + 死区报旧值）')
+    } else 过('B46', '页面没有自己写高度逻辑')
+  }
+
+  /* ---------- B47 · 体积超软线 ---------- */
+  {
+    const 软卡 = 30 * 1024 * 1024, 软媒体 = 20 * 1024 * 1024
+    let 卡字节 = 0, 媒体字节 = 0
+    try { 卡字节 = fs.statSync(卡路).size } catch (e) {}
+    for (const a of 卡.assets || []) 媒体字节 += Number(a.bytes || 0) || Math.round(String(a.data || '').length * 0.75)
+    const 话 = []
+    if (卡字节 > 软卡) 话.push('卡 ' + (卡字节 / 1048576).toFixed(1) + 'MB > 软线 30MB')
+    if (媒体字节 > 软媒体) 话.push('媒体 ' + (媒体字节 / 1048576).toFixed(1) + 'MB > 软线 20MB')
+    if (话.length) {
+      提('B47', 话.join(' · ') + ' —— 导入导出会变慢、玩家下载也慢',
+        '硬上限是卡 96MB / 媒体 48MB（ElecKoi 与工作室同一把尺子），所以不会导不进；但能压就压')
+    } else 过('B47', '体积在校内（卡 ' + (卡字节 / 1048576).toFixed(1) + 'MB，媒体 ' + (媒体字节 / 1048576).toFixed(1) + 'MB）')
+  }
+
+  /* ---------- B48 · 状态栏：变量有没有人更新 ---------- */
+  /* 状态栏读的是**变量**。变量没人更新，就是一排「—」。
+     而「每轮更新」这件事只能靠一条 always 档的设定规定着。（条例 第二十一条） */
+  if (变量们.length) {
+    const 常驻 = 条目们.filter((e) => {
+      const t = String(e.trigger_mode || e.triggerMode || '').toLowerCase()
+      if (t === 'always') return true
+      return Array.isArray(e.flags) && e.flags.includes('always')
+    })
+    if (!常驻.length) {
+      需作者('B48', '这张卡有 ' + 变量们.length + ' 个变量，但**没有一条「每轮都在」的设定**去规定 AI 更新它们 —— 状态栏读的就是变量，没人更新就是一排「—」',
+        '补一条 always 档的「输出格式规定」，写明每轮必须更新哪些变量。工作室的应用页会自动生成这一节')
+    } else 过('B48', '有 ' + 常驻.length + ' 条常驻设定（状态栏的变量有人管）')
+  } else 过('B48', '这张卡没有变量（不适用）')
+
+  /* B49 按这份原生卡实际导出的值检查关键词窗口。 */
+  {
+    const 键触 = 条目们.filter((e) => {
+      const t = String(e.trigger_mode || e.triggerMode || '').toLowerCase()
+      if (t === 'always') return false
+      if (t === 'keyword') return true
+      const 键 = e.keywords || e.keys || e.cond || e.condition || e.triggers
+      if (Array.isArray(键) && 键.length) return true
+      return !!(键 && typeof 键 === 'object' && ((键.keywords || []).length || (键.keys || []).length))
+    })
+    if (!条目们.length) 过('B49', '没有设定库条目（不适用）')
+    else if (键触.length) {
+      const 短窗口 = 键触.filter(e => (e.keyword_scan_depth ?? e.keywordScanDepth ?? 1) <= 1)
+      if (短窗口.length) {
+        const 名 = 短窗口.slice(0, 3).map(e => String(e.title || e.id || '?').slice(0, 16)).join('、')
+        需作者('B49', '有 ' + 短窗口.length + ' 条关键词条目的扫描深度为 0、1 或缺省（如 ' + 名 + (短窗口.length > 3 ? ' 等' : '') + '）',
+          '核对关键设定是否需要在关键词出现在较早消息时仍可用')
+      } else 过('B49', '关键词条目均显式设置大于 1 的扫描深度（' + 键触.length + ' 条）')
+    } else 过('B49', '条目都不靠关键词触发（不适用）')
+  }
+
+  return 果
+}
+
+export { 体检卡, 单层围栏内容, 真渲染内容, 遮围栏 }
+
+/* ============================================================
+   **直接跑：批量 + 汇总。**
+   ============================================================ */
+const 直跑 = process.argv[1] && /卡体检\.mjs$/.test(process.argv[1])
+if (直跑) {
+  if (!目标) { console.log('用法：node 卡体检.mjs <卡.json 或 目录> [--安静]'); process.exit(0) }
+  const st = fs.statSync(目标)
+  const 文件们 = st.isDirectory()
+    ? fs.readdirSync(目标).filter((f) => f.endsWith('.json')).sort().map((f) => path.join(目标, f))
+    : [目标]
+  let 总坏 = 0, 总要作者 = 0
+  for (const f of 文件们) {
+    const r = 体检卡(f)
+    总坏 += r.坏.length
+    总要作者 += (r.需作者 || []).length
+  }
+  console.log('')
+  if (总坏) console.log('★ 合计 ' + 总坏 + ' 处要处理（' + 文件们.length + ' 张卡）')
+  else console.log('✓ ' + 文件们.length + ' 张卡全部通过')
+  if (总要作者) console.log('▲ 另有 ' + 总要作者 + ' 处要作者决定（见上面带 ▲ 的）')
+  process.exitCode = 总坏 ? 1 : 0
+}

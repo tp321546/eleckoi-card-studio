@@ -1,0 +1,71 @@
+{
+  "name": "eleckoi-card-runtime",
+  "version": "2.01.00290",
+  "description": "ElecKoi 的做卡伴侣：自动拉起写卡工作台，并在侧边栏底部给一个「做卡」入口。",
+  "type": "module",
+  "main": "lib/index.js",
+  "files": [
+    "lib",
+    "locale",
+    "cordis.patch.yml",
+    "README.md",
+    "install.mjs",
+    "插件说明.md",
+    "傻瓜教程.md",
+    "AI制卡说明书.md",
+    "AGENTS.md",
+    "制卡避坑.md",
+    "更新日志.md",
+    "关联地图.md",
+    "对照表.md",
+    "工作室",
+    "galgame一句话制卡·AI作业手册.md",
+    "galgame面板制作教程.md",
+    "制卡说明书.md",
+    "分卡型制卡流程.md",
+    "前端美化制作流程.md",
+    "战斗模组分步制作流程.md",
+    "剧情变量分类与演出对照.md",
+    "剧情交付、同行与程序演出.md",
+    "开放世界制卡流程.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-slots"
+      ]
+    }
+  },
+  "license": "MIT",
+  "engines": {
+    "dsh": ">=0.2.1-rc.3 <=0.2.2-rc.5"
+  },
+  "exports": {
+    ".": "./lib/index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json",
+    "./client": "./lib/client.js"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": ">=4.0.4 <4.2.0"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/cordis": {
+      "optional": true
+    }
+  },
+  "author": "tp321546 <632917024@qq.com> (https://github.com/tp321546)",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tp321546/eleckoi-card-studio.git"
+  },
+  "homepage": "https://github.com/tp321546/eleckoi-card-studio#readme",
+  "bugs": {
+    "url": "https://github.com/tp321546/eleckoi-card-studio/issues"
+  }
+}

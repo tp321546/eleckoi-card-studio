@@ -1,0 +1,10 @@
+{
+  "name": "@babel/parser",
+  "version": "7.29.8",
+  "license": "MIT",
+  "source": "Installed ElecKoi app.asar: node_modules/@babel/parser",
+  "files": {
+    "index.cjs": "6969920ae0610df927b6b3e675d1309372c268e36d391652af8e3e0183cbe8f8",
+    "LICENSE": "2e97627cb278aa7556fb9e8817368302301a595b6c7582512b8d74c57b773652"
+  }
+}
