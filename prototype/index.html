@@ -4,30 +4,30 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Eleckoi卡制作器</title>
-<link rel="stylesheet" href="styles.css?v=8861bcf0">
-<link rel="stylesheet" href="storymap-grid.css?v=8861bcf0">
-<link rel="stylesheet" href="制作流程界面.css?v=8861bcf0">
-<link rel="stylesheet" href="制作流程工作台.css?v=8861bcf0">
-<link rel="stylesheet" href="制作工作台接线.css?v=8861bcf0">
-<link rel="stylesheet" href="故事任务界面.css?v=8861bcf0">
-<link rel="stylesheet" href="制作步骤收尾.css?v=8861bcf0">
-<link rel="stylesheet" href="本步教程界面.css?v=8861bcf0">
-<link rel="stylesheet" href="素材绑定界面.css?v=8861bcf0">
-<link rel="stylesheet" href="美化保存界面.css?v=8861bcf0">
-<link rel="stylesheet" href="页面模板界面.css?v=8861bcf0">
-<link rel="stylesheet" href="页面预览界面.css?v=8861bcf0">
-<link rel="stylesheet" href="界面模板选择.css?v=8861bcf0">
-<link rel="stylesheet" href="导图任务选择.css?v=8861bcf0">
-<link rel="stylesheet" href="创建作品界面.css?v=8861bcf0">
-<link rel="stylesheet" href="导图工作区.css?v=8861bcf0">
-<link rel="stylesheet" href="工作台弹层.css?v=8861bcf0">
-<link rel="stylesheet" href="手机极简工作台.css?v=8861bcf0">
+<link rel="stylesheet" href="styles.css?v=8e140958">
+<link rel="stylesheet" href="storymap-grid.css?v=8e140958">
+<link rel="stylesheet" href="制作流程界面.css?v=8e140958">
+<link rel="stylesheet" href="制作流程工作台.css?v=8e140958">
+<link rel="stylesheet" href="制作工作台接线.css?v=8e140958">
+<link rel="stylesheet" href="故事任务界面.css?v=8e140958">
+<link rel="stylesheet" href="制作步骤收尾.css?v=8e140958">
+<link rel="stylesheet" href="本步教程界面.css?v=8e140958">
+<link rel="stylesheet" href="素材绑定界面.css?v=8e140958">
+<link rel="stylesheet" href="美化保存界面.css?v=8e140958">
+<link rel="stylesheet" href="页面模板界面.css?v=8e140958">
+<link rel="stylesheet" href="页面预览界面.css?v=8e140958">
+<link rel="stylesheet" href="界面模板选择.css?v=8e140958">
+<link rel="stylesheet" href="导图任务选择.css?v=8e140958">
+<link rel="stylesheet" href="创建作品界面.css?v=8e140958">
+<link rel="stylesheet" href="导图工作区.css?v=8e140958">
+<link rel="stylesheet" href="工作台弹层.css?v=8e140958">
+<link rel="stylesheet" href="手机极简工作台.css?v=8e140958">
 </head>
 <body data-theme="white">
 <script>
 (function(){try{var q=new URLSearchParams(location.search);var m=q.get('mobile')==='1'||(q.get('desktop')!=='1'&&sessionStorage.getItem('ms_force_desktop')!=='1'&&(sessionStorage.getItem('ms_force_mobile')==='1'||window.innerWidth<=820||/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent||'')));if(m)document.body.setAttribute('data-mobile-simple','1');}catch(e){}})();
 </script>
-<script src="手机极简工作台.js?v=8861bcf0"></script>
+<script src="手机极简工作台.js?v=8e140958"></script>
 <div id="skin"></div>
 <input type="file" id="ch-file" accept="image/*" style="display:none">
 <input type="file" id="ch-import-file" accept=".png,.zip,.json,.txt,.yaml,.yml,image/png,application/zip,application/json,text/plain" style="display:none">
@@ -139,106 +139,106 @@
 <div id="daily" class="params hidden"></div>
 
 
-<script src="engine.js?v=8861bcf0"></script>
-  <script src="折叠记忆.js?v=8861bcf0"></script>   <!-- 折叠记忆：<details> 的展开状态存在 DOM 上，重画就叠回去 —— 这里在旁边记着，重画后放回去（作者 2026-10-31 报的 bug） -->
-  <script src="常量.js?v=8861bcf0"></script>   <!-- 统一接口二期：唯一真源（面板层级/好感六档/日常/境界/标签库）；别处不许再手写这些字面量 -->
-  <script src="卡schema.js?v=8861bcf0"></script>
-  <script src="成长模型.js?v=8861bcf0"></script>
-  <script src="天赋总表.js?v=8861bcf0"></script>
-  <script src="气运.js?v=8861bcf0"></script>
-  <script src="战斗模型.js?v=8861bcf0"></script>
-  <script src="先手判定.js?v=8861bcf0"></script>   <!-- 谁先动手的唯一真源：偷袭/必定先手/先制/境界/敏捷，全加成只落到敏捷一个数 -->
-  <script src="模拟战斗.js?v=8861bcf0"></script>   <!-- 让作者点一下就知道会不会崩：跑一场 + 诊断哪个数不对 -->
-  <script src="功法品质.js?v=8861bcf0"></script>   <!-- 功法强度由「品质×境界」决定：词条数/加成范围/特殊规则概率，全部表驱动 -->
-  <script src="环境.js?v=8861bcf0"></script>   <!-- 地形/天气/时辰/灵气：只出百分比修正，只影响属性与四大战斗属性 -->
-  <script src="功法.js?v=8861bcf0"></script>
-  <script src="职业.js?v=8861bcf0"></script>   <!-- 职业 = 从功法算出来的：主职唯一 / 副职学满给特性 -->   <!-- 修仙的「职业」：多本只一本生效 / 修·突破·感悟·换 四动作 / 学满升阶拿被动 -->
-  <script src="灵根.js?v=8861bcf0"></script>
-  <script src="丹药.js?v=8861bcf0"></script>
-  <script src="灵石.js?v=8861bcf0"></script>
-  <script src="材料.js?v=8861bcf0"></script>
-  <script src="修为.js?v=8861bcf0"></script>
-  <script src="主角自建.js?v=8861bcf0"></script>   <!-- 玩家自建（B15）：开场填写写的名字/性别/境界/灵根/难度 → 开战时覆盖队[0] -->
+<script src="engine.js?v=8e140958"></script>
+  <script src="折叠记忆.js?v=8e140958"></script>   <!-- 折叠记忆：<details> 的展开状态存在 DOM 上，重画就叠回去 —— 这里在旁边记着，重画后放回去（作者 2026-10-31 报的 bug） -->
+  <script src="常量.js?v=8e140958"></script>   <!-- 统一接口二期：唯一真源（面板层级/好感六档/日常/境界/标签库）；别处不许再手写这些字面量 -->
+  <script src="卡schema.js?v=8e140958"></script>
+  <script src="成长模型.js?v=8e140958"></script>
+  <script src="天赋总表.js?v=8e140958"></script>
+  <script src="气运.js?v=8e140958"></script>
+  <script src="战斗模型.js?v=8e140958"></script>
+  <script src="先手判定.js?v=8e140958"></script>   <!-- 谁先动手的唯一真源：偷袭/必定先手/先制/境界/敏捷，全加成只落到敏捷一个数 -->
+  <script src="模拟战斗.js?v=8e140958"></script>   <!-- 让作者点一下就知道会不会崩：跑一场 + 诊断哪个数不对 -->
+  <script src="功法品质.js?v=8e140958"></script>   <!-- 功法强度由「品质×境界」决定：词条数/加成范围/特殊规则概率，全部表驱动 -->
+  <script src="环境.js?v=8e140958"></script>   <!-- 地形/天气/时辰/灵气：只出百分比修正，只影响属性与四大战斗属性 -->
+  <script src="功法.js?v=8e140958"></script>
+  <script src="职业.js?v=8e140958"></script>   <!-- 职业 = 从功法算出来的：主职唯一 / 副职学满给特性 -->   <!-- 修仙的「职业」：多本只一本生效 / 修·突破·感悟·换 四动作 / 学满升阶拿被动 -->
+  <script src="灵根.js?v=8e140958"></script>
+  <script src="丹药.js?v=8e140958"></script>
+  <script src="灵石.js?v=8e140958"></script>
+  <script src="材料.js?v=8e140958"></script>
+  <script src="修为.js?v=8e140958"></script>
+  <script src="主角自建.js?v=8e140958"></script>   <!-- 玩家自建（B15）：开场填写写的名字/性别/境界/灵根/难度 → 开战时覆盖队[0] -->
   <script src="雷劫.js"></script>
-  <script src="进阶.js?v=8861bcf0"></script>   <!-- 大境界之间的关卡：必过条件 / 可选加成（筑基丹） -->   <!-- 修仙的等级/修为/自由点/锻炼（@@T 五档） -->
-  <script src="亲密度.js?v=8861bcf0"></script>
-  <script src="逐源事实.js?v=8861bcf0"></script>
-  <script src="战斗程序版本.js?v=8861bcf0"></script>
-  <script src="战斗输入快照.js?v=8861bcf0"></script>
-  <script src="单位档案.js?v=8861bcf0"></script>   <!-- 谁有什么：档案只存名字，词条数据在库里；库不进提示词，只有可用的名字进 -->
-  <script src="状态.js?v=8861bcf0"></script>   <!-- 效果的载体：掉血/控制/增减益，四条红线只在表里，加状态不改代码 -->
-  <script src="宝可梦异常.js?v=8861bcf0"></script>
-  <script src="宝可梦熟练.js?v=8861bcf0"></script>
-  <script src="战斗包.js?v=8861bcf0"></script> <!-- 明确模式与原包能力：工作台/卡引擎共用 -->
-  <script src="训练家成长.js?v=8861bcf0"></script>
-  <script src="训练家登记.js?v=8861bcf0"></script>
-  <script src="训练家界面.js?v=8861bcf0"></script>
-  <script src="战斗模块.js?v=8861bcf0"></script>   <!-- 把十个零件拧成一台机器：回合推进/资源/状态/判终/变量。**不含任何公式** -->
-  <script src="对战槽.js?v=8861bcf0"></script>   <!-- 对战槽（B22）：战斗包只给数据 —— 盘/血条/结算三份，界面自己决定怎么画 -->
-  <script src="输出协议.js?v=8861bcf0"></script>   <!-- AI 与程序的说话规矩：注入（程序→AI）/ 正文（不解析）/ 声明（AI→程序）三段隔离 -->
-  <script src="境界压制.js?v=8861bcf0"></script>   <!-- 境界差换算 + 红线锁：修仙包特有，通用结算只认「压制倍」这一个数 -->
-  <script src="克制表.js?v=8861bcf0"></script>   <!-- 属性系克制矩阵：项与大小全由作者数据决定，不认具体属性名 -->
-  <script src="战斗效果.js?v=8861bcf0"></script>   <!-- 声明式效果解释器：技能→数值与事件（无状态纯函数，供战斗模块落地） -->
-  <script src="宝可梦品阶.js?v=8861bcf0"></script>   <!-- 品阶判定：仅在调用时读 Mod 层，导出 window.宝可梦品阶 -->
-  <script src="道具效果.js?v=8861bcf0"></script>   <!-- 「什么时候生效」：持有时/开场/出招/被打中/被克制打中/被威吓/中状态/回合末八个时机；树果 77 条与能力道具 13 条都在这里才活 -->
+  <script src="进阶.js?v=8e140958"></script>   <!-- 大境界之间的关卡：必过条件 / 可选加成（筑基丹） -->   <!-- 修仙的等级/修为/自由点/锻炼（@@T 五档） -->
+  <script src="亲密度.js?v=8e140958"></script>
+  <script src="逐源事实.js?v=8e140958"></script>
+  <script src="战斗程序版本.js?v=8e140958"></script>
+  <script src="战斗输入快照.js?v=8e140958"></script>
+  <script src="单位档案.js?v=8e140958"></script>   <!-- 谁有什么：档案只存名字，词条数据在库里；库不进提示词，只有可用的名字进 -->
+  <script src="状态.js?v=8e140958"></script>   <!-- 效果的载体：掉血/控制/增减益，四条红线只在表里，加状态不改代码 -->
+  <script src="宝可梦异常.js?v=8e140958"></script>
+  <script src="宝可梦熟练.js?v=8e140958"></script>
+  <script src="战斗包.js?v=8e140958"></script> <!-- 明确模式与原包能力：工作台/卡引擎共用 -->
+  <script src="训练家成长.js?v=8e140958"></script>
+  <script src="训练家登记.js?v=8e140958"></script>
+  <script src="训练家界面.js?v=8e140958"></script>
+  <script src="战斗模块.js?v=8e140958"></script>   <!-- 把十个零件拧成一台机器：回合推进/资源/状态/判终/变量。**不含任何公式** -->
+  <script src="对战槽.js?v=8e140958"></script>   <!-- 对战槽（B22）：战斗包只给数据 —— 盘/血条/结算三份，界面自己决定怎么画 -->
+  <script src="输出协议.js?v=8e140958"></script>   <!-- AI 与程序的说话规矩：注入（程序→AI）/ 正文（不解析）/ 声明（AI→程序）三段隔离 -->
+  <script src="境界压制.js?v=8e140958"></script>   <!-- 境界差换算 + 红线锁：修仙包特有，通用结算只认「压制倍」这一个数 -->
+  <script src="克制表.js?v=8e140958"></script>   <!-- 属性系克制矩阵：项与大小全由作者数据决定，不认具体属性名 -->
+  <script src="战斗效果.js?v=8e140958"></script>   <!-- 声明式效果解释器：技能→数值与事件（无状态纯函数，供战斗模块落地） -->
+  <script src="宝可梦品阶.js?v=8e140958"></script>   <!-- 品阶判定：仅在调用时读 Mod 层，导出 window.宝可梦品阶 -->
+  <script src="道具效果.js?v=8e140958"></script>   <!-- 「什么时候生效」：持有时/开场/出招/被打中/被克制打中/被威吓/中状态/回合末八个时机；树果 77 条与能力道具 13 条都在这里才活 -->
   <!-- ============================================================
        2026-10-22 第二版：自由战斗包
        作者填一份「世界定义」（人话），编译成引擎认的包。
        引擎一行不用改 —— 它只认 eleckoi.battle-pack，不认谁写的。
        ============================================================ -->
-  <script src="条件判定.js?v=8861bcf0"></script>   <!-- B-8：属性判定条件的唯一真源（左值 + ≥/≤ + 区间 + 且/或）；空条件=满足，不认识=不满足 -->
-  <script src="效果库.js?v=8861bcf0"></script>
-  <script src="效果段.js?v=8861bcf0"></script>   <!-- 设定库词条里「效果专用位置」：一个段头一套读写，天赋/功法/装备/道具/招式共用 -->
-  <script src="效果实例库.js?v=8861bcf0"></script>   <!-- 效果的**实例条目**（作者起名的）：制卡器级、vault 存储、冲突检测 -->   <!-- 战斗效果的**素材库**：30 条、三级分类（大类/小类）+ 落点（招式/外物/使用）；执行仍在 战斗效果 -->
-  <script src="天赋库.js?v=8861bcf0"></script>   <!-- 天赋的**绑定实例**：词条 + 挂效果 + 点确定 → 才进库；没挂效果的不进下拉 -->
-  <script src="功法库.js?v=8861bcf0"></script>   <!-- 制卡器级功法目录（vault）：名/职业/属性/品阶/满层/带招/满层被动；字段与「功法书」那一行逐字段对齐 -->
-  <script src="招式表.js?v=8861bcf0"></script>   <!-- 作者自己造的招式（把招式当物品）：效果 → 招式字段的唯一翻译处；并进队伍数据、生成词条 -->
-  <script src="绑定落地.js?v=8861bcf0"></script>   <!-- Q57：把绑好的一招真写进卡（设定库词条 / 需要的变量 / 条件 EJS + 幂等 + 失败回滚）；正则这一版不建 -->
-  <script src="招式绑定.js?v=8861bcf0"></script>   <!-- 「招式与效果库」界面：大类→小类→效果 三级下拉 + 参数 + 校验 + 人话预览（只出 HTML，不存盘） -->
-  <script src="自由包.js?v=8861bcf0"></script>   <!-- 作者自己造一个战斗世界：靠什么变强 / 有哪些属性 / 谁克谁 / 有什么招和状态 → 编译成包；反编译能把旧包读回来当示例 -->
-  <script src="护甲.js?v=8861bcf0"></script>   <!-- 7 类甲 × 5 力型 × 5 档（擦承陷破穿）；法衣只写盾不写衣服；没穿甲 0 字 -->
-  <script src="精英怪.js?v=8861bcf0"></script>   <!-- 临时 NPC：名字做种子（同名同一只）/ buff 只从安全池抽 / 防刷 / 名字池 -->
-  <script src="武器种类.js?v=8861bcf0"></script>   <!-- 19 种武器 + 5 种力型 + 趁手判定（杂项不吃 20%）；招式和装备库都从下拉条选它 -->
-  <script src="招式区.js?v=8861bcf0"></script>   <!-- 出招那一段：招式名（程序）/ 特点（作者一句话）/ 自带（程序）；结果不在这里 -->
-  <script src="装备栏.js?v=8861bcf0"></script>   <!-- 一把武器 + 三件装备；满了进背包不报错；背包里的不念给 AI -->
-  <script src="条目角色.js?v=8861bcf0"></script>   <!-- B-22：判一条 EJS 是指令还是纯数据（接在出卡自检里给建议） -->
-  <script src="装备AI.js?v=8861bcf0"></script>   <!-- AI 造装备：世界白名单 + 候选规整 + 勾了才落库（Q72） -->
-  <script src="装备库.js?v=8861bcf0"></script>   <!-- 制卡器级装备目录（vault）：名/细分/武器种类/特点；效果由 绑定 管 -->
-  <script src="物品绑定.js?v=8861bcf0"></script>   <!-- 设定库里的物品词条 → 这个战斗包的效果能力：按包分表、只存参数、翻译成道具/装备/功法；**不新建词条、不碰公式** -->
-  <script src="绑定.js?v=8861bcf0"></script>   <!-- 通用绑定：种类(物品/人物/概念) → 细分 → 效果 → 数值 → 无限追加；**描述里不带数字**（+100 物攻 → 物理攻击增加），数值只进程序；绑定库只跟这张卡 -->
-  <script src="商人.js?v=8861bcf0"></script>   <!-- 商人（B25）：价目唯一真源 + 货架/买/卖/砍价；素材货架转调它的价 -->
-  <script src="商店配置.js?v=8861bcf0"></script>   <!-- 作者侧「③.5 商店」唯一入口：店表 / 指定商品单件买卖价 / 货架 UI；只写 战斗模组.商人 -->
-  <script src="制作.js?v=8861bcf0"></script>   <!-- 制作（B6/P2-1）：配方【清单】→ 能做吗 → 扣料/掷骰/返还，纯函数不画界面 -->
-<script src="制作配置.js?v=8861bcf0"></script> <!-- 制作配置：四工艺统一入口（作者写 战斗模组.配方们 / 玩家同一套数据制作与到账） -->
-<script src="制作配置界面.js?v=8861bcf0"></script> <!-- 制作配置界面：作者可见「配方」段（四类受控产物/材料、增删、成本），只挂五、物品与效果一处 -->
-  <script src="轮回.js?v=8861bcf0"></script>   <!-- 轮回（B10/P3-1）：开局/前世快照 + 重生七步 + 功法继承三情况，纯函数不画界面 -->
-  <script src="招式匹配.js?v=8861bcf0"></script>   <!-- 招式匹配：玩家这句话是在说哪一招（候选=这只会的招；错字/换位/否定） -->
-  <script src="战斗移动布局.js?v=8861bcf0"></script>   <!-- 短iframe操作坞与同节点输入编辑 -->
-  <script src="动作提交.js?v=8861bcf0"></script>   <!-- 玩家动作统一提交与失败重试 -->
-  <script src="修仙行动.js?v=8861bcf0"></script>   <!-- 修仙动作别名归一，不参与宝可梦规则 -->
-  <script src="普通剧情桥.js?v=8861bcf0"></script>
-  <script src="宝可梦机制约束.js?v=8861bcf0"></script>
-    <script src="宝可梦奖励.js?v=8861bcf0"></script>
-    <script src="对手解析.js?v=8861bcf0"></script>   <!-- PK23-BATTLE：登记遭遇/训练家 ID 整队适配层 -->
-    <script src="对手合法性.js?v=8861bcf0"></script>   <!-- PK23-BATTLE：未登记/内联阵容合法性 -->
-    <script src="宝可梦首胜演出.js?v=8861bcf0"></script>
-  <script src="宝可梦前端快照.js?v=8861bcf0"></script>
-  <script src="宝可梦开局配置.js?v=8861bcf0"></script>
-  <script src="宝可梦馈赠配置.js?v=8861bcf0"></script>
-  <script src="宝可梦称呼.js?v=8861bcf0"></script>
-  <script src="宝可梦称呼事务.js?v=8861bcf0"></script>
-  <script src="宝可梦资料.js?v=8861bcf0"></script>
-  <script src="宝可梦收藏.js?v=8861bcf0"></script>
-  <script src="宝可梦资料界面.js?v=8861bcf0"></script>
-  <script src="宝可梦捕获.js?v=8861bcf0"></script>
-  <script src="data/宝可梦捕获率.js?v=8861bcf0"></script>
-  <script src="开战协议.js?v=8861bcf0"></script>   <!-- 开战协议：@@K 敌=… 等级=… → 校验六条（缺敌/查不到/缺省等级/越界/已开战/多只） -->
-  <script src="回合计.js?v=8861bcf0"></script>   <!-- 回合计：一次算双方（{我,敌} 一份令），回合只 +1，排出四段 -->
-  <script src="日常HUD.js?v=8861bcf0"></script>   <!-- 日常HUD：galgame 状态栏脚本正文（内嵌正则与总页共用同一份） -->
-  <script src="模板库.js?v=8861bcf0"></script>   <!-- 模板库：前端模板清单（按模式分库） -->
-  <script src="素材货架.js?v=8861bcf0"></script>   <!-- 修仙素材货架（工具侧）：52 条药材/炼器/阵法/画符；装进卡时按名字查重、发 short、写 keyword 目录。**不进卡、不进上下文** -->
-  <script src="战利.js?v=8861bcf0"></script>   <!-- @@G 的天赋/物品：目录里没有就拒 + 圆场；剧情给的/丢的存 战利_档，开战时叠在 物品绑定.给单位 之后 -->
-  <script src="变化行.js?v=8861bcf0"></script>   <!-- 【变化】这一段唯一的拼法：换功法那一刻「从哪本到哪本」，只写变化不写现状、一个数字都没有 -->
+  <script src="条件判定.js?v=8e140958"></script>   <!-- B-8：属性判定条件的唯一真源（左值 + ≥/≤ + 区间 + 且/或）；空条件=满足，不认识=不满足 -->
+  <script src="效果库.js?v=8e140958"></script>
+  <script src="效果段.js?v=8e140958"></script>   <!-- 设定库词条里「效果专用位置」：一个段头一套读写，天赋/功法/装备/道具/招式共用 -->
+  <script src="效果实例库.js?v=8e140958"></script>   <!-- 效果的**实例条目**（作者起名的）：制卡器级、vault 存储、冲突检测 -->   <!-- 战斗效果的**素材库**：30 条、三级分类（大类/小类）+ 落点（招式/外物/使用）；执行仍在 战斗效果 -->
+  <script src="天赋库.js?v=8e140958"></script>   <!-- 天赋的**绑定实例**：词条 + 挂效果 + 点确定 → 才进库；没挂效果的不进下拉 -->
+  <script src="功法库.js?v=8e140958"></script>   <!-- 制卡器级功法目录（vault）：名/职业/属性/品阶/满层/带招/满层被动；字段与「功法书」那一行逐字段对齐 -->
+  <script src="招式表.js?v=8e140958"></script>   <!-- 作者自己造的招式（把招式当物品）：效果 → 招式字段的唯一翻译处；并进队伍数据、生成词条 -->
+  <script src="绑定落地.js?v=8e140958"></script>   <!-- Q57：把绑好的一招真写进卡（设定库词条 / 需要的变量 / 条件 EJS + 幂等 + 失败回滚）；正则这一版不建 -->
+  <script src="招式绑定.js?v=8e140958"></script>   <!-- 「招式与效果库」界面：大类→小类→效果 三级下拉 + 参数 + 校验 + 人话预览（只出 HTML，不存盘） -->
+  <script src="自由包.js?v=8e140958"></script>   <!-- 作者自己造一个战斗世界：靠什么变强 / 有哪些属性 / 谁克谁 / 有什么招和状态 → 编译成包；反编译能把旧包读回来当示例 -->
+  <script src="护甲.js?v=8e140958"></script>   <!-- 7 类甲 × 5 力型 × 5 档（擦承陷破穿）；法衣只写盾不写衣服；没穿甲 0 字 -->
+  <script src="精英怪.js?v=8e140958"></script>   <!-- 临时 NPC：名字做种子（同名同一只）/ buff 只从安全池抽 / 防刷 / 名字池 -->
+  <script src="武器种类.js?v=8e140958"></script>   <!-- 19 种武器 + 5 种力型 + 趁手判定（杂项不吃 20%）；招式和装备库都从下拉条选它 -->
+  <script src="招式区.js?v=8e140958"></script>   <!-- 出招那一段：招式名（程序）/ 特点（作者一句话）/ 自带（程序）；结果不在这里 -->
+  <script src="装备栏.js?v=8e140958"></script>   <!-- 一把武器 + 三件装备；满了进背包不报错；背包里的不念给 AI -->
+  <script src="条目角色.js?v=8e140958"></script>   <!-- B-22：判一条 EJS 是指令还是纯数据（接在出卡自检里给建议） -->
+  <script src="装备AI.js?v=8e140958"></script>   <!-- AI 造装备：世界白名单 + 候选规整 + 勾了才落库（Q72） -->
+  <script src="装备库.js?v=8e140958"></script>   <!-- 制卡器级装备目录（vault）：名/细分/武器种类/特点；效果由 绑定 管 -->
+  <script src="物品绑定.js?v=8e140958"></script>   <!-- 设定库里的物品词条 → 这个战斗包的效果能力：按包分表、只存参数、翻译成道具/装备/功法；**不新建词条、不碰公式** -->
+  <script src="绑定.js?v=8e140958"></script>   <!-- 通用绑定：种类(物品/人物/概念) → 细分 → 效果 → 数值 → 无限追加；**描述里不带数字**（+100 物攻 → 物理攻击增加），数值只进程序；绑定库只跟这张卡 -->
+  <script src="商人.js?v=8e140958"></script>   <!-- 商人（B25）：价目唯一真源 + 货架/买/卖/砍价；素材货架转调它的价 -->
+  <script src="商店配置.js?v=8e140958"></script>   <!-- 作者侧「③.5 商店」唯一入口：店表 / 指定商品单件买卖价 / 货架 UI；只写 战斗模组.商人 -->
+  <script src="制作.js?v=8e140958"></script>   <!-- 制作（B6/P2-1）：配方【清单】→ 能做吗 → 扣料/掷骰/返还，纯函数不画界面 -->
+<script src="制作配置.js?v=8e140958"></script> <!-- 制作配置：四工艺统一入口（作者写 战斗模组.配方们 / 玩家同一套数据制作与到账） -->
+<script src="制作配置界面.js?v=8e140958"></script> <!-- 制作配置界面：作者可见「配方」段（四类受控产物/材料、增删、成本），只挂五、物品与效果一处 -->
+  <script src="轮回.js?v=8e140958"></script>   <!-- 轮回（B10/P3-1）：开局/前世快照 + 重生七步 + 功法继承三情况，纯函数不画界面 -->
+  <script src="招式匹配.js?v=8e140958"></script>   <!-- 招式匹配：玩家这句话是在说哪一招（候选=这只会的招；错字/换位/否定） -->
+  <script src="战斗移动布局.js?v=8e140958"></script>   <!-- 短iframe操作坞与同节点输入编辑 -->
+  <script src="动作提交.js?v=8e140958"></script>   <!-- 玩家动作统一提交与失败重试 -->
+  <script src="修仙行动.js?v=8e140958"></script>   <!-- 修仙动作别名归一，不参与宝可梦规则 -->
+  <script src="普通剧情桥.js?v=8e140958"></script>
+  <script src="宝可梦机制约束.js?v=8e140958"></script>
+    <script src="宝可梦奖励.js?v=8e140958"></script>
+    <script src="对手解析.js?v=8e140958"></script>   <!-- PK23-BATTLE：登记遭遇/训练家 ID 整队适配层 -->
+    <script src="对手合法性.js?v=8e140958"></script>   <!-- PK23-BATTLE：未登记/内联阵容合法性 -->
+    <script src="宝可梦首胜演出.js?v=8e140958"></script>
+  <script src="宝可梦前端快照.js?v=8e140958"></script>
+  <script src="宝可梦开局配置.js?v=8e140958"></script>
+  <script src="宝可梦馈赠配置.js?v=8e140958"></script>
+  <script src="宝可梦称呼.js?v=8e140958"></script>
+  <script src="宝可梦称呼事务.js?v=8e140958"></script>
+  <script src="宝可梦资料.js?v=8e140958"></script>
+  <script src="宝可梦收藏.js?v=8e140958"></script>
+  <script src="宝可梦资料界面.js?v=8e140958"></script>
+  <script src="宝可梦捕获.js?v=8e140958"></script>
+  <script src="data/宝可梦捕获率.js?v=8e140958"></script>
+  <script src="开战协议.js?v=8e140958"></script>   <!-- 开战协议：@@K 敌=… 等级=… → 校验六条（缺敌/查不到/缺省等级/越界/已开战/多只） -->
+  <script src="回合计.js?v=8e140958"></script>   <!-- 回合计：一次算双方（{我,敌} 一份令），回合只 +1，排出四段 -->
+  <script src="日常HUD.js?v=8e140958"></script>   <!-- 日常HUD：galgame 状态栏脚本正文（内嵌正则与总页共用同一份） -->
+  <script src="模板库.js?v=8e140958"></script>   <!-- 模板库：前端模板清单（按模式分库） -->
+  <script src="素材货架.js?v=8e140958"></script>   <!-- 修仙素材货架（工具侧）：52 条药材/炼器/阵法/画符；装进卡时按名字查重、发 short、写 keyword 目录。**不进卡、不进上下文** -->
+  <script src="战利.js?v=8e140958"></script>   <!-- @@G 的天赋/物品：目录里没有就拒 + 圆场；剧情给的/丢的存 战利_档，开战时叠在 物品绑定.给单位 之后 -->
+  <script src="变化行.js?v=8e140958"></script>   <!-- 【变化】这一段唯一的拼法：换功法那一刻「从哪本到哪本」，只写变化不写现状、一个数字都没有 -->
   <!-- ============================================================
        2026-10-22 战斗包生命周期六件
        ------------------------------------------------------------
@@ -246,216 +246,216 @@
        曲线（定 200 回合的形）→ 新建战斗包（改底层）→ 格式规范（两卡型出口）。
        全部是普通 script：它们在页面里要能和 生产 代码共用 window。
        ============================================================ -->
-  <script src="槽位.js?v=8861bcf0"></script>   <!-- 每个包自己的绑定台：人物/物品/概念/标签四类坑位，只能绑不能建；已接分「会算 / 只进注入 / 暂未生效」三档 -->
-  <script src="实力档.js?v=8861bcf0"></script>   <!-- 实力分档与境界跌落：算出来的值(会漂) / 记忆的值(防漂) / 剧情的值(允许跌) 三通道分开；进化不可逆、大境可跌 -->
-  <script src="词条体检.js?v=8861bcf0"></script>   <!-- 设定库只描述不计算：正文写死结算数值 / 代码 / %% 都会被抓；AI 总结的三道闸 -->
-  <script src="曲线.js?v=8861bcf0"></script>   <!-- 200 回合成长曲线（四种形状）：前置不齐就不出公式；AI 只收数字参数，表达式一律拒 -->
-  <script src="新建战斗包.js?v=8861bcf0"></script>   <!-- 底层数学模型默认锁死；要改只能复制成自定义包，且每项必须写理由 -->
-  <script src="战斗模组判据.js?v=8861bcf0"></script>   <!-- 「这张卡有没有战斗模组」的唯一判据：真有内容才算有（空壳 / 只有出厂默认值算没有）。格式规范 / galgame套件 / 制卡依赖表 都调它，必须排在它们之前 -->
-  <script src="格式规范.js?v=8861bcf0"></script>   <!-- 普通卡 / galgame 两套格式的唯一出口：变量前缀/词条块/EJS/正则/字数/禁写；兼容检查与转换计划 -->
-  <script src="克制表界面.js?v=8861bcf0"></script>   <!-- 克制矩阵可视化编辑器：点格循环七档，小白也填得动 -->
-  <script src="战斗规则包.js?v=8861bcf0"></script>   <!-- 规则包自洽与互斥校验：不同战斗包=不同模型，不能混用 -->
-  <script src="道具品阶.js?v=8861bcf0"></script>   <!-- 白绿蓝紫金五档：只缩放不重写；规则类不参与、消耗类只有绿 -->
-  <script src="Mod层.js?v=8861bcf0"></script>   <!-- 非原版内容统一登记与开关：道具/技能/成长/战斗四类，默认全关=纯原版 -->
-  <script src="神兽档案.js?v=8861bcf0"></script>   <!-- 传说71/幻兽23/异兽11 三类分明：只有传说有馈赠；幻兽异兽给永久全buff -->
-  <script src="神兽馈赠.js?v=8861bcf0"></script>   <!-- 每只传说 2 件普通馈赠；一级神额外 2 件金色高级馈赠 -->
-  <script src="霸主.js?v=8861bcf0"></script>   <!-- 霸主气场按官方（开场全能力+1）；能mega的带进化石，不能的带学习装置 -->
-  <script src="特殊机制.js?v=8861bcf0"></script>   <!-- Mega/Z/极巨/钛晶：谁能用（白名单）+ 开关 + 伤害与生命倍率；87 条占位条目不用，做机制修正 -->
-  <script src="原著地区.js?v=8861bcf0"></script>    <!-- 九地区数据第 1 批：关都/城都/丰缘（城镇·馆主3固定·天王·冠军·劲敌·反派·机制白名单） -->
-  <script src="原著地区2.js?v=8861bcf0"></script>   <!-- 第 2 批：神奥/合众/卡洛斯 -->
-  <script src="原著地区3.js?v=8861bcf0"></script>   <!-- 第 3 批：阿罗拉/伽勒尔/帕底亚 + 小智（单独开关） -->
-  <script src="原著人物.js?v=8861bcf0"></script>
-  <script src="进化链.js?v=8861bcf0"></script>   <!-- 「5 级不许有喷火龙」：214 条链 / 476 形态；升到() 双向取该等级最合适形态，合法吗() 给玩家查 -->
-  <script src="宝可梦图鉴进度.js?v=8861bcf0"></script>   <!-- 图鉴见过 / 收服两档：一条 string 变量存编号表，对外只出一句档位话 -->
-  <script src="宝可梦进化.js?v=8861bcf0"></script>   <!-- 到进化等级提醒 AI（只出名字 + 等级）；AI 说进化成谁，程序照收：改名 + 记图鉴 -->
-  <script src="道馆战.js?v=8861bcf0"></script>   <!-- 徽章 0~7 → 馆主 10~60 级 / 2~6 只；玩家可带 6；默认单打 -->
-  <script src="设定库概念.js?v=8861bcf0"></script>   <!-- 进卡的世界观与赛制词条：宝可梦世界 / 联盟官方比赛形式 / 道馆与徽章 / 进化 -->
+  <script src="槽位.js?v=8e140958"></script>   <!-- 每个包自己的绑定台：人物/物品/概念/标签四类坑位，只能绑不能建；已接分「会算 / 只进注入 / 暂未生效」三档 -->
+  <script src="实力档.js?v=8e140958"></script>   <!-- 实力分档与境界跌落：算出来的值(会漂) / 记忆的值(防漂) / 剧情的值(允许跌) 三通道分开；进化不可逆、大境可跌 -->
+  <script src="词条体检.js?v=8e140958"></script>   <!-- 设定库只描述不计算：正文写死结算数值 / 代码 / %% 都会被抓；AI 总结的三道闸 -->
+  <script src="曲线.js?v=8e140958"></script>   <!-- 200 回合成长曲线（四种形状）：前置不齐就不出公式；AI 只收数字参数，表达式一律拒 -->
+  <script src="新建战斗包.js?v=8e140958"></script>   <!-- 底层数学模型默认锁死；要改只能复制成自定义包，且每项必须写理由 -->
+  <script src="战斗模组判据.js?v=8e140958"></script>   <!-- 「这张卡有没有战斗模组」的唯一判据：真有内容才算有（空壳 / 只有出厂默认值算没有）。格式规范 / galgame套件 / 制卡依赖表 都调它，必须排在它们之前 -->
+  <script src="格式规范.js?v=8e140958"></script>   <!-- 普通卡 / galgame 两套格式的唯一出口：变量前缀/词条块/EJS/正则/字数/禁写；兼容检查与转换计划 -->
+  <script src="克制表界面.js?v=8e140958"></script>   <!-- 克制矩阵可视化编辑器：点格循环七档，小白也填得动 -->
+  <script src="战斗规则包.js?v=8e140958"></script>   <!-- 规则包自洽与互斥校验：不同战斗包=不同模型，不能混用 -->
+  <script src="道具品阶.js?v=8e140958"></script>   <!-- 白绿蓝紫金五档：只缩放不重写；规则类不参与、消耗类只有绿 -->
+  <script src="Mod层.js?v=8e140958"></script>   <!-- 非原版内容统一登记与开关：道具/技能/成长/战斗四类，默认全关=纯原版 -->
+  <script src="神兽档案.js?v=8e140958"></script>   <!-- 传说71/幻兽23/异兽11 三类分明：只有传说有馈赠；幻兽异兽给永久全buff -->
+  <script src="神兽馈赠.js?v=8e140958"></script>   <!-- 每只传说 2 件普通馈赠；一级神额外 2 件金色高级馈赠 -->
+  <script src="霸主.js?v=8e140958"></script>   <!-- 霸主气场按官方（开场全能力+1）；能mega的带进化石，不能的带学习装置 -->
+  <script src="特殊机制.js?v=8e140958"></script>   <!-- Mega/Z/极巨/钛晶：谁能用（白名单）+ 开关 + 伤害与生命倍率；87 条占位条目不用，做机制修正 -->
+  <script src="原著地区.js?v=8e140958"></script>    <!-- 九地区数据第 1 批：关都/城都/丰缘（城镇·馆主3固定·天王·冠军·劲敌·反派·机制白名单） -->
+  <script src="原著地区2.js?v=8e140958"></script>   <!-- 第 2 批：神奥/合众/卡洛斯 -->
+  <script src="原著地区3.js?v=8e140958"></script>   <!-- 第 3 批：阿罗拉/伽勒尔/帕底亚 + 小智（单独开关） -->
+  <script src="原著人物.js?v=8e140958"></script>
+  <script src="进化链.js?v=8e140958"></script>   <!-- 「5 级不许有喷火龙」：214 条链 / 476 形态；升到() 双向取该等级最合适形态，合法吗() 给玩家查 -->
+  <script src="宝可梦图鉴进度.js?v=8e140958"></script>   <!-- 图鉴见过 / 收服两档：一条 string 变量存编号表，对外只出一句档位话 -->
+  <script src="宝可梦进化.js?v=8e140958"></script>   <!-- 到进化等级提醒 AI（只出名字 + 等级）；AI 说进化成谁，程序照收：改名 + 记图鉴 -->
+  <script src="道馆战.js?v=8e140958"></script>   <!-- 徽章 0~7 → 馆主 10~60 级 / 2~6 只；玩家可带 6；默认单打 -->
+  <script src="设定库概念.js?v=8e140958"></script>   <!-- 进卡的世界观与赛制词条：宝可梦世界 / 联盟官方比赛形式 / 道馆与徽章 / 进化 -->
     <!-- 查人/组队（馆主3固定+3随机本系）/生成词条（不含数值） -->
-  <script src="敌方配招.js?v=8861bcf0"></script>   <!-- 敌方出什么招由程序配：两个本系 + 一物一特 + 一变化 + 一外系，且不许越级；特性取①号不抽 -->
-  <script src="NPC档案.js?v=8861bcf0"></script>   <!-- 劲敌等级（前两场同级后 ±5、NPC≤100、神兽优先）+ 特性定死并缓存 + 参战/换入/懒配招 -->
-  <script src="战绩.js?v=8861bcf0"></script>   <!-- 老对手：打过记一笔（回合/胜负/它剩多伤），下次遇到只说一句；久违也从这里推 -->
-  <script src="图标.js?v=8861bcf0"></script>   <!-- 外部图源：PokemonShowdown 动图 / PokeAPI 道具图 / 特殊状态图标；没图时用首字占位 -->
-  <script src="状态栏.js?v=8861bcf0"></script>   <!-- 洛托姆手机式面板：日夜双主题/折叠/血条/属性徽章；**数据由程序算，AI 只写占位符** -->
-  <script src="战斗面板.js?v=8861bcf0"></script>   <!-- **通用**协议层：`[块名] 键: 值 [/块名]` 裸值 ↔ 结构化态；键表和块名都是参数，自建世界自己带一份（本文件不认识任何具体世界观） -->
-  <script src="宝可梦面板.js?v=8861bcf0"></script>   <!-- 宝可梦那份**预设**（22 键 / 块名 宝可梦状态栏 / 一条别名），算法转给 战斗面板；缺键给 null、断块返 null、值一律字符串、图标只存文件名 -->
-  <script src="宝可梦状态栏.js?v=8861bcf0"></script>
-  <script src="宝可梦-格式提示.js?v=8861bcf0"></script>
-  <script src="宝可梦-变化威力.js?v=8861bcf0"></script>   <!-- 43 条「威力不是常数」的招式：电球按速度比 / 踢倒按体重 / 一击必杀按等级差，全部官方公式；算不出来就说算不出来，不编数 -->   <!-- 卡里那段**给 AI 的**叙述格式：定调 + 四条铁律 + 键名表 + 三条禁令，全文 ≤600 字（每轮都付） -->   <!-- 双方战斗状态栏的**渲染层**：上对手 / 下我方 / 侧回合天气；只画不算（血条百分比除外），颜色全走 token -->
-  <script src="模式选择.js?v=8861bcf0"></script>   <!-- 四个战斗模式（修仙/魔法/宝可梦/通用）：世界观+战斗模型+界面三样一起换 -->
-  <script src="养成值.js?v=8861bcf0"></script>   <!-- 个体值/努力值/六维/等级上限/携带上限：官方 gen5 公式，AI 不改数字 -->
-  <script src="经验成长.js?v=8861bcf0"></script>   <!-- 打怪/观看/特训三条经验来源：57 场同级 ≈ 200 回合到 100 级 -->
-  <script src="data/pk-图鉴.js?v=8861bcf0"></script>   <!-- 生成物：1518 条图鉴（node tools/生成前端数据.mjs 重生成） -->
-  <script src="data/pk-招式.js?v=8861bcf0"></script>   <!-- 生成物：954 条招式 -->
-  <script src="data/pk-特性.js?v=8861bcf0"></script>   <!-- 生成物：321 条特性（可解释标记决定能不能被程序算） -->
-  <script src="data/pk-道具.js?v=8861bcf0"></script>   <!-- 生成物：587 条道具 -->
-  <script src="data/pk-状态.js?v=8861bcf0"></script>   <!-- 生成物：71 条状态 -->
-  <script src="data/pk-学习.js?v=8861bcf0"></script>   <!-- 生成物：1233 只的招式学习表（敌方配招按它筛，不再按威力反推） -->
-  <script src="data/pk-学习资格.js?v=8861bcf0"></script>
-  <script src="data/pk-规则.js?v=8861bcf0"></script>   <!-- 生成物：引擎/属性/克制矩阵/个体成长 -->
-  <script src="data/神兽-馈赠.js?v=8861bcf0"></script>   <!-- 生成物：192 件馈赠 -->
-  <script src="data/其它包.js?v=8861bcf0"></script>   <!-- 生成物：修仙包 + 魔法包 -->
-  <script src="宝可梦数据.js?v=8861bcf0"></script>   <!-- 数据唯一入口：查（名/原名/id 三认）+ 自检 + 给AI的那一小撮（只有名字没有数字） -->
-  <script src="宝可梦学习.js?v=8861bcf0"></script>
-  <script src="宝可梦训练事务.js?v=8861bcf0"></script>
-  <script src="宝可梦剧情补交.js?v=8861bcf0"></script>
-  <script src="宝可梦学习书.js?v=8861bcf0"></script>
-  <script src="宝可梦中心恢复.js?v=8861bcf0"></script>
-  <script src="演法.js?v=8861bcf0"></script>   <!-- 「怎么演」那一句话的唯一真源：别照抄上段句式 / 出手→接触→结果 / 同一结果别说第二遍 -->
-  <script src="消息钩子.js?v=8861bcf0"></script>   <!-- 读 AI 消息只有这一份：三种宿主形状都试，拿不到就 null，不假装成功 -->
-  <script src="术语.js?v=8861bcf0"></script>   <!-- 世界术语总表：境界/属性/品阶/资质名，改一处全改 -->
-  <script src="资质.js?v=8861bcf0"></script>   <!-- B-9：资质条（每属性一条点数 → 十档）；修仙包走灵根，不出这行 -->
-  <script src="底子.js?v=8861bcf0"></script>   <!-- 每轮那 4 行「他是谁」：名字/境界/身份 + 灵根档 + 伤档；给档不给数，不依赖页面 -->
-  <script src="战包基线.js?v=8861bcf0"></script>   <!-- 战斗包（mod）装得上也退得干净：拍两份全文 + hash 判作者动没动；动过就不许默默还原 -->
-  <script src="数据装配.js?v=8861bcf0"></script>   <!-- 把八个孤岛按顺序拧成「一张卡」：队伍/规则/经验/Mod + 全部校验 + EJS与提示词片段 -->
-  <script src="被动触发.js?v=8861bcf0"></script>   <!-- 神兽被动挂点：开场/每回合开始/每回合末四个时机 + 9 类可自动结算效果；其余只演不结算并标出来 -->
-  <script src="羁绊.js?v=8861bcf0"></script>   <!-- 羁绊 0~200（独立于好感度）：≥200 每场给三个神技（快躲开/坚持住/站起来），各一场一次 -->
-  <script src="好感.js?v=8861bcf0"></script>   <!-- 三套关系分开：好感度_（galgame 人↔人）/ 好感_（普通卡简化）/ 亲密_（宝可梦原作亲密度，回合 +1） -->
-  <script src="战斗进卡.js?v=8861bcf0"></script>   <!-- 把三包+三段人设真的装进卡：变量(显式类型)+EJS条目(concept/code)+规则/技能/状态/人设词条；带四通道体检 -->
-  <script src="宝可梦世界资料.js?v=8861bcf0"></script>
-  <script src="宝可梦世界资料界面.js?v=8861bcf0"></script>
-  <script src="宝可梦馈赠界面.js?v=8861bcf0"></script>
-    <script src="宝可梦遭遇配置.js?v=8861bcf0"></script>
-    <script src="作者绑定合同.js?v=8861bcf0"></script>   <!-- PK23-BATTLE P5：非 UI 作者绑定后台合同 -->
-    <script src="开赛入口.js?v=8861bcf0"></script>   <!-- PK23-BATTLE：登记战共用准入与稳定奖励视图 -->
-    <script src="宝可梦遭遇界面.js?v=8861bcf0"></script>
-  <script src="宝可梦掉落界面.js?v=8861bcf0"></script>
-  <script src="宝可梦道馆奖励界面.js?v=8861bcf0"></script>
-  <script src="宝可梦卡.js?v=8861bcf0"></script>   <!-- 一键造宝可梦普通卡：配队伍→战斗进卡.计划/落地→对账（命令行与界面共用同一份逻辑） -->
-  <script src="宝可梦-遇敌表.js?v=8861bcf0"></script>   <!-- 野外遇敌表：9 地区 × 4 路线，`@@K 遇=草地` 靠它抽。**必须在这里**：它在 载入顺序 里，漏了页面就是「门禁说载了、页面上根本没有」 -->
-  <script src="宝可梦-御三家.js?v=8861bcf0"></script>   <!-- 9 地区 × 3 只初始 + 每区男女劲敌（开局一的选项表；图鉴里没有地区字段，只能写死） -->
-  <script src="宝可梦-开局.js?v=8861bcf0"></script>   <!-- 两个开局的界面：新手三步（选地区/选御三家/写设定）+ 冠军六只；只画和收输入，队伍与配招在 宝可梦卡 -->
-  <script src="战斗模组库.js?v=8861bcf0"></script>   <!-- 能直接调用的战斗模组：只收修仙 + 宝可梦（魔法/通用不入库），一条 = 包 + 造卡 + 词条 -->
-  <script src="可改接口.js?v=8861bcf0"></script>   <!-- 作者能改的 70 个参数登记表（键/默认/可选/范围/影响/校验/文档）+ 自检；界面、文档、测试共用这一份 -->
-  <script src="按钮提示.js?v=8861bcf0"></script>   <!-- 鼠标停在按钮上自动出说明：常用动作有人话，其余退回「点击：<字>」（整个工作台生效） -->
+  <script src="敌方配招.js?v=8e140958"></script>   <!-- 敌方出什么招由程序配：两个本系 + 一物一特 + 一变化 + 一外系，且不许越级；特性取①号不抽 -->
+  <script src="NPC档案.js?v=8e140958"></script>   <!-- 劲敌等级（前两场同级后 ±5、NPC≤100、神兽优先）+ 特性定死并缓存 + 参战/换入/懒配招 -->
+  <script src="战绩.js?v=8e140958"></script>   <!-- 老对手：打过记一笔（回合/胜负/它剩多伤），下次遇到只说一句；久违也从这里推 -->
+  <script src="图标.js?v=8e140958"></script>   <!-- 外部图源：PokemonShowdown 动图 / PokeAPI 道具图 / 特殊状态图标；没图时用首字占位 -->
+  <script src="状态栏.js?v=8e140958"></script>   <!-- 洛托姆手机式面板：日夜双主题/折叠/血条/属性徽章；**数据由程序算，AI 只写占位符** -->
+  <script src="战斗面板.js?v=8e140958"></script>   <!-- **通用**协议层：`[块名] 键: 值 [/块名]` 裸值 ↔ 结构化态；键表和块名都是参数，自建世界自己带一份（本文件不认识任何具体世界观） -->
+  <script src="宝可梦面板.js?v=8e140958"></script>   <!-- 宝可梦那份**预设**（22 键 / 块名 宝可梦状态栏 / 一条别名），算法转给 战斗面板；缺键给 null、断块返 null、值一律字符串、图标只存文件名 -->
+  <script src="宝可梦状态栏.js?v=8e140958"></script>
+  <script src="宝可梦-格式提示.js?v=8e140958"></script>
+  <script src="宝可梦-变化威力.js?v=8e140958"></script>   <!-- 43 条「威力不是常数」的招式：电球按速度比 / 踢倒按体重 / 一击必杀按等级差，全部官方公式；算不出来就说算不出来，不编数 -->   <!-- 卡里那段**给 AI 的**叙述格式：定调 + 四条铁律 + 键名表 + 三条禁令，全文 ≤600 字（每轮都付） -->   <!-- 双方战斗状态栏的**渲染层**：上对手 / 下我方 / 侧回合天气；只画不算（血条百分比除外），颜色全走 token -->
+  <script src="模式选择.js?v=8e140958"></script>   <!-- 四个战斗模式（修仙/魔法/宝可梦/通用）：世界观+战斗模型+界面三样一起换 -->
+  <script src="养成值.js?v=8e140958"></script>   <!-- 个体值/努力值/六维/等级上限/携带上限：官方 gen5 公式，AI 不改数字 -->
+  <script src="经验成长.js?v=8e140958"></script>   <!-- 打怪/观看/特训三条经验来源：57 场同级 ≈ 200 回合到 100 级 -->
+  <script src="data/pk-图鉴.js?v=8e140958"></script>   <!-- 生成物：1518 条图鉴（node tools/生成前端数据.mjs 重生成） -->
+  <script src="data/pk-招式.js?v=8e140958"></script>   <!-- 生成物：954 条招式 -->
+  <script src="data/pk-特性.js?v=8e140958"></script>   <!-- 生成物：321 条特性（可解释标记决定能不能被程序算） -->
+  <script src="data/pk-道具.js?v=8e140958"></script>   <!-- 生成物：587 条道具 -->
+  <script src="data/pk-状态.js?v=8e140958"></script>   <!-- 生成物：71 条状态 -->
+  <script src="data/pk-学习.js?v=8e140958"></script>   <!-- 生成物：1233 只的招式学习表（敌方配招按它筛，不再按威力反推） -->
+  <script src="data/pk-学习资格.js?v=8e140958"></script>
+  <script src="data/pk-规则.js?v=8e140958"></script>   <!-- 生成物：引擎/属性/克制矩阵/个体成长 -->
+  <script src="data/神兽-馈赠.js?v=8e140958"></script>   <!-- 生成物：192 件馈赠 -->
+  <script src="data/其它包.js?v=8e140958"></script>   <!-- 生成物：修仙包 + 魔法包 -->
+  <script src="宝可梦数据.js?v=8e140958"></script>   <!-- 数据唯一入口：查（名/原名/id 三认）+ 自检 + 给AI的那一小撮（只有名字没有数字） -->
+  <script src="宝可梦学习.js?v=8e140958"></script>
+  <script src="宝可梦训练事务.js?v=8e140958"></script>
+  <script src="宝可梦剧情补交.js?v=8e140958"></script>
+  <script src="宝可梦学习书.js?v=8e140958"></script>
+  <script src="宝可梦中心恢复.js?v=8e140958"></script>
+  <script src="演法.js?v=8e140958"></script>   <!-- 「怎么演」那一句话的唯一真源：别照抄上段句式 / 出手→接触→结果 / 同一结果别说第二遍 -->
+  <script src="消息钩子.js?v=8e140958"></script>   <!-- 读 AI 消息只有这一份：三种宿主形状都试，拿不到就 null，不假装成功 -->
+  <script src="术语.js?v=8e140958"></script>   <!-- 世界术语总表：境界/属性/品阶/资质名，改一处全改 -->
+  <script src="资质.js?v=8e140958"></script>   <!-- B-9：资质条（每属性一条点数 → 十档）；修仙包走灵根，不出这行 -->
+  <script src="底子.js?v=8e140958"></script>   <!-- 每轮那 4 行「他是谁」：名字/境界/身份 + 灵根档 + 伤档；给档不给数，不依赖页面 -->
+  <script src="战包基线.js?v=8e140958"></script>   <!-- 战斗包（mod）装得上也退得干净：拍两份全文 + hash 判作者动没动；动过就不许默默还原 -->
+  <script src="数据装配.js?v=8e140958"></script>   <!-- 把八个孤岛按顺序拧成「一张卡」：队伍/规则/经验/Mod + 全部校验 + EJS与提示词片段 -->
+  <script src="被动触发.js?v=8e140958"></script>   <!-- 神兽被动挂点：开场/每回合开始/每回合末四个时机 + 9 类可自动结算效果；其余只演不结算并标出来 -->
+  <script src="羁绊.js?v=8e140958"></script>   <!-- 羁绊 0~200（独立于好感度）：≥200 每场给三个神技（快躲开/坚持住/站起来），各一场一次 -->
+  <script src="好感.js?v=8e140958"></script>   <!-- 三套关系分开：好感度_（galgame 人↔人）/ 好感_（普通卡简化）/ 亲密_（宝可梦原作亲密度，回合 +1） -->
+  <script src="战斗进卡.js?v=8e140958"></script>   <!-- 把三包+三段人设真的装进卡：变量(显式类型)+EJS条目(concept/code)+规则/技能/状态/人设词条；带四通道体检 -->
+  <script src="宝可梦世界资料.js?v=8e140958"></script>
+  <script src="宝可梦世界资料界面.js?v=8e140958"></script>
+  <script src="宝可梦馈赠界面.js?v=8e140958"></script>
+    <script src="宝可梦遭遇配置.js?v=8e140958"></script>
+    <script src="作者绑定合同.js?v=8e140958"></script>   <!-- PK23-BATTLE P5：非 UI 作者绑定后台合同 -->
+    <script src="开赛入口.js?v=8e140958"></script>   <!-- PK23-BATTLE：登记战共用准入与稳定奖励视图 -->
+    <script src="宝可梦遭遇界面.js?v=8e140958"></script>
+  <script src="宝可梦掉落界面.js?v=8e140958"></script>
+  <script src="宝可梦道馆奖励界面.js?v=8e140958"></script>
+  <script src="宝可梦卡.js?v=8e140958"></script>   <!-- 一键造宝可梦普通卡：配队伍→战斗进卡.计划/落地→对账（命令行与界面共用同一份逻辑） -->
+  <script src="宝可梦-遇敌表.js?v=8e140958"></script>   <!-- 野外遇敌表：9 地区 × 4 路线，`@@K 遇=草地` 靠它抽。**必须在这里**：它在 载入顺序 里，漏了页面就是「门禁说载了、页面上根本没有」 -->
+  <script src="宝可梦-御三家.js?v=8e140958"></script>   <!-- 9 地区 × 3 只初始 + 每区男女劲敌（开局一的选项表；图鉴里没有地区字段，只能写死） -->
+  <script src="宝可梦-开局.js?v=8e140958"></script>   <!-- 两个开局的界面：新手三步（选地区/选御三家/写设定）+ 冠军六只；只画和收输入，队伍与配招在 宝可梦卡 -->
+  <script src="战斗模组库.js?v=8e140958"></script>   <!-- 能直接调用的战斗模组：只收修仙 + 宝可梦（魔法/通用不入库），一条 = 包 + 造卡 + 词条 -->
+  <script src="可改接口.js?v=8e140958"></script>   <!-- 作者能改的 70 个参数登记表（键/默认/可选/范围/影响/校验/文档）+ 自检；界面、文档、测试共用这一份 -->
+  <script src="按钮提示.js?v=8e140958"></script>   <!-- 鼠标停在按钮上自动出说明：常用动作有人话，其余退回「点击：<字>」（整个工作台生效） -->
   <!-- Q87（2026-10-30）：数据层先装 —— 造世界页只做转发，晚装就是一片 undefined -->
-  <script src="造世界-数据.js?v=8861bcf0"></script>   <!-- 「造世界」的数据层：派生 / 系与克制 / 属性判定；纯函数、零 DOM -->
+  <script src="造世界-数据.js?v=8e140958"></script>   <!-- 「造世界」的数据层：派生 / 系与克制 / 属性判定；纯函数、零 DOM -->
   <!-- Q88（2026-10-30）：段渲染紧跟数据层 —— 它调 `数模()`，所以不能排在数据层前面 -->
-  <script src="造世界-段.js?v=8861bcf0"></script>   <!-- 「造世界」的段渲染：基础属性 / 元素与克制 / 状态 / 品阶 / 天赋 / 四个库 / 术语 / 台词 / 编译结果 / 存卡（共 20 个出口）；只返回 HTML 串，零 DOM -->
+  <script src="造世界-段.js?v=8e140958"></script>   <!-- 「造世界」的段渲染：基础属性 / 元素与克制 / 状态 / 品阶 / 天赋 / 四个库 / 术语 / 台词 / 编译结果 / 存卡（共 20 个出口）；只返回 HTML 串，零 DOM -->
   <!-- Q89（2026-10-30）：事件写回夹在段层与页面之间 —— 它只经上下文，不依赖段层，顺序摆成一条链更省心 -->
   <!-- Q72（2026-10-31）：AI 造装备的接线（状态 + go/build + 真实依赖）夹在段层与页面之间 ——
        段层经页面转发的 `取装备AI状态()` 只读它，事件层把 `data-gearai` 那一下转发给它 -->
-  <script src="造世界-装备AI.js?v=8861bcf0"></script>   <!-- 「造世界」的 AI 造装备接线：世界白名单 → 候选（可勾）→ 勾了才入库（装备条 / 词条 / 变量 / EJS）；判据全在 装备AI.js -->
+  <script src="造世界-装备AI.js?v=8e140958"></script>   <!-- 「造世界」的 AI 造装备接线：世界白名单 → 候选（可勾）→ 勾了才入库（装备条 / 词条 / 变量 / EJS）；判据全在 装备AI.js -->
   <!-- Q73（2026-10-31）：AI 改造台（提需求 → AI 出补丁 → 本地校验 → 人话 diff → 作者确认）。
        **这一版一个字节都不写进卡**：补丁只停在界面上（可复制），判据全在 改造台.js 一份 -->
-  <script src="改造台-模板.js?v=8861bcf0"></script>   <!-- 九类改造对象的字段表：提示词按它列 / 校验按它判 / diff 按它念（三处同一份） -->
-  <script src="改造台.js?v=8861bcf0"></script>   <!-- 改造台逻辑：9 类提示词 + patch 校验 + 人话 diff + 状态；没有写入口（靠结构守住边界） -->
-  <script src="造世界-改造台-取.js?v=8861bcf0"></script>   <!-- 改造台的白名单 / 现值：这个世界有什么、卡里那一条现在长什么样（只读） -->
-  <script src="造世界-改造台.js?v=8861bcf0"></script>   <!-- 「造世界」改造台的接线：状态 + 处理（data-gt 转发）+ POST /api/ai/patch -->
+  <script src="改造台-模板.js?v=8e140958"></script>   <!-- 九类改造对象的字段表：提示词按它列 / 校验按它判 / diff 按它念（三处同一份） -->
+  <script src="改造台.js?v=8e140958"></script>   <!-- 改造台逻辑：9 类提示词 + patch 校验 + 人话 diff + 状态；没有写入口（靠结构守住边界） -->
+  <script src="造世界-改造台-取.js?v=8e140958"></script>   <!-- 改造台的白名单 / 现值：这个世界有什么、卡里那一条现在长什么样（只读） -->
+  <script src="造世界-改造台.js?v=8e140958"></script>   <!-- 「造世界」改造台的接线：状态 + 处理（data-gt 转发）+ POST /api/ai/patch -->
   <!-- Q125（2026-10-31）：常驻右侧的「AI 制卡百科问答」。知识库和界面分两份 ——
        知识只写一次，界面（取/排/答不出来）只有一份；`app.js` 每页调一次 百科助手.挂() -->
-  <script src="制卡依赖表.js?v=8861bcf0"></script>   <!-- 依赖表：每个功能做之前要查什么（只读判据，给助手体检用） -->
-  <script src="制卡百科.js?v=8861bcf0"></script>   <!-- 知识库：每个功能一条（问 / 关键词 / 答 / 例子 / 去哪），检索按关键词匹配，不调模型 -->
-  <script src="制卡助手编辑.js?v=8861bcf0"></script>
-  <script src="百科助手.js?v=8861bcf0"></script>   <!-- 界面：右侧常驻窄标签 + 340px 面板；答不出来明说「这个我还没有说明」 -->
-  <script src="造世界-事件.js?v=8861bcf0"></script>   <!-- 「造世界」的事件写回：click / change 两个委托 + 只经上下文读写的动作分支；零 DOM -->
-  <script src="造世界页.js?v=8861bcf0"></script>   <!-- 「造世界」页：三问向导 → 世界定义 → 编译成引擎认的包；带真引擎试打（程序算，AI 不参与） -->
-  <script src="战斗开关.js?v=8861bcf0"></script>   <!-- 战斗包 开/关：关掉只停用「规则词条 / 每轮注入 / %% 掩盖正则」，配置与变量一律不动（B53-1） -->
-  <script src="属性生成.js?v=8861bcf0"></script>   <!-- 从人物词条正文生成「试打阵容那一行」的属性（拼提示 / 读回复 / 出行；不碰网络） -->
-  <script src="人物设定.js?v=8861bcf0"></script>   <!-- 人物战斗设定（Q17）：选人 → 装备/天赋/招式/功法/资质/属性，写进 战斗模组.队伍[] 条目；单位档案.建() 读它 -->
-  <script src="修仙学招作者.js?v=8861bcf0"></script>
-  <script src="战斗模组页.js?v=8861bcf0"></script>   <!-- 「战斗模组」页：模式 / 规则包 / 可改参数（从 可改接口 现取）/ 本卡队伍 / 试打；设置存 CONFIG.战斗模组 -->
-  <script src="心防.js?v=8861bcf0"></script>   <!-- 好感的门：进第 N 档要「好感够 且 心防够」；时间只能降低心防（熟悉），不能替代事件（打顶） -->
-  <script src="掉落判定.js?v=8861bcf0"></script>   <!-- 统一接口二期：卡数据字段白名单/类型/默认/版本/迁移（server/编译链共用） -->
-  <script src="修仙结束结算.js?v=8861bcf0"></script>
-  <script src="词条命名.js?v=8861bcf0"></script>   <!-- 统一接口二期：命名生成/解析/前缀（只产名字，存取走 词条接口） -->
-  <script src="体检注册表.js?v=8861bcf0"></script>   <!-- 统一接口三期：体检项/一键修注册中心（唯一真源） -->
-<script src="guide.js?v=8861bcf0"></script>
-<script src="timeline.js?v=8861bcf0"></script>
-<script src="eleckoi.js?v=8861bcf0"></script>
-<script src="theme.js?v=8861bcf0"></script>
-<script src="store.js?v=8861bcf0"></script>
-<script src="crop.js?v=8861bcf0"></script>
-<script src="media.js?v=8861bcf0"></script>
-<script src="背景条件编辑.js?v=8861bcf0"></script>
-<script src="天气规则编辑.js?v=8861bcf0"></script>
-<script src="节点背景绑定.js?v=8861bcf0"></script>
-<script src="场景音频面板.js?v=8861bcf0"></script>
-<script src="自动背景面板.js?v=8861bcf0"></script>
-<script src="code.js?v=8861bcf0"></script>
-<script src="脚本库页.js?v=8861bcf0"></script>
-<script src="code-ai.js?v=8861bcf0"></script>
-<script src="vars-simple.js?v=8861bcf0"></script>
-<script src="vars-detect.js?v=8861bcf0"></script>
-<script src="vars-ai.js?v=8861bcf0"></script>
-<script src="variables.js?v=8861bcf0"></script>
-<script src="变量就地表单.js?v=8861bcf0"></script>
-<script src="openings.js?v=8861bcf0"></script>
-<script src="regexlib.js?v=8861bcf0"></script>
-<script src="正则校验.js?v=8861bcf0"></script>   <!-- 正则体检：空式/写法/标志/编译/括号引用越界/作用对象/格式条，纯函数，页面进来就自动验 -->
-<script src="tavernconv.js?v=8861bcf0"></script>
-<script src="regex.js?v=8861bcf0"></script>
-  <script src="native-export.js?v=8861bcf0"></script>
-  <script src="出卡自检.js?v=8861bcf0"></script>   <!-- 出卡前自检：谁没立绘 / 缺哪些表情 / 哪些 CG 没绑（只读扫描 + 一键去补）；画在美化页交付区上方 -->
-  <script src="演出素材.js?v=8861bcf0"></script>   <!-- task-19：导图节点演出的已绑定素材 / say 格式词条自动写 / 保存流水线（体检 + 媒体正则） -->
-<script src="节点视频.js?v=8861bcf0"></script>   <!-- 2026-11-23：第四步导图实际节点就地添加事件视频（素材库/导入器复用；按真实节点 id 触发，非关键词） -->
-<script src="apps.js?v=8861bcf0"></script>
-<script src="aux-panel.js?v=8861bcf0"></script>
-<script src="data.js?v=8861bcf0"></script>
-<script src="storymap.js?v=8861bcf0"></script>
-<script src="导图任务选择.js?v=8861bcf0"></script>
-<script src="导图任务接线.js?v=8861bcf0"></script>
-<script src="导图词条计划.js?v=8861bcf0"></script>
-<script src="storymap-linked.js?v=8861bcf0"></script>
-  <script src="数值参数.js?v=8861bcf0"></script>   <!-- 生成物：改模型后重跑 tools/生成数值常量.mjs -->
-  <script src="数值体检.js?v=8861bcf0"></script>   <!-- 数值体检：数字全部读自数值参数.js（生成物） -->
-<script src="storymap-galgame.js?v=8861bcf0"></script>
-  <script src="galgame套件.js?v=8861bcf0"></script>   <!-- galgame 套装：状态栏 HUD / 场景切换 / 选项块 / 前端页（页面 CSS 自带在这一份里） -->
-<script src="词条接口.js?v=8861bcf0"></script>
-  <script src="变量接口.js?v=8861bcf0"></script>
-  <script src="人物词条规范.js?v=8861bcf0"></script>
-  <script src="提示词片段.js?v=8861bcf0"></script>
-  <script src="EJS接口.js?v=8861bcf0"></script>
-  <script src="事件正文规范.js?v=8861bcf0"></script>
-  <script src="标签规范.js?v=8861bcf0"></script>
-<script src="关系阶段.js?v=8861bcf0"></script>
-  <script src="日常模组页.js?v=8861bcf0"></script>   <!-- 日常模组页（galgame 专用）：主角属性 / NPC 标签绑定（只读设定库，不新建）/ AI 一键打标签 / 模型参数一键还原 / 强制格式体检；数据走 关系阶段 那一份 -->
-<script src="gal面板扩展.js?v=8861bcf0"></script>   <!-- galgame 套装扩展：设置菜单 / CG 图鉴库两块面板（GAL套件.扩展内建面板 的提供方） -->
-<script src="模板制作.js?v=8861bcf0"></script>   <!-- 模板制作页：五块模板的导入/装载/导出/预览/参数/素材/BGM/接口声明 + 套装库镜像 + 层级表 + 导图 CG 双向 -->   <!-- 2026-10-19：好感度阶段表现 —— 导图「数值与难度」里的入口 / 自绘对话框 / 六档结构化数据(CARDINFO) / 每轮注入 EJS 自动生成 / 体检项（只对 galgame 卡生效） -->
-<script src="notes.js?v=8861bcf0"></script>
-<script src="trash.js?v=8861bcf0"></script>
-<script src="sort.js?v=8861bcf0"></script>
-<script src="projects.js?v=8861bcf0"></script>
-<script src="make.js?v=8861bcf0"></script>
+  <script src="制卡依赖表.js?v=8e140958"></script>   <!-- 依赖表：每个功能做之前要查什么（只读判据，给助手体检用） -->
+  <script src="制卡百科.js?v=8e140958"></script>   <!-- 知识库：每个功能一条（问 / 关键词 / 答 / 例子 / 去哪），检索按关键词匹配，不调模型 -->
+  <script src="制卡助手编辑.js?v=8e140958"></script>
+  <script src="百科助手.js?v=8e140958"></script>   <!-- 界面：右侧常驻窄标签 + 340px 面板；答不出来明说「这个我还没有说明」 -->
+  <script src="造世界-事件.js?v=8e140958"></script>   <!-- 「造世界」的事件写回：click / change 两个委托 + 只经上下文读写的动作分支；零 DOM -->
+  <script src="造世界页.js?v=8e140958"></script>   <!-- 「造世界」页：三问向导 → 世界定义 → 编译成引擎认的包；带真引擎试打（程序算，AI 不参与） -->
+  <script src="战斗开关.js?v=8e140958"></script>   <!-- 战斗包 开/关：关掉只停用「规则词条 / 每轮注入 / %% 掩盖正则」，配置与变量一律不动（B53-1） -->
+  <script src="属性生成.js?v=8e140958"></script>   <!-- 从人物词条正文生成「试打阵容那一行」的属性（拼提示 / 读回复 / 出行；不碰网络） -->
+  <script src="人物设定.js?v=8e140958"></script>   <!-- 人物战斗设定（Q17）：选人 → 装备/天赋/招式/功法/资质/属性，写进 战斗模组.队伍[] 条目；单位档案.建() 读它 -->
+  <script src="修仙学招作者.js?v=8e140958"></script>
+  <script src="战斗模组页.js?v=8e140958"></script>   <!-- 「战斗模组」页：模式 / 规则包 / 可改参数（从 可改接口 现取）/ 本卡队伍 / 试打；设置存 CONFIG.战斗模组 -->
+  <script src="心防.js?v=8e140958"></script>   <!-- 好感的门：进第 N 档要「好感够 且 心防够」；时间只能降低心防（熟悉），不能替代事件（打顶） -->
+  <script src="掉落判定.js?v=8e140958"></script>   <!-- 统一接口二期：卡数据字段白名单/类型/默认/版本/迁移（server/编译链共用） -->
+  <script src="修仙结束结算.js?v=8e140958"></script>
+  <script src="词条命名.js?v=8e140958"></script>   <!-- 统一接口二期：命名生成/解析/前缀（只产名字，存取走 词条接口） -->
+  <script src="体检注册表.js?v=8e140958"></script>   <!-- 统一接口三期：体检项/一键修注册中心（唯一真源） -->
+<script src="guide.js?v=8e140958"></script>
+<script src="timeline.js?v=8e140958"></script>
+<script src="eleckoi.js?v=8e140958"></script>
+<script src="theme.js?v=8e140958"></script>
+<script src="store.js?v=8e140958"></script>
+<script src="crop.js?v=8e140958"></script>
+<script src="media.js?v=8e140958"></script>
+<script src="背景条件编辑.js?v=8e140958"></script>
+<script src="天气规则编辑.js?v=8e140958"></script>
+<script src="节点背景绑定.js?v=8e140958"></script>
+<script src="场景音频面板.js?v=8e140958"></script>
+<script src="自动背景面板.js?v=8e140958"></script>
+<script src="code.js?v=8e140958"></script>
+<script src="脚本库页.js?v=8e140958"></script>
+<script src="code-ai.js?v=8e140958"></script>
+<script src="vars-simple.js?v=8e140958"></script>
+<script src="vars-detect.js?v=8e140958"></script>
+<script src="vars-ai.js?v=8e140958"></script>
+<script src="variables.js?v=8e140958"></script>
+<script src="变量就地表单.js?v=8e140958"></script>
+<script src="openings.js?v=8e140958"></script>
+<script src="regexlib.js?v=8e140958"></script>
+<script src="正则校验.js?v=8e140958"></script>   <!-- 正则体检：空式/写法/标志/编译/括号引用越界/作用对象/格式条，纯函数，页面进来就自动验 -->
+<script src="tavernconv.js?v=8e140958"></script>
+<script src="regex.js?v=8e140958"></script>
+  <script src="native-export.js?v=8e140958"></script>
+  <script src="出卡自检.js?v=8e140958"></script>   <!-- 出卡前自检：谁没立绘 / 缺哪些表情 / 哪些 CG 没绑（只读扫描 + 一键去补）；画在美化页交付区上方 -->
+  <script src="演出素材.js?v=8e140958"></script>   <!-- task-19：导图节点演出的已绑定素材 / say 格式词条自动写 / 保存流水线（体检 + 媒体正则） -->
+<script src="节点视频.js?v=8e140958"></script>   <!-- 2026-11-23：第四步导图实际节点就地添加事件视频（素材库/导入器复用；按真实节点 id 触发，非关键词） -->
+<script src="apps.js?v=8e140958"></script>
+<script src="aux-panel.js?v=8e140958"></script>
+<script src="data.js?v=8e140958"></script>
+<script src="storymap.js?v=8e140958"></script>
+<script src="导图任务选择.js?v=8e140958"></script>
+<script src="导图任务接线.js?v=8e140958"></script>
+<script src="导图词条计划.js?v=8e140958"></script>
+<script src="storymap-linked.js?v=8e140958"></script>
+  <script src="数值参数.js?v=8e140958"></script>   <!-- 生成物：改模型后重跑 tools/生成数值常量.mjs -->
+  <script src="数值体检.js?v=8e140958"></script>   <!-- 数值体检：数字全部读自数值参数.js（生成物） -->
+<script src="storymap-galgame.js?v=8e140958"></script>
+  <script src="galgame套件.js?v=8e140958"></script>   <!-- galgame 套装：状态栏 HUD / 场景切换 / 选项块 / 前端页（页面 CSS 自带在这一份里） -->
+<script src="词条接口.js?v=8e140958"></script>
+  <script src="变量接口.js?v=8e140958"></script>
+  <script src="人物词条规范.js?v=8e140958"></script>
+  <script src="提示词片段.js?v=8e140958"></script>
+  <script src="EJS接口.js?v=8e140958"></script>
+  <script src="事件正文规范.js?v=8e140958"></script>
+  <script src="标签规范.js?v=8e140958"></script>
+<script src="关系阶段.js?v=8e140958"></script>
+  <script src="日常模组页.js?v=8e140958"></script>   <!-- 日常模组页（galgame 专用）：主角属性 / NPC 标签绑定（只读设定库，不新建）/ AI 一键打标签 / 模型参数一键还原 / 强制格式体检；数据走 关系阶段 那一份 -->
+<script src="gal面板扩展.js?v=8e140958"></script>   <!-- galgame 套装扩展：设置菜单 / CG 图鉴库两块面板（GAL套件.扩展内建面板 的提供方） -->
+<script src="模板制作.js?v=8e140958"></script>   <!-- 模板制作页：五块模板的导入/装载/导出/预览/参数/素材/BGM/接口声明 + 套装库镜像 + 层级表 + 导图 CG 双向 -->   <!-- 2026-10-19：好感度阶段表现 —— 导图「数值与难度」里的入口 / 自绘对话框 / 六档结构化数据(CARDINFO) / 每轮注入 EJS 自动生成 / 体检项（只对 galgame 卡生效） -->
+<script src="notes.js?v=8e140958"></script>
+<script src="trash.js?v=8e140958"></script>
+<script src="sort.js?v=8e140958"></script>
+<script src="projects.js?v=8e140958"></script>
+<script src="make.js?v=8e140958"></script>
 <!-- 「改了没应用」的离开提示（P3）：没有待应用时它同步放行，老行为不变 -->
-  <script src="待应用.js?v=8861bcf0"></script>
-  <script src="素材登记.js?v=8861bcf0"></script>
-  <script src="媒体清单.js?v=8861bcf0"></script>
-  <script src="素材选择器.js?v=8861bcf0"></script>   <!-- T25 4.5/5.5：共用素材选取器（事件视频 / 封面主图；卡内 ≤20MiB、角色库原片 ≤96MiB；绑定只写引用） -->
-<script src="媒体规范.js?v=8861bcf0"></script>   <!-- 统一接口二期：媒体代号 / mdc-/mstop- 生成器（唯一真源） -->   <!-- P25 媒体库 manifest（唯一真源，纯函数） -->
-  <script src="接口速查.js?v=8861bcf0"></script>   <!-- AI 接口速查：通用接口清单 + 当前卡的实际数据（纯函数，server 用 vm 桥加载同一份） -->
-  <script src="backups.js?v=8861bcf0"></script>   <!-- 工程备份：备份列表 / 预览清单 / 还原 -->
-  <script src="格式预览.js?v=8861bcf0"></script>   <!-- 设定库「按大类换填写框 + 实时只读格式预览」：填框自动拼出最终词条正文，预览与写盘同一个函数（B44） -->
-  <script src="入口接引.js?v=8861bcf0"></script>   <!-- 入口接引（B41）：首页「今天做哪种卡？」+ 做卡四步（建人物→传立绘→排剧情→出卡）+ 三句话原则；只画在制卡页顶部 -->
-  <script src="制作流程.js?v=8861bcf0"></script>
-  <script src="作品组合.js?v=8861bcf0"></script>
-  <script src="创建作品界面.js?v=8861bcf0"></script>
-  <script src="制作流程会话.js?v=8861bcf0"></script>
-  <script src="设定就地编辑.js?v=8861bcf0"></script>
-  <script src="制作流程界面.js?v=8861bcf0"></script>
-  <script src="制作流程工作台.js?v=8861bcf0"></script>
-  <script src="制作流程导航.js?v=8861bcf0"></script>
-  <script src="制作工作台接线.js?v=8861bcf0"></script>
-  <script src="制作教程.js?v=8861bcf0"></script>
-  <script src="本步教程界面.js?v=8861bcf0"></script>
-  <script src="素材绑定界面.js?v=8861bcf0"></script>
-  <script src="角色素材库页.js?v=8861bcf0"></script>
-  <script src="美化保存界面.js?v=8861bcf0"></script>
-  <script src="页面模板界面.js?v=8861bcf0"></script>
-  <script src="页面预览界面.js?v=8861bcf0"></script>
-  <script src="界面模板选择.js?v=8861bcf0"></script>
-  <script src="美化保存.js?v=8861bcf0"></script>
-  <script src="交付选择.js?v=8861bcf0"></script>
-  <script src="app.js?v=8861bcf0"></script>
-  <script src="手机帮助.js?v=8861bcf0"></script>   <!-- 作者端手机：把现有的 ? 说明改成可点按的底部说明卡 -->
-  <script src="支线库.js?v=8861bcf0"></script>   <!-- task-25 支线库：模板 / 创建向导 / 机会点（读 storymap 的 STORY 与 STORE） -->
-  <script src="素材库.js?v=8861bcf0"></script>   <!-- 设定库页「素材库」大模块：总览 / 未绑定 / 分类 / 落点 / 行内绑定与解绑 / 一键更新正则（task-17 · task-18） -->
-  <script src="素材词条.js?v=8861bcf0"></script>   <!-- task-18：绑定素材 → 卡内「素材词条」（concept/code；复制冻结；解绑不删词条） -->
-  <script src="变量演出.js?v=8861bcf0"></script>   <!-- 变量触发演出：条件→动作→素材→时机→重复；数据存 n.变量触发[]，随导图进 graph，前端每屏程序判定 -->
-<script src="素材触发.js?v=8861bcf0"></script>   <!-- task-22：右栏「素材触发」面板 + 引用体检（代号 / say / 决裂亲密 / 机会点；纯函数，跑体检 接入） -->
-  <script src="主题模板.js?v=8861bcf0"></script>   <!-- T-33：七模板唯一注册表（studio / pokemon / 修仙 / 通用 / Gal×3）；只描述，不画 UI -->
-  <script src="制作区.js?v=8861bcf0"></script>   <!-- task-20：美化页「制作区」—— 先定模板再绑素材；模板未定冻结绑定；文件型进前端 / 链接型进正则 -->
-  <script src="玩家侧.js?v=8861bcf0"></script>   <!-- 玩家侧（B16）：这张卡里玩家能改什么/看到什么/哪项改了没用（美化页顶部那块） -->
-  <script src="玩家页.js?v=8861bcf0"></script>   <!-- 玩家页（B38）：三张开关大卡 / 背景·BGM 直连 / ＋新建页面 / 分组一键全装全卸 / 小白 DIY 三档（美化页顶部那块） -->
+  <script src="待应用.js?v=8e140958"></script>
+  <script src="素材登记.js?v=8e140958"></script>
+  <script src="媒体清单.js?v=8e140958"></script>
+  <script src="素材选择器.js?v=8e140958"></script>   <!-- T25 4.5/5.5：共用素材选取器（事件视频 / 封面主图；卡内 ≤20MiB、角色库原片 ≤96MiB；绑定只写引用） -->
+<script src="媒体规范.js?v=8e140958"></script>   <!-- 统一接口二期：媒体代号 / mdc-/mstop- 生成器（唯一真源） -->   <!-- P25 媒体库 manifest（唯一真源，纯函数） -->
+  <script src="接口速查.js?v=8e140958"></script>   <!-- AI 接口速查：通用接口清单 + 当前卡的实际数据（纯函数，server 用 vm 桥加载同一份） -->
+  <script src="backups.js?v=8e140958"></script>   <!-- 工程备份：备份列表 / 预览清单 / 还原 -->
+  <script src="格式预览.js?v=8e140958"></script>   <!-- 设定库「按大类换填写框 + 实时只读格式预览」：填框自动拼出最终词条正文，预览与写盘同一个函数（B44） -->
+  <script src="入口接引.js?v=8e140958"></script>   <!-- 入口接引（B41）：首页「今天做哪种卡？」+ 做卡四步（建人物→传立绘→排剧情→出卡）+ 三句话原则；只画在制卡页顶部 -->
+  <script src="制作流程.js?v=8e140958"></script>
+  <script src="作品组合.js?v=8e140958"></script>
+  <script src="创建作品界面.js?v=8e140958"></script>
+  <script src="制作流程会话.js?v=8e140958"></script>
+  <script src="设定就地编辑.js?v=8e140958"></script>
+  <script src="制作流程界面.js?v=8e140958"></script>
+  <script src="制作流程工作台.js?v=8e140958"></script>
+  <script src="制作流程导航.js?v=8e140958"></script>
+  <script src="制作工作台接线.js?v=8e140958"></script>
+  <script src="制作教程.js?v=8e140958"></script>
+  <script src="本步教程界面.js?v=8e140958"></script>
+  <script src="素材绑定界面.js?v=8e140958"></script>
+  <script src="角色素材库页.js?v=8e140958"></script>
+  <script src="美化保存界面.js?v=8e140958"></script>
+  <script src="页面模板界面.js?v=8e140958"></script>
+  <script src="页面预览界面.js?v=8e140958"></script>
+  <script src="界面模板选择.js?v=8e140958"></script>
+  <script src="美化保存.js?v=8e140958"></script>
+  <script src="交付选择.js?v=8e140958"></script>
+  <script src="app.js?v=8e140958"></script>
+  <script src="手机帮助.js?v=8e140958"></script>   <!-- 作者端手机：把现有的 ? 说明改成可点按的底部说明卡 -->
+  <script src="支线库.js?v=8e140958"></script>   <!-- task-25 支线库：模板 / 创建向导 / 机会点（读 storymap 的 STORY 与 STORE） -->
+  <script src="素材库.js?v=8e140958"></script>   <!-- 设定库页「素材库」大模块：总览 / 未绑定 / 分类 / 落点 / 行内绑定与解绑 / 一键更新正则（task-17 · task-18） -->
+  <script src="素材词条.js?v=8e140958"></script>   <!-- task-18：绑定素材 → 卡内「素材词条」（concept/code；复制冻结；解绑不删词条） -->
+  <script src="变量演出.js?v=8e140958"></script>   <!-- 变量触发演出：条件→动作→素材→时机→重复；数据存 n.变量触发[]，随导图进 graph，前端每屏程序判定 -->
+<script src="素材触发.js?v=8e140958"></script>   <!-- task-22：右栏「素材触发」面板 + 引用体检（代号 / say / 决裂亲密 / 机会点；纯函数，跑体检 接入） -->
+  <script src="主题模板.js?v=8e140958"></script>   <!-- T-33：七模板唯一注册表（studio / pokemon / 修仙 / 通用 / Gal×3）；只描述，不画 UI -->
+  <script src="制作区.js?v=8e140958"></script>   <!-- task-20：美化页「制作区」—— 先定模板再绑素材；模板未定冻结绑定；文件型进前端 / 链接型进正则 -->
+  <script src="玩家侧.js?v=8e140958"></script>   <!-- 玩家侧（B16）：这张卡里玩家能改什么/看到什么/哪项改了没用（美化页顶部那块） -->
+  <script src="玩家页.js?v=8e140958"></script>   <!-- 玩家页（B38）：三张开关大卡 / 背景·BGM 直连 / ＋新建页面 / 分组一键全装全卸 / 小白 DIY 三档（美化页顶部那块） -->
 <script>
 /* ============================================================
    **自动跟上更新。**

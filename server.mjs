@@ -861,17 +861,19 @@ async function 调模型(cfg, 消息, 温度, 上限, 超时, 信号) {
   if (安) {
     var 系统们 = 消息.filter(function (m) { return m && m.role === 'system' }).map(function (m) { return String(m.content || '') }).join(String.fromCharCode(10))
     var 对话们 = 消息.filter(function (m) { return m && m.role !== 'system' }).map(function (m) { return { role: m.role === 'assistant' ? 'assistant' : 'user', content: (Array.isArray(m.content) ? m.content : String(m.content || '')) } })
-    var 思考预算表 = { low: 2048, medium: 6144, high: 12288 }
+    var 思考预算表 = { minimal: 1024, low: 2048, medium: 6144, high: 12288, xhigh: 20480, max: 32768 }
     var 思考预算 = 思考预算表[思考档] || 0
     if (思考预算 > 0) {
       体 = { model: 模型, max_tokens: Math.min(Math.max(上限 || 8192, 思考预算 + 4096), 384000), messages: 对话们, thinking: { type: 'enabled', budget_tokens: 思考预算 } }
-    } else {
+    } else if (思考档 === 'off' || 思考档 === 'none' || 思考档 === 'disabled') {
       体 = { model: 模型, max_tokens: Math.min(上限 || 8192, 384000), temperature: (温度 == null ? 0.3 : Number(温度)), messages: 对话们, thinking: { type: 'disabled' } }
+    } else {
+      体 = { model: 模型, max_tokens: Math.min(上限 || 8192, 384000), temperature: (温度 == null ? 0.3 : Number(温度)), messages: 对话们 }
     }
     if (系统们) 体.system = 系统们
   } else {
     体 = { model: 模型, messages: 消息, temperature: (温度 == null ? 0.3 : Number(温度)), max_tokens: 上限 || undefined, stream: cfg.流式 === true }
-    if (思考档 === 'low' || 思考档 === 'medium' || 思考档 === 'high') {
+    if (思考档 && 思考档 !== 'off' && 思考档 !== 'none' && 思考档 !== 'disabled') {
       体.reasoning_effort = 思考档
     }
     if (体.stream) 体.stream_options = { include_usage: true }
@@ -884,9 +886,10 @@ async function 调模型(cfg, 消息, 温度, 上限, 超时, 信号) {
   let r = await fetch(url, { method: 'POST', headers: 头, body: JSON.stringify(体), signal: 控 })
   if (r.ok && 体.stream && r.headers.get('content-type')?.includes('text/event-stream')) return 读取兼容模型流(r, 模型)
   let 文 = await r.text()
-  /* 有的兼容端点不认 thinking 字段 —— 400 且提到 thinking/unknown 就去掉再试 */
-  if (!r.ok && /thinking|unknown|invalid/i.test(文) && 体.thinking) {
+  /* 有的兼容端点不认 thinking 或 reasoning_effort 字段 —— 400 时自动剥离重试一次 */
+  if (!r.ok && /thinking|reasoning|effort|unknown|invalid|unsupported/i.test(文) && (体.thinking || 体.reasoning_effort)) {
     delete 体.thinking
+    delete 体.reasoning_effort
     r = await fetch(url, { method: 'POST', headers: 头, body: JSON.stringify(体), signal: 控 })
     文 = await r.text()
   }
@@ -18615,7 +18618,7 @@ async function 助手兼容模型目录(cfg) {
 
       async function 读原生助手目录() {
         try {
-          const 回 = await 调角色资产桥('/assistant-models', {}, 8000)
+          const 回 = await 调角色资产桥('/assistant-models', {}, 15000)
           if (!回 || 回.ok !== true || !Array.isArray(回.models)) {
             return { ok: false, 原因: String((回 && (回.错误 || 回.error || 回.message || 回.原因)) || '原生模型目录不可用') }
           }

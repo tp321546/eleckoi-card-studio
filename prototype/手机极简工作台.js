@@ -73,7 +73,9 @@
     var opt = { method: method || 'GET', headers: { 'content-type': 'application/json' }, cache: 'no-store' };
     if (body !== undefined) opt.body = JSON.stringify(body);
     return fetch(url, opt).then(function (r) {
-      return r.json().catch(function () { return { ok: false, error: 'HTTP ' + r.status }; });
+      return r.json().catch(function () { return { ok: false, error: '服务返回异常（HTTP ' + r.status + '）' }; });
+    }).catch(function () {
+      return { ok: false, error: '连接工作台失败，请确认 ElecKoi 在前台并刷新重试' };
     });
   }
 
@@ -85,15 +87,22 @@
       .replace(/"/g, '&quot;');
   }
 
-  function loadModels() {
+  function loadModels(showFeedback) {
     return api('/api/mobile/models', 'GET').then(function (d) {
-      if (!d || !d.ok) return;
+      if (!d || !d.ok) {
+        if (showFeedback) showToast((d && d.error) || '刷新模型失败，请稍后重试');
+        return;
+      }
       state.models = d.models || [];
       state.selectedModel = d.selected || null;
       state.hostOk = !!d.hostOk;
       state.hostError = d.hostError || '';
       render();
-    }).catch(function () {});
+      if (showFeedback) {
+        var ch = (state.selectedModel && state.selectedModel.channel === 'host') ? 'DSH 宿主' : '兼容直连';
+        showToast('已同步 ' + state.models.length + ' 个模型（' + ch + '）');
+      }
+    });
   }
 
   function selectModel(provider, model, thinking) {
@@ -107,6 +116,8 @@
         state.models = d.models || state.models;
         state.selectedModel = d.selected || state.selectedModel;
         render();
+      } else {
+        showToast((d && d.error) || '切换模型或思考等级失败，请刷新重试');
       }
     });
   }
@@ -343,9 +354,11 @@
       return '<optgroup label="' + esc(g.label) + '">' + inner + '</optgroup>';
     }).join('');
 
-    var pill = sel
-      ? '<span class="ms-status-pill ok">● 已同步 DSH 模型</span>'
-      : '<span class="ms-status-pill warn">● 未配置模型</span>';
+    var pill = !sel
+      ? '<span class="ms-status-pill warn">● 未配置模型</span>'
+      : (sel.channel === 'host'
+        ? '<span class="ms-status-pill ok">● 已连 DSH 宿主</span>'
+        : '<span class="ms-status-pill warn" title="' + esc(state.hostError || '当前走本地配置直连通道') + '">● 兼容直连模式</span>');
 
     var rawOpts = (sel && Array.isArray(sel.thinkingOptions)) ? sel.thinkingOptions : [];
     var thinkOptions = rawOpts.map(function (o) {
@@ -489,7 +502,7 @@
     if (job.status === 'done' && job.resultProject) {
       var rp = job.resultProject;
       var st = rp.stats || {};
-      doneHtml = '<section class="ms-card" style="border-color:#2f5e4e;background:#fafdfb">' +
+      doneHtml = '<section class="ms-card" style="border-color:#c7d2fe;background:#fafbff">' +
         '<div class="ms-card-title"><span>🎉 成卡已就绪：' + esc(rp.workName) + '</span><span class="ms-status-pill ok">' + (rp.mode === 'create_new_world' ? '全新世界' : '世界扩展') + '</span></div>' +
         '<div class="ms-stats">' +
           '<span class="ms-stat">职业 ' + (st.职业 || 0) + '</span>' +
@@ -504,7 +517,7 @@
         '<button type="button" id="ms-import-new-make" class="ms-btn-primary"' + (state.importingMake ? ' disabled' : '') + '>' +
           (state.importingMake ? '⏳ 正在导入 ElecKoi…' : '📥 一键导入到 ElecKoi 角色') +
         '</button>' +
-        (job.importedCharacter ? '<div style="margin-top:8px;font-size:12px;color:#166534;font-weight:600">✅ 已成功导入为新角色：「' + esc(job.importedCharacter.name) + '」</div>' : '') +
+        (job.importedCharacter ? '<div style="margin-top:8px;font-size:12px;color:#3b52d9;font-weight:600">✅ 已成功导入为新角色：「' + esc(job.importedCharacter.name) + '」</div>' : '') +
         '<div class="ms-btn-row">' +
           '<button type="button" id="ms-goto-edit-after-make" class="ms-btn-secondary">💬 用 AI 继续微调</button>' +
           '<button type="button" id="ms-reset-job-done" class="ms-btn-secondary">✨ 再做一张新卡</button>' +
@@ -585,7 +598,7 @@
           (state.chatBusy ? '⏳ AI 正在修改卡片…' : '✨ 发送给 AI 修改') +
         '</button>' +
       '</section>' +
-      '<section class="ms-card" style="border-color:#2f5e4e;background:#fafdfb">' +
+      '<section class="ms-card" style="border-color:#c7d2fe;background:#fafbff">' +
         '<div class="ms-card-title"><span>📥 安全保存回 ElecKoi</span><span class="ms-safe-badge">另存为新角色 · 不覆盖原卡</span></div>' +
         '<input id="ms-import-name-edit" class="ms-input" value="' + esc(state.importNameEdit) + '" placeholder="输入新角色名称">' +
         '<button type="button" id="ms-import-new-edit" class="ms-btn-primary"' + (state.importingEdit ? ' disabled' : '') + '>' +
@@ -674,7 +687,7 @@
       if (parts.length === 2) selectModel(parts[0], parts[1]);
     });
     var mRef = shell.querySelector('#ms-model-refresh');
-    if (mRef) mRef.addEventListener('click', function () { loadModels(); showToast('已刷新 DSH 模型与思考档位'); });
+    if (mRef) mRef.addEventListener('click', function () { loadModels(true); });
 
     shell.querySelectorAll('.ms-think-btn').forEach(function (btn) {
       btn.addEventListener('click', function () {

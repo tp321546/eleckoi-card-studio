@@ -72,8 +72,21 @@ function 匹配模型思考档(modelInfo, requested) {
 }
 
 function 判直连兜底思考能力() {
-  // 直连 OpenAI 兼容通道无宿主 resolveModelInfo，不猜测硬造假档位，由用户可选「默认」
-  return { supportsThinking: false, defaultThinking: '', thinkingOptions: [] }
+  // 直连 OpenAI/Anthropic 兼容通道无宿主 resolveModelInfo，提供标准兼容思考档位；
+  // 若上游端点不识别 reasoning_effort / thinking，server.mjs 调模型() 会自动剥离并无缝重试
+  return {
+    supportsThinking: true,
+    defaultThinking: '',
+    thinkingSource: 'compat',
+    thinkingOptions: [
+      { id: '', label: '默认' },
+      { id: 'off', label: '关闭' },
+      { id: 'low', label: 'Low' },
+      { id: 'medium', label: 'Medium' },
+      { id: 'high', label: 'High' },
+      { id: 'max', label: 'Max' },
+    ],
+  }
 }
 
 function 分类错因(err) {

@@ -129,14 +129,22 @@ export function createAssistantRoutes({
 
     for (const provider of providers) {
       const providerId = idOf(provider, 'provider')
-      if (!providerId) throw fail(502, '宿主模型目录缺少 provider')
+      if (!providerId) continue
 
-      const models = listOf(await bound.listModels(providerId), 'models')
-      if (!models) throw fail(502, '宿主模型目录格式无效')
+      let models = null
+      try {
+        models = listOf(await Promise.race([
+          Promise.resolve(bound.listModels(providerId)),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('listModels timeout')), 4000)),
+        ]), 'models')
+      } catch {
+        continue
+      }
+      if (!models) continue
 
       for (const model of models) {
         const modelId = idOf(model, 'model')
-        if (!modelId) throw fail(502, '宿主模型目录缺少 model')
+        if (!modelId) continue
 
         const key = JSON.stringify([providerId, modelId])
         if (seen.has(key)) continue
@@ -147,15 +155,24 @@ export function createAssistantRoutes({
     }
 
     const canResolve = typeof bound.resolveModelInfo === 'function'
-    const resolvedInfos = canResolve
-      ? await Promise.all(rawEntries.map(async ({ providerId, modelId }) => {
+    const resolvedInfos = new Array(rawEntries.length).fill(null)
+    if (canResolve && rawEntries.length) {
+      const batchSize = 12
+      for (let start = 0; start < rawEntries.length; start += batchSize) {
+        const slice = rawEntries.slice(start, start + batchSize)
+        const batch = await Promise.all(slice.map(async ({ providerId, modelId }) => {
           try {
-            return await bound.resolveModelInfo(providerId, modelId)
+            return await Promise.race([
+              Promise.resolve(bound.resolveModelInfo(providerId, modelId)),
+              new Promise(resolve => setTimeout(() => resolve(null), 1800)),
+            ])
           } catch {
             return null
           }
         }))
-      : rawEntries.map(() => null)
+        for (let j = 0; j < batch.length; j++) resolvedInfos[start + j] = batch[j]
+      }
+    }
 
     const result = []
     for (let i = 0; i < rawEntries.length; i++) {
