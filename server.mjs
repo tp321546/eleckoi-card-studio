@@ -11415,7 +11415,7 @@ function encodeCardPayload(card) {
    （96 MB），这里跟着来 —— 两边收得下、收不下的卡是同一批。
    ============================================================ */
 const 解压上限 = 96 * 1024 * 1024
-const 角色资源解包上限 = 320 * 1024 * 1024
+const 角色资源解包上限 = 640 * 1024 * 1024
 function decodeCardPayload(text) {
   let 解
   try {
@@ -14452,8 +14452,8 @@ const 体上限 = {
   /* 平时：卡名、条目正文、参数、正则 —— 这些都小。
      32 MB 是「一个作者不太可能真传这么多文本」和「别太抠」之间的中间值。 */
   普通: 32 * 1024 * 1024,
-  /* 导卡 / 传图：base64 膨胀后要装得下 96 MB 的卡（= 128 MB 字符串）。 */
-  文件: 160 * 1024 * 1024,
+  /* 导卡 / 传图：放宽上限以兼容大中型卡的旧 Base64 调用（大卡优先走本地临时 zipPath 零拷贝通道）。 */
+  文件: 320 * 1024 * 1024,
   /* 兼容旧工作数据上传调用的 Base64 JSON 外壳：新工作台走独立二进制上限。 */
   工程包: 320 * 1024 * 1024
 }
@@ -15210,11 +15210,21 @@ async function 调角色资产桥(path, payload, timeoutMs = 120000) {
   return data
 }
 
-async function 读宿主角色归档(characterId, timeoutMs) {
-  const data = await 调角色资产桥('/native-readback', { characterId }, timeoutMs)
-  const bytes = Buffer.from(data.base64, 'base64')
-  if (!bytes.length || bytes.toString('base64') !== data.base64) throw new Error('宿主角色包编码无效')
-  return { bytes, card:readCharacterBundle(解一个包(bytes, 角色资源解包上限)),portraitRefs:data.portraitRefs }
+async function 读宿主角色归档(characterId, timeoutMs = 180000) {
+  const data = await 调角色资产桥('/native-readback', { characterId, asFile: true }, timeoutMs)
+  let bytes
+  if (typeof data?.zipPath === 'string' && data.zipPath) {
+    try {
+      bytes = readFileSync(data.zipPath)
+    } finally {
+      try { unlinkSync(data.zipPath) } catch {}
+    }
+    if (!bytes.length || bytes.readUInt32LE(0) !== 0x04034b50) throw new Error('宿主角色包不是有效 ZIP')
+  } else {
+    bytes = Buffer.from(String(data?.base64 || ''), 'base64')
+    if (!bytes.length || bytes.toString('base64') !== data.base64) throw new Error('宿主角色包编码无效')
+  }
+  return { bytes, card: readCharacterBundle(解一个包(bytes, 角色资源解包上限)), portraitRefs: data.portraitRefs }
 }
 
 async function 读宿主角色包(characterId, timeoutMs) {
@@ -16886,6 +16896,21 @@ if (path === '/api/tavern-regex') {
             if (replay) return json(res, replay.ok ? 200 : 409, replay)
           }
           let cardIn = body && body.card ? body.card : null
+          if (!cardIn && typeof body?.zipPath === 'string' && body.zipPath.trim()) {
+            const tmpRoot = resolve(os.tmpdir())
+            const projRoot = resolve(HERE, 'projects')
+            const fullZipPath = resolve(body.zipPath)
+            const norm = s => (process.platform === 'win32' ? s.toLowerCase() : s)
+            const inSafeRoot = norm(fullZipPath).startsWith(norm(tmpRoot + sep)) || norm(fullZipPath).startsWith(norm(projRoot + sep))
+            if (!inSafeRoot || !fullZipPath.toLowerCase().endsWith('.zip') || !existsSync(fullZipPath)) {
+              return json(res, 400, { ok: false, error: '本地角色卡临时包路径无效或不存在' })
+            }
+            const rawZip = readFileSync(fullZipPath)
+            if (rawZip.length < 4 || rawZip.readUInt32LE(0) !== 0x04034b50) {
+              return json(res, 400, { ok: false, error: '本地角色卡临时包不是有效 ZIP 文件' })
+            }
+            cardIn = readCharacterBundle(解一个包(rawZip, 角色资源解包上限))
+          }
           if (!cardIn && body?.zip) {
             cardIn = readCharacterBundle(解一个包(Buffer.from(String(body.zip), 'base64'), 角色资源解包上限))
           }
@@ -19063,25 +19088,41 @@ async function 助手兼容模型目录(cfg) {
                 throw e
               }
             },
-            importCardIntoNewProject: async (zipBuf, meta = {}) => {
+            importCardIntoNewProject: async (zipOrPath, meta = {}) => {
               const addr = server.address()
               const listenPort = (addr && typeof addr === 'object' && addr.port) ? addr.port : PORT
-              const r = await fetch(`http://127.0.0.1:${listenPort}/api/import`, {
-                method: 'POST',
-                headers: { 'content-type': 'application/json', origin: `http://127.0.0.1:${listenPort}` },
-                body: JSON.stringify({ zip: zipBuf.toString('base64'), 到哪: '新工程', commit: true }),
-              })
-              const resJson = await r.json().catch(() => null)
-              if (!r.ok || !resJson?.ok) {
-                throw new Error(resJson?.error || ('无损导入新工程失败（HTTP ' + r.status + '）'))
+              let tempCreated = ''
+              let zipPath = ''
+              if (typeof zipOrPath === 'string') {
+                zipPath = zipOrPath
+              } else if (Buffer.isBuffer(zipOrPath) || zipOrPath instanceof Uint8Array) {
+                tempCreated = join(os.tmpdir(), `eleckoi-imp-${randomUUID()}.zip`)
+                writeFileSync(tempCreated, zipOrPath)
+                zipPath = tempCreated
+              } else {
+                throw new Error('缺少角色卡 ZIP 数据')
               }
-              const projName = resJson.工程 || resJson.工程名 || resJson.project || PROJ_NAME
-              if (projName && projName !== PROJ_NAME) 绑路径(projName)
-              return {
-                projectName: PROJ_NAME,
-                projectDir: PROJECT,
-                vaultDir: VAULT,
-                cardName: (readJson(CARDJSON, {}) || {}).name || meta.sourceName || PROJ_NAME,
+              try {
+                const r = await fetch(`http://127.0.0.1:${listenPort}/api/import`, {
+                  method: 'POST',
+                  headers: { 'content-type': 'application/json', origin: `http://127.0.0.1:${listenPort}` },
+                  body: JSON.stringify({ zipPath, 到哪: '新工程', commit: true }),
+                  signal: AbortSignal.timeout(180000),
+                })
+                const resJson = await r.json().catch(() => null)
+                if (!r.ok || !resJson?.ok) {
+                  throw new Error(resJson?.error || ('无损导入新工程失败（HTTP ' + r.status + '）'))
+                }
+                const projName = resJson.工程 || resJson.工程名 || resJson.project || PROJ_NAME
+                if (projName && projName !== PROJ_NAME) 绑路径(projName)
+                return {
+                  projectName: PROJ_NAME,
+                  projectDir: PROJECT,
+                  vaultDir: VAULT,
+                  cardName: (readJson(CARDJSON, {}) || {}).name || meta.sourceName || PROJ_NAME,
+                }
+              } finally {
+                if (tempCreated) { try { unlinkSync(tempCreated) } catch {} }
               }
             },
             exportCurrentProjectAsNativeZip: async () => {

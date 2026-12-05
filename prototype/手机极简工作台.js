@@ -48,6 +48,7 @@
     bridgeError: '',
     selectedCharId: '',
     loadedProject: null,
+    loadingChar: false,
     diagnosis: null,
     diagnosing: false,
     chatMessages: [],
@@ -62,11 +63,12 @@
   var pollTimer = null;
   var toastTimer = null;
 
-  function showToast(msg) {
+  function showToast(msg, durationMs) {
     state.toast = String(msg || '');
     render();
     if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { state.toast = ''; render(); }, 3200);
+    var ms = typeof durationMs === 'number' ? durationMs : (state.toast.length > 20 || /失败|错误|无效|异常|超过|上限|不符合/.test(state.toast) ? 5500 : 3200);
+    toastTimer = setTimeout(function () { state.toast = ''; render(); }, ms);
   }
 
   function api(url, method, body) {
@@ -233,12 +235,15 @@
   }
 
   function onLoadCharacter() {
+    if (state.loadingChar || state.diagnosing) return;
     if (!state.selectedCharId) { showToast('请先选择一张 ElecKoi 角色卡'); return; }
-    state.diagnosing = true;
+    state.loadingChar = true;
+    state.diagnosing = false;
     state.diagnosis = null;
     state.chatMessages = [];
     render();
     api('/api/mobile/characters/load', 'POST', { characterId: state.selectedCharId }).then(function (d) {
+      state.loadingChar = false;
       if (!d || !d.ok) {
         state.diagnosing = false;
         showToast((d && d.error) || '读取角色卡失败');
@@ -572,8 +577,8 @@
         '</select>' +
         '<button type="button" id="ms-char-refresh" class="ms-btn-ghost">刷新</button>' +
       '</div>' +
-      '<button type="button" id="ms-char-load" class="ms-btn-primary"' + (!state.characters.length || state.diagnosing ? ' disabled' : '') + '>' +
-        (state.diagnosing ? '⏳ 正在读取并 AI 体检…' : '🩺 读取此卡并生成 AI 诊断方框') +
+      '<button type="button" id="ms-char-load" class="ms-btn-primary"' + (!state.characters.length || state.loadingChar || state.diagnosing ? ' disabled' : '') + '>' +
+        (state.loadingChar ? '⏳ 正在从 ElecKoi 读取角色卡（大卡约需数秒）…' : (state.diagnosing ? '⏳ 正在做硬体检与 AI 诊断…' : '🩺 读取此卡并生成 AI 诊断方框')) +
       '</button>' +
     '</section>';
 

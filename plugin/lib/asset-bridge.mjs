@@ -1,12 +1,26 @@
 import { createServer } from 'node:http'
-import { createHash, randomBytes } from 'node:crypto'
-import { hostname } from 'node:os'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { hostname, tmpdir } from 'node:os'
+import { join, resolve, sep } from 'node:path'
 import { 可更新原生前端, 更新原生前端 } from './native-frontends.mjs'
 import { 可更新原生配置, 更新原生配置 } from './native-config.mjs'
 import { 可更新原生素材, 更新原生素材 } from './native-assets.mjs'
 import { 头像槽引用, 更新原生头像 } from './native-portraits.mjs'
 
-const maxArchiveBytes = 96 * 1024 * 1024
+/* 支持大型多立绘/多音频 Galgame 卡（如晴窗广播部 ~300 MB）：单包上限放宽至 512 MB */
+const maxArchiveBytes = 512 * 1024 * 1024
+const maxBase64BodyBytes = Math.ceil(maxArchiveBytes / 3) * 4 + 8 * 1024 * 1024
+const bridgeTempPrefix = 'eleckoi-bridge-'
+
+function isSafeBridgeTempZip(p) {
+  if (typeof p !== 'string' || !p.trim()) return false
+  const root = resolve(tmpdir())
+  const full = resolve(p)
+  const norm = s => (process.platform === 'win32' ? s.toLowerCase() : s)
+  if (!norm(full).startsWith(norm(root + sep))) return false
+  return full.toLowerCase().endsWith('.zip') && existsSync(full)
+}
 
 function supportsNativeImport(characters, product) {
   const productData = product || characters?.productData
@@ -63,15 +77,27 @@ async function updateNativeProfile(characters, input) {
 async function importNativeArchive(characters, input, product) {
   const rejected = error => ({ status: 'rejected', error })
   if (!supportsNativeImport(characters, product)) return rejected('当前宿主未提供完整的角色卡导入接口')
-  const { displayName, base64 } = input ?? {}
-  if (typeof displayName !== 'string' || displayName.length > 240 || !/^[^\\/\u0000-\u001f]+\.zip$/iu.test(displayName) ||
-      typeof base64 !== 'string' || base64.length > Math.ceil(maxArchiveBytes / 3) * 4) {
-    return rejected('角色卡 ZIP 文件名或大小无效')
+  const { displayName, base64, zipPath } = input ?? {}
+  if (typeof displayName !== 'string' || displayName.length > 240 || !/^[^\\/\u0000-\u001f]+\.zip$/iu.test(displayName)) {
+    return rejected('角色卡 ZIP 文件名无效')
   }
-  const bytes = Buffer.from(base64, 'base64')
-  if (bytes.length < 4 || bytes.length > maxArchiveBytes || bytes.readUInt32LE() !== 0x04034b50 ||
-      bytes.toString('base64') !== base64) {
-    return rejected('角色卡不是有效的 ZIP 上传数据')
+  let bytes
+  let b64 = base64
+  if (typeof zipPath === 'string' && zipPath) {
+    if (!isSafeBridgeTempZip(zipPath)) return rejected('本地角色卡临时包路径无效或不存在')
+    bytes = readFileSync(zipPath)
+    if (bytes.length < 4 || bytes.length > maxArchiveBytes || bytes.readUInt32LE() !== 0x04034b50) {
+      return rejected(`角色卡 ZIP 无效或超过上限（${(bytes.length / 1024 / 1024).toFixed(1)} MB / 上限 ${Math.round(maxArchiveBytes / 1024 / 1024)} MB）`)
+    }
+  } else {
+    if (typeof base64 !== 'string' || base64.length > Math.ceil(maxArchiveBytes / 3) * 4) {
+      return rejected(`角色卡 ZIP 大小超过上限（上限 ${Math.round(maxArchiveBytes / 1024 / 1024)} MB）`)
+    }
+    bytes = Buffer.from(base64, 'base64')
+    if (bytes.length < 4 || bytes.length > maxArchiveBytes || bytes.readUInt32LE() !== 0x04034b50 ||
+        bytes.toString('base64') !== base64) {
+      return rejected('角色卡不是有效的 ZIP 上传数据')
+    }
   }
 
   let token
@@ -81,7 +107,8 @@ async function importNativeArchive(characters, input, product) {
     if (typeof productData?.prepareCharacterImports === 'function') {
       preview = await productData.prepareCharacterImports([{ displayName, bytes }], 'eleckoi')
     } else {
-      const raw = await characters.prepareImport([{ displayName, mimeType: 'application/zip', base64 }], 'eleckoi')
+      if (typeof b64 !== 'string') b64 = bytes.toString('base64')
+      const raw = await characters.prepareImport([{ displayName, mimeType: 'application/zip', base64: b64 }], 'eleckoi')
       if (raw && typeof raw[Symbol.asyncIterator] === 'function') {
         for await (const ev of raw) {
           if (ev && typeof ev === 'object') {
@@ -178,7 +205,7 @@ export function createAssetBridge({ assistantNative = null } = {}) {
       let size = 0
       for await (const chunk of request) {
         size += chunk.length
-        if (size > 135 * 1024 * 1024) return send(413, { ok: false, error: '视频超过工作台上传上限' })
+        if (size > maxBase64BodyBytes) return send(413, { ok: false, error: '上传包超过工作台上限（512 MB）' })
         chunks.push(chunk)
       }
       const input = JSON.parse(Buffer.concat(chunks).toString('utf8'))
@@ -247,7 +274,7 @@ export function createAssetBridge({ assistantNative = null } = {}) {
         } finally { importing = false }
       }
       if (request.url === '/native-readback') {
-        const { characterId } = input ?? {}
+        const { characterId, asFile } = input ?? {}
         if (typeof characterId !== 'string' || !/^[\w-]{1,200}$/u.test(characterId)) {
           return send(400, { ok: false, error: '角色编号无效' })
         }
@@ -263,11 +290,26 @@ export function createAssetBridge({ assistantNative = null } = {}) {
             } catch {}
           })(),
         ])
-        if (bundle?.mimeType !== 'application/zip' || typeof bundle.base64 !== 'string' ||
-            !bundle.base64 || bundle.base64.length > Math.ceil(maxArchiveBytes / 3) * 4) {
-          return send(422, { ok: false, error: '宿主返回的角色配置包格式或大小不符合要求' })
+        const mime = String(bundle?.mimeType || '')
+        const okMime = mime === 'application/zip' || mime === 'application/x-zip-compressed' || mime === 'application/octet-stream' || !mime
+        const rawBytes = (bundle?.bytes instanceof Uint8Array || Buffer.isBuffer(bundle?.bytes)) ? Buffer.from(bundle.bytes) : null
+        const b64 = typeof bundle?.base64 === 'string' ? bundle.base64 : ''
+        const approxBytes = rawBytes ? rawBytes.length : Math.floor(b64.length * 3 / 4)
+        if (!okMime || (!rawBytes && !b64) || approxBytes > maxArchiveBytes) {
+          const mb = (approxBytes / 1024 / 1024).toFixed(1)
+          const capMb = Math.round(maxArchiveBytes / 1024 / 1024)
+          return send(422, { ok: false, error: `宿主返回的角色配置包不符合要求（类型：${mime || '空'}，大小：${mb} MB，上限：${capMb} MB）` })
         }
-        return send(200, { ok:true,base64:bundle.base64,portraitRefs })
+        if (asFile === true) {
+          const buf = rawBytes || Buffer.from(b64, 'base64')
+          if (buf.length < 4 || buf.readUInt32LE() !== 0x04034b50) {
+            return send(422, { ok: false, error: '宿主返回的不是有效 ZIP 角色包' })
+          }
+          const zipPath = join(tmpdir(), `${bridgeTempPrefix}rb-${randomUUID()}.zip`)
+          writeFileSync(zipPath, buf)
+          return send(200, { ok: true, zipPath, size: buf.length, portraitRefs })
+        }
+        return send(200, { ok: true, base64: b64 || rawBytes.toString('base64'), portraitRefs })
       }
       if (request.url === '/native-import') {
         if (importing) return send(200, { ok: true, status: 'busy', error: '另一个角色包正在导入' })

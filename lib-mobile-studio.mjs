@@ -10,9 +10,20 @@
    绝不暴露 /native-update-*，绝不覆盖原角色卡！
    ============================================================ */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+
+function sha256File(filePath) {
+  return new Promise((resolve, reject) => {
+    const h = createHash('sha256')
+    const s = createReadStream(filePath)
+    s.on('data', chunk => h.update(chunk))
+    s.on('error', reject)
+    s.on('end', () => resolve(h.digest('hex')))
+  })
+}
 import {
   效果原子表,
   世界体量底线表,
@@ -735,23 +746,40 @@ export function 创建手机工作台路由(deps) {
           json(res, 400, { ok: false, error: '角色编号无效' })
           return true
         }
-        const dir = await 调角色资产桥('/characters', {}, 10000)
+        const dir = await 调角色资产桥('/characters', {}, 15000)
         const target = (dir?.items || []).find(x => x.id === characterId)
-        const rb = await 调角色资产桥('/native-readback', { characterId }, 60000)
-        if (!rb || rb.ok !== true || !rb.base64) {
+        const rb = await 调角色资产桥('/native-readback', { characterId, asFile: true }, 180000)
+        if (!rb || rb.ok !== true || (!rb.zipPath && !rb.base64)) {
           json(res, 502, { ok: false, error: rb?.error || '读回角色卡包失败' })
           return true
         }
-        const zipBuf = Buffer.from(rb.base64, 'base64')
-        const sourceSha256 = createHash('sha256').update(zipBuf).digest('hex')
-        const imported = await importCardIntoNewProject(zipBuf, {
-          sourceCharacterId: characterId,
-          sourceName: target?.name || '角色卡',
-        })
-        // Keep untouched original ZIP backup & origin receipt for non-destructive proof
-        const backupDir = join(imported.projectDir, 'backups')
-        mkdirSync(backupDir, { recursive: true })
-        writeFileSync(join(backupDir, 'original-source.zip'), zipBuf)
+        let sourceSha256 = ''
+        let imported = null
+        if (rb.zipPath) {
+          try {
+            sourceSha256 = await sha256File(rb.zipPath)
+            imported = await importCardIntoNewProject(rb.zipPath, {
+              sourceCharacterId: characterId,
+              sourceName: target?.name || '角色卡',
+            })
+            // Keep untouched original ZIP backup & origin receipt for non-destructive proof (zero-buffer copy)
+            const backupDir = join(imported.projectDir, 'backups')
+            mkdirSync(backupDir, { recursive: true })
+            copyFileSync(rb.zipPath, join(backupDir, 'original-source.zip'))
+          } finally {
+            try { unlinkSync(rb.zipPath) } catch {}
+          }
+        } else {
+          const zipBuf = Buffer.from(rb.base64, 'base64')
+          sourceSha256 = createHash('sha256').update(zipBuf).digest('hex')
+          imported = await importCardIntoNewProject(zipBuf, {
+            sourceCharacterId: characterId,
+            sourceName: target?.name || '角色卡',
+          })
+          const backupDir = join(imported.projectDir, 'backups')
+          mkdirSync(backupDir, { recursive: true })
+          writeFileSync(join(backupDir, 'original-source.zip'), zipBuf)
+        }
         writeFileSync(join(imported.vaultDir, 'source-origin.json'), JSON.stringify({
           sourceCharacterId: characterId,
           sourceName: target?.name || imported.cardName,
@@ -1001,11 +1029,17 @@ export function 创建手机工作台路由(deps) {
         bundle.card.character.name = finalName
         const finalZip = writeCharacterBundle(bundle.card)
         const displayName = finalName.replace(/[\\/\u0000-\u001f]/g, '_').trim().slice(0, 180) + '.zip'
-
-        const result = await 调角色资产桥('/native-import', {
-          displayName,
-          base64: finalZip.toString('base64'),
-        }, 120000)
+        const tempZip = join(tmpdir(), `eleckoi-bridge-imp-${randomUUID()}.zip`)
+        writeFileSync(tempZip, finalZip)
+        let result
+        try {
+          result = await 调角色资产桥('/native-import', {
+            displayName,
+            zipPath: tempZip,
+          }, 180000)
+        } finally {
+          try { unlinkSync(tempZip) } catch {}
+        }
 
         if (!result || result.ok !== true || !result.characterId) {
           json(res, 502, { ok: false, error: result?.error || '导入新角色失败，原角色未受影响' })
