@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { 规范作品标识, 作品标识自卡 } from './lib-work-identity.mjs'
 import { 核对人物覆盖 } from './lib-one-click-studio-entities.mjs'
 import { 核对Gal关系可达 } from './lib-gal-relationship-reach.mjs'
+import { 评估注意力与Token体检 } from './lib-token-budget.mjs'
 import { 原文明示首战行动, 原文首战独占名单, 核对首战前置路线, 首战姓名列 } from './lib-one-click-battle-plan.mjs'
 
 const 列 = 值 => Array.isArray(值) ? 值 : []
@@ -653,5 +654,17 @@ export function 生成交付检查报告({ 快照, 任务, 范围, 实物 = {} }
       素材数 ? '玩家包内有资产。需要验证实际播放时，进入绑定节点观察。' : '本卡未要求专用演出素材，文本可独立交付。',
     入口.素材, { 玩家素材数: 素材数, 缺素材 })
   检查成品(当前, 任务, 实物, 图, 门, 收)
+  /* 省 Token 与注意力软体检（只给优化参考，绝不阻断交付，常驻按总字数/Token 而非条数评估） */
+  try {
+    const 体检 = 评估注意力与Token体检({
+      条目们: 表.条,
+      变量们: 变量列(当前.变量),
+      导图: 当前.图,
+      schemaCode: 实物.玩家?.卡?.variable_config?.schema_code || '',
+    })
+    收('注意力与Token参考', '通过',
+      体检.摘要胶囊 + (体检.提醒.length ? '。优化建议（不阻断导出）：' + 体检.提醒.slice(0, 3).join('；') : '。'),
+      入口.词条, { 统计: 体检.统计, 提醒: 体检.提醒 })
+  } catch {}
   return 汇总()
 }

@@ -32,31 +32,68 @@ function 键路相同(node, 路) {
   return !!p && p.length === 路.length && p.every((k, i) => k === 路[i]);
 }
 
-/* 返回 { ok, 键 }：ok=false 时 键 尽量给出第一条未识别的变量访问，供报错定位。 */
+/* 返回 { ok, 键 }：ok=false 时 键 尽量给出第一条未识别的变量访问，供报错定位。
+   纯 AST 校验：同时兼容多行与单行压缩的 transform（含 server.mjs 精简Schema代码、
+   function(s){} / s => {} 箭头函数、Object.assign({}, s) 与 { ...s }），
+   同时严格拒绝任何非纯数值夹取语句、动态属性访问或修改身份字段。 */
 function 纯数值夹取(tr, source, names) {
   const 否 = 键 => ({ ok: false, 键: 键 || '' });
   try {
     const fn = tr?.type === 'CallExpression' && tr.callee?.type === 'MemberExpression' && tr.callee.property?.name === 'transform' && tr.arguments?.length === 1 ? tr.arguments[0] : null;
-    if (!fn || fn.type !== 'FunctionExpression' || fn.id || fn.async || fn.generator || fn.params?.length !== 1 || fn.params[0].type !== 'Identifier' || fn.params[0].name !== 's' || fn.params[0].typeAnnotation || fn.params[0].optional || !Array.isArray(names) || fn.body?.directives?.length || fn.body?.body?.length < 3) return 否();
-    const body = fn.body.body, end = body[body.length - 1], lines = source.split(/\r?\n/), line = s => lines[s.loc.start.line - 1]?.trim();
-    if (body[0].type !== 'VariableDeclaration' || end.type !== 'ReturnStatement' || body[0].loc.start.line !== body[0].loc.end.line || end.loc.start.line !== end.loc.end.line || line(body[0]) !== 'var o = Object.assign({}, s);' || line(end) !== 'return o;') return 否();
+    if (!fn || (fn.type !== 'FunctionExpression' && fn.type !== 'ArrowFunctionExpression') || fn.id || fn.async || fn.generator || fn.params?.length !== 1 || fn.params[0].type !== 'Identifier' || fn.params[0].name !== 's' || fn.params[0].typeAnnotation || fn.params[0].optional || !Array.isArray(names) || fn.body?.type !== 'BlockStatement' || fn.body?.directives?.length || fn.body?.body?.length < 3) return 否();
+    const body = fn.body.body, end = body[body.length - 1];
+    if (body[0].type !== 'VariableDeclaration' || body[0].declarations?.length !== 1) return 否();
+    const decl = body[0].declarations[0];
+    if (decl?.id?.type !== 'Identifier' || decl.id.name !== 'o' || !decl.init) return 否();
+    const init = decl.init;
+    const isAssignClone = init.type === 'CallExpression' && init.callee?.type === 'MemberExpression' &&
+      !init.callee.computed && init.callee.object?.type === 'Identifier' && init.callee.object.name === 'Object' &&
+      init.callee.property?.type === 'Identifier' && init.callee.property.name === 'assign' &&
+      init.arguments?.length === 2 &&
+      init.arguments[0]?.type === 'ObjectExpression' && init.arguments[0].properties?.length === 0 &&
+      init.arguments[1]?.type === 'Identifier' && init.arguments[1].name === 's';
+    const isSpreadClone = init.type === 'ObjectExpression' && init.properties?.length === 1 &&
+      init.properties[0]?.type === 'SpreadElement' &&
+      init.properties[0].argument?.type === 'Identifier' && init.properties[0].argument.name === 's';
+    if (!isAssignClone && !isSpreadClone) return 否();
+    if (end.type !== 'ReturnStatement' || end.argument?.type !== 'Identifier' || end.argument.name !== 'o') return 否();
     const finite = x => x?.type === 'NumericLiteral' ? Number.isFinite(x.value) : x?.type === 'UnaryExpression' && x.prefix && x.operator === '-' && x.argument?.type === 'NumericLiteral' && Number.isFinite(x.argument.value);
+    const isMathCall = (node, method) => node?.type === 'CallExpression' && node.callee?.type === 'MemberExpression' &&
+      !node.callee.computed && node.callee.object?.type === 'Identifier' && node.callee.object.name === 'Math' &&
+      node.callee.property?.type === 'Identifier' && node.callee.property.name === method && node.arguments?.length === 2;
+    const isNumFallback = (node, 路) => node?.type === 'LogicalExpression' && node.operator === '||' &&
+      node.left?.type === 'CallExpression' && node.left.callee?.type === 'Identifier' && node.left.callee.name === 'Number' &&
+      node.left.arguments?.length === 1 && 键路相同(node.left.arguments[0], 路) && finite(node.right);
+    const isFlagCond = node => {
+      if (node?.type !== 'ConditionalExpression' || node.test?.type !== 'BinaryExpression' || node.test.operator !== '===') return false;
+      const left = node.test.left;
+      if (left?.type !== 'MemberExpression' || left.object?.type !== 'Identifier' || left.object.name !== 'o') return false;
+      const prop = !left.computed && left.property?.type === 'Identifier'
+        ? left.property.name
+        : (left.computed && left.property?.type === 'StringLiteral' ? left.property.value : '');
+      return prop.startsWith('flag_') && prop.length > 5 &&
+        node.test.right?.type === 'BooleanLiteral' && node.test.right.value === true &&
+        finite(node.consequent) && finite(node.alternate);
+    };
+    const isLowerBound = node => finite(node) || isFlagCond(node);
     for (let i = 1; i < body.length - 1; i++) {
-      const st = body[i], e = st.type === 'ExpressionStatement' && st.expression, l = e?.operator === '=' && e.left, r = e?.right;
+      const st = body[i], e = st.type === 'ExpressionStatement' ? st.expression : null;
+      const l = e?.type === 'AssignmentExpression' && e.operator === '=' ? e.left : null;
+      const r = l ? e.right : null;
       const 路 = l?.type === 'MemberExpression' ? 静态键路(l) : null;
-      if (st.loc.start.line !== st.loc.end.line || !r || !路) return 否();
+      if (!r || !路) return 否();
       const k = 路[路.length - 1];
       if (路.length === 1 && names.includes(k)) return 否();
-      const 键文本 = source.slice(l.start, l.end), q = 键文本.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), num = String.raw`-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?`;
-      const re = new RegExp(String.raw`^${q} = Math\.min\((?:Number\(${q}\) \|\| ${num}, ${num}|Math\.max\(Number\(${q}\) \|\| ${num}, ${num}\), ${num}|Math\.max\(Number\(${q}\) \|\| ${num}, \(o\.flag_\S+ === true \? ${num} : ${num}\)\), ${num})\);$`);
-      if (!re.test(line(st))) return 否(键文本);
-      const min = r?.type === 'CallExpression' && r.callee?.type === 'MemberExpression' && r.callee.object?.type === 'Identifier' && r.callee.object.name === 'Math' && r.callee.property?.type === 'Identifier' && r.callee.property.name === 'min' && r.arguments?.length === 2;
-      const max = min && r.arguments[0]?.type === 'CallExpression' && r.arguments[0].callee?.type === 'MemberExpression' && r.arguments[0].callee.object?.type === 'Identifier' && r.arguments[0].callee.object.name === 'Math' && r.arguments[0].callee.property?.type === 'Identifier' && r.arguments[0].callee.property.name === 'max' && r.arguments[0].arguments?.length === 2 ? r.arguments[0] : null;
-      const logical = max ? max.arguments[0] : r?.arguments?.[0], lower = max?.arguments?.[1], cond = lower?.type === 'ConditionalExpression' ? lower : null;
-      const nfn = logical?.type === 'LogicalExpression' && logical.operator === '||' && logical.left?.type === 'CallExpression' && logical.left.callee?.type === 'Identifier' && logical.left.callee.name === 'Number' && logical.left.arguments?.length === 1 && 键路相同(logical.left.arguments[0], 路);
-      const flag = !cond || (cond.test?.type === 'BinaryExpression' && cond.test.operator === '===' && cond.test.left?.type === 'MemberExpression' && cond.test.left.object?.type === 'Identifier' && cond.test.left.object.name === 'o' && cond.test.left.computed === false && cond.test.left.property?.type === 'Identifier' && cond.test.left.property.name.startsWith('flag_') && cond.test.left.property.name.length > 5 && cond.test.right?.type === 'BooleanLiteral' && cond.test.right.value === true);
-      const nums = [logical?.right, ...(max ? (cond ? [cond.consequent, cond.alternate] : [lower]) : []), r?.arguments?.[1]];
-      if (!min || !logical || !nfn || !flag || !nums.every(finite)) return 否(键文本);
+      const 键文本 = source.slice(l.start, l.end);
+      let okClamp = false;
+      if (isMathCall(r, 'min') && finite(r.arguments[1])) {
+        const inner = r.arguments[0];
+        if (isNumFallback(inner, 路)) okClamp = true;
+        else if (isMathCall(inner, 'max') && isNumFallback(inner.arguments[0], 路) && isLowerBound(inner.arguments[1])) okClamp = true;
+      } else if (isMathCall(r, 'max') && isNumFallback(r.arguments[0], 路) && isLowerBound(r.arguments[1])) {
+        okClamp = true;
+      }
+      if (!okClamp) return 否(键文本);
     }
     return { ok: true };
   } catch { return 否(); }

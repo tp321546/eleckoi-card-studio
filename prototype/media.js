@@ -1007,6 +1007,28 @@ STORE.预览自动背景 = async function (选项) {
   return 数据;
 };
 
+STORE.读取内置场景包列表 = async function () {
+  var 回 = await fetch('/api/auto-background/builtin-packs', { cache: 'no-store' });
+  var 数据 = await 回.json();
+  if (!回.ok || !数据.ok) throw new Error(数据.error || '读取内置场景包目录失败');
+  return 数据;
+};
+
+STORE.一键挂载内置场景包 = async function (选项) {
+  if (!STORE.live || !STORE.project || !STORE.vault) throw new Error('请先打开作者工程');
+  var 工程 = STORE.project, 仓 = STORE.vault;
+  var 回 = await fetch('/api/auto-background/mount-builtin-pack', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, cache: 'no-store',
+    body: JSON.stringify({ ...(选项 || {}), 工程, 仓 })
+  });
+  var 数据 = await 回.json();
+  if (STORE.project !== 工程 || STORE.vault !== 仓) throw new Error('工程已切换，挂载结果未同步到当前视图');
+  if (!回.ok || !数据.ok) throw new Error(数据.error || '一键挂载内置场景包失败');
+  if (!数据.仅预览 && typeof STORE.loadCard === 'function') await STORE.loadCard();
+  if (!数据.仅预览 && typeof 媒体库重新读 === 'function') await 媒体库重新读();
+  return 数据;
+};
+
 STORE.保存自动背景 = function (配置) {
   if (!STORE.live) return Promise.reject(new Error('尚未连接工作台工程，不能保存自动背景'));
   var 工程 = STORE.project, 仓 = STORE.vault, 卡 = CARDINFO, 代 = 卡载入代;

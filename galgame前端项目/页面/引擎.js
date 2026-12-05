@@ -2412,7 +2412,7 @@
     { 键: "ach_first_ending", 名: "初见结局", 说明: "抵达任意一个结局" },
     { 键: "ach_all_endings", 名: "结局全通", 说明: "把这张卡的结局全部走完" }
   ]
-  function 关系最高(变量, 关系们) {
+  function 关系键值表(变量, 关系们) {
     var 名们 = []
     if (Array.isArray(关系们)) {
       for (var i = 0; i < 关系们.length; i++) {
@@ -2425,7 +2425,7 @@
       var 键们 = Object.keys(变量)
       for (var j = 0; j < 键们.length; j++) if (/^(关系_|好感度_)/.test(键们[j])) 名们.push(键们[j])
     }
-    var 顶 = 0
+    var 表 = {}
     for (var q = 0; q < 名们.length; q++) {
       var k = 名们[q]
       if (/^(好感_|亲密度_|心墙_)/.test(k)) continue
@@ -2436,9 +2436,30 @@
         if ((typeof fv === "number" && isFinite(fv)) || (typeof fv === "string" && fv.trim() !== "" && isFinite(Number(fv)))) m = f
       }
       var n = Number(变量 ? 变量[m] : NaN)
-      if (isFinite(n) && n > 顶) 顶 = n
+      if (isFinite(n)) 表[m] = n
     }
+    return 表
+  }
+  function 关系最高(变量, 关系们) {
+    var 表 = 关系键值表(变量, 关系们), 键们 = Object.keys(表), 顶 = 0
+    for (var i = 0; i < 键们.length; i++) if (表[键们[i]] > 顶) 顶 = 表[键们[i]]
     return 顶
+  }
+  function 关系达成升温(变量, 关系们, 初始变量) {
+    var 现表 = 关系键值表(变量, 关系们), 键们 = Object.keys(现表)
+    if (!初始变量 || typeof 初始变量 !== "object") {
+      for (var j = 0; j < 键们.length; j++) if (现表[键们[j]] >= 60) return true
+      return false
+    }
+    var 初表 = 关系键值表(初始变量, 关系们)
+    for (var i = 0; i < 键们.length; i++) {
+      var k = 键们[i], v = 现表[k]
+      if (v < 60) continue
+      var b = Object.prototype.hasOwnProperty.call(初表, k) ? 初表[k] : 0
+      /* 若角色初始好感就已 >= 60（例如亲妹妹/青梅），须较开局初值实际正向提升才算「关系升温」 */
+      if (b < 60 || v > b) return true
+    }
+    return false
   }
   function 成就状态(状态) {
     var s = (状态 && typeof 状态 === "object" && !Array.isArray(状态)) ? 状态 : {}
@@ -2449,10 +2470,15 @@
     var 结总 = Math.max(0, Math.floor(Number(s.结局总数) || 0))
     var 关系 = 关系最高(s.变量, s.关系们)
     var 音线 = 音总 > 0 ? Math.min(3, 音总) : 3
+    var 严格门 = s.严格入局门控 === true
+    var 升温达标 = 关系达成升温(s.变量, s.关系们, s.初始变量)
+    var 关系成就 = 严格门
+      ? (s.已入局 === true && 升温达标 && (屏 >= 1 || (!!s.初始变量 && 升温达标)))
+      : (s.已入局 === false ? false : 升温达标)
     var 达成 = {
       ach_first_save: 存 >= 1,
-      ach_ten_screens: 屏 >= 10,
-      ach_rel60: 关系 >= 60,
+      ach_ten_screens: 严格门 ? (s.已入局 === true && 屏 >= 10) : (屏 >= 10),
+      ach_rel60: 关系成就,
       ach_first_cg: t.CG.length >= 1,
       ach_music3: t.音乐.length >= 音线,
       ach_first_ending: t.结局.length >= 1,

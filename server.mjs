@@ -43,6 +43,7 @@ import {
 } from './lib-reply-preferences.mjs'
 import { 确保工程作品标识, 作品标识自卡, 读取工程作品标识 } from './lib-work-identity.mjs'
 import { 精简Schema代码 } from './lib-token-budget.mjs'
+import { 内置四季场景包目录, 挂载内置四季场景包 } from './lib-builtin-seasonal-pack.mjs'
 import './prototype/修仙学招.js'
 import { 匹配旧包ID } from './lib-initial-gameplay.mjs'
 import { 解析导出配置, 解析导出请求路径, 启动错误决策, 导出IPC门禁 } from './lib-export-namespace.mjs'
@@ -10322,7 +10323,7 @@ function 拼分批提示词(批, 上下文) {
     '',
     '变量：只有「会被提到两次以上、每次值不一样」的才做成变量；默认读法 on_demand，只有状态栏那条 required。',
     '每个变量字段：组 / 名字 / 类型(number|string|boolean|array) / 默认值 / 说明 / 读法 / 什么时候改。',
-    '开场白 1~2 段：玩家点开始看到的第一段，不写死结局。',
+    '开场白（按玩家需求与题材自然决定 1~3 条，绝不强凑）：单主角/明确单线精写 1 条即可；若用户提到多种身份/视角/阵营/路线（如原著主角线+转校生线、不同门派或切入点），可设 2~3 条差异化开场（每条 1~2 段，起清晰标题，不写死结局；建角页会在 ≥2 条时自动展示开场选择器）。',
     '若作品为 Galgame，每段开场首句人物发言前用独立一行【场景】当前地点；开头由旁白建立舞台时放在旁白前，纯旁白也用这一行。' + globalThis.演出素材.场景命名规则() + '同场后续省略，实际转场时在新场地第一句前再写。旁白用【narrate】文字【/narrate】；它是无名字的叙述，不是【场景】地点信号，也不是【say】角色台词。正文不写「旁白：」；首段场景之后可先写旁白。每段开场末尾另写一行 @@O 行动一｜行动二｜行动三@@，可在闭合前加第四项；只提供当前场景真正可做的建议，不用作者预设路线，不代替玩家行动。',
     命名规.join(NL),
     '',
@@ -13908,7 +13909,7 @@ function 取Gal开场图(制作, 旧项目) {
   if (!标识) return null
   const 收 = 媒体引用收集([])
   if (收.api && 收.清单) {
-    const 匹配 = 收.清单.条目.filter(条 => 条.类别 === '背景' && 条.类型 === 'file' &&
+    const 匹配 = 收.清单.条目.filter(条 => (条.类别 === '背景' || 条.类别 === 'CG') && 条.类型 === 'file' &&
       收.api.媒体适合当前卡(条, 收.范围) &&
       (条.code === 标识 || 条.名称 === 标识 || 条.用途 === 标识))
     if (匹配.length === 1) {
@@ -14318,28 +14319,32 @@ async function 现编前端(布局, 卡, 作者快照, 普通事件路径) {
     }
     const 编 = mod.打包(本次工程, 临时, 既有)
     const zip字节 = readFileSync(编.zip路径)
-    /* 工程图点名的素材，模板里可能没有 —— 数出来一起报（别让玩家对着空舞台） */
+    /* 实体 ZIP 零死链终检：同时核对 assets/manifest.json（含 chars/服装/表情/scene/cg/video/audio/codes）
+       与 assets/graph.json（自动背景地点/规则/绑定与节点背景配置）引用的本地相对路径是否 100% 真实存在 */
     let 缺素材 = []
+    let 资产死链明细 = []
     try {
-      const 材 = JSON.parse(readFileSync(join(临时, 'assets', 'manifest.json'), 'utf8'))
-      const 基础 = 材.base || 'assets/'
-      const 要的 = []
-      for (const v of Object.values(材.chars || {})) {
-        if (typeof v === 'string') 要的.push(基础 + v)
-        else { if (v.base) 要的.push(基础 + v.base); for (const p of Object.values(v.表情 || {})) 要的.push(基础 + p) }
-      }
-      for (const 类 of ['scene', 'cg']) for (const v of Object.values(材[类] || {})) if (typeof v === 'string') 要的.push(基础 + v)
-      for (const 频 of Object.keys(材.audio || {})) for (const v of Object.values(材.audio[频] || {})) 要的.push(基础 + v)
-      const 名们 = []
-      let i = 0
-      while (i + 30 <= zip字节.length && zip字节.readUInt32LE(i) === 0x04034b50) {
-        const 名长 = zip字节.readUInt16LE(i + 26)
-        名们.push(zip字节.slice(i + 30, i + 30 + 名长).toString('utf8'))
-        i += 30 + 名长 + zip字节.readUInt16LE(i + 28) + zip字节.readUInt32LE(i + 18)
-      }
-      缺素材 = 要的.filter(function (p) { return 名们.indexOf(p) < 0 })
-    } catch (e) { 缺素材 = [] }
+      const 校验模 = await import(pathToFileURL(join(dirname(链.打包), '校验前端zip.mjs')).href)
+      const 包里 = 校验模.读zip(zip字节)
+      const 包表 = new Map(包里.map(x => [x.名, x]))
+      const 终检 = 校验模.校验资产零死链(包表)
+      资产死链明细 = 终检.死链 || []
+      缺素材 = 资产死链明细.map(x => `${x.路径}（${x.来源}）`)
+    } catch (e) { 缺素材 = []; 资产死链明细 = [] }
     const 报 = (编.果 && 编.果.报告) || {}
+    const 短号错 = Array.isArray(报.媒体短号错误) ? 报.媒体短号错误 : []
+    if (短号错.length) {
+      return { 错: '导出已阻断（媒体短号检查不通过）：' + 短号错.join('；'), 缺素材: [], 缺素材数: 0 }
+    }
+    const 严格零死链 = existsSync(join(本次工程, 'vault', 'media', 'manifest.json')) || 报.自动背景?.启用 === true
+    if (严格零死链 && 资产死链明细.length > 0) {
+      const 样例 = 资产死链明细.slice(0, 6).map(x => `${x.来源} -> ${x.路径}`).join('；')
+      return {
+        错: `实体前端 ZIP 零死链终检未通过：共有 ${资产死链明细.length} 处资产缺失（${样例}${资产死链明细.length > 6 ? ' 等' : ''}）。请检查媒体库文件与短号后重新导出。`,
+        缺素材: 缺素材.slice(0, 12),
+        缺素材数: 资产死链明细.length
+      }
+    }
     const 图 = (编.果 && 编.果.页面图) || {}
     return {
       字节: zip字节,
@@ -14892,6 +14897,22 @@ function 取媒体清单() {
     媒体桥 = { api: null, 明细: String((e && e.message) || e) }
   }
   return 媒体桥
+}
+let 自动背景桥 = null
+function 取自动背景配置() {
+  if (自动背景桥) return 自动背景桥
+  try {
+    const 沙箱 = { console, Math, JSON, Number, String, Boolean, Array, Object,
+      isFinite, isNaN, RegExp, Date, parseInt, parseFloat, Set, Map, Error, TypeError }
+    沙箱.globalThis = 沙箱; 沙箱.window = 沙箱
+    const 上下文 = vm.createContext(沙箱)
+    vm.runInContext(readFileSync(join(HERE, 'prototype', '自动背景配置.js'), 'utf8'), 上下文, { filename: '自动背景配置.js' })
+    自动背景桥 = { api: 沙箱.自动背景配置 || null,
+      明细: 沙箱.自动背景配置 ? '' : '自动背景配置.js 跑了但没挂 window.自动背景配置' }
+  } catch (e) {
+    自动背景桥 = { api: null, 明细: String((e && e.message) || e) }
+  }
+  return 自动背景桥
 }
 const 媒体清单相对路径 = 'vault/media/manifest.json'
 function 媒体清单绝对路径() { return join(VAULT, 'media', 'manifest.json') }
@@ -19024,7 +19045,9 @@ async function 助手兼容模型目录(cfg) {
                   id: o.id || curItems[idx]?.id || ('open_' + (idx + 1)),
                   title: o.title || curItems[idx]?.title || ('开场 ' + (idx + 1)),
                   content: String(o.content || ''),
-                }))
+                }, o.vars && typeof o.vars === 'object' ? { vars: o.vars } : {},
+                  o.variableVersionId ? { variableVersionId: String(o.variableVersionId) } : {},
+                  typeof o.initialVariableStateJson === 'string' ? { initialVariableStateJson: o.initialVariableStateJson } : {}))
                 const defaultId = (curOp.defaultId && formatted.some(x => x.id === curOp.defaultId))
                   ? curOp.defaultId : (formatted[0]?.id || '')
                 writeFileSync(join(vaultDir, 'openings.json'), JSON.stringify(Object.assign({}, curOp, { defaultId, items: formatted }), null, 2) + '\n', 'utf8')
@@ -19197,6 +19220,20 @@ async function 助手兼容模型目录(cfg) {
             },
             副本名,
             writeCharacterBundle,
+            mountBuiltinSeasonalPack: (projDir, opts = {}) => {
+              const 媒体API = 取媒体清单()?.api
+              const 自动背景API = 取自动背景配置()?.api
+              if (!媒体API || !自动背景API) return { ok: false, 本地可用: false, error: '媒体或自动背景模块不可用' }
+              return 挂载内置四季场景包({
+                工程目录: projDir || PROJECT,
+                内置素材目录,
+                媒体API,
+                自动背景API,
+                预设: opts.预设 || 'campus_town_seasons',
+                附雨天环境音: opts.附雨天环境音 !== false,
+                仅预览: opts.仅预览 === true,
+              })
+            },
           })
         }
         if (await server._mobileStudioHandler(req, res, path, url, body)) return
@@ -19557,6 +19594,42 @@ async function 助手兼容模型目录(cfg) {
         }
         try {
           return json(res, 200, 预览作者自动背景(PROJECT, body))
+        } catch (e) {
+          return json(res, 400, { ok: false, error: String(e?.message || e) })
+        }
+      }
+
+      if (path === '/api/auto-background/builtin-packs' && req.method === 'GET') {
+        try {
+          return json(res, 200, 内置四季场景包目录(内置素材目录))
+        } catch (e) {
+          return json(res, 500, { ok: false, error: String(e?.message || e) })
+        }
+      }
+
+      if (path === '/api/auto-background/mount-builtin-pack' && req.method === 'POST') {
+        if (body?.工程 && !仍在交付工程(body.工程, body.仓)) {
+          return json(res, 409, { ok: false, error: '工程已切换，请重新打开场景设置。' })
+        }
+        try {
+          const 媒体API = 取媒体清单()?.api
+          const 自动背景API = 取自动背景配置()?.api
+          if (!媒体API || !自动背景API) {
+            return json(res, 500, { ok: false, error: '无法加载媒体清单或自动背景配置模块' })
+          }
+          const 结果 = 挂载内置四季场景包({
+            工程目录: PROJECT,
+            内置素材目录,
+            媒体API,
+            自动背景API,
+            预设: String(body?.预设 || 'campus_town_seasons').trim() || 'campus_town_seasons',
+            附雨天环境音: body?.附雨天环境音 !== false,
+            仅预览: body?.仅预览 === true,
+          })
+          if (结果.ok && !结果.仅预览 && 结果.新增地点数 > 0) {
+            try { 刷新接口速查() } catch {}
+          }
+          return json(res, 结果.ok ? 200 : 400, 结果)
         } catch (e) {
           return json(res, 400, { ok: false, error: String(e?.message || e) })
         }

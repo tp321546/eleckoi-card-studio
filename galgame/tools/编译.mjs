@@ -2397,9 +2397,11 @@ export function 编译(工程目录, 选项) {
     return 条目({ id, 标题: '输出格式规定', 正文, 档位: 'always', 序: 序++, 时间: 时间 })
   }, 媒体清单?.有Gal换装素材?.(原始媒体, 卡型素材范围, 路 => existsSync(join(工程目录, 路))))
   if (须本场目标) 条目们.push(条目({ ...Gal本场目标条目(条目们), 档位: 'always', 序: 序++, 时间: 时间 }))
+  const 初态 = {}
+  for (const v of 变量们) 初态[v.名] = v.初值
   const 库 = {
     format: 'eleckoi.setting-library-snapshot', version: 1, active_version_id: 'v1',
-    versions: [{ id: 'v1', name: '默认版本', entries: 库条目(条目们, 开场文本, 时间), groups: 事件分组, prompt_positions: [], list_all_expanded: true, expanded_group_ids: [], created_at: 时间, updated_at: 时间 }],
+    versions: [{ id: 'v1', name: '默认版本', entries: 库条目(条目们, 开场文本, 时间, 开场配置, 初态), groups: 事件分组, prompt_positions: [], list_all_expanded: true, expanded_group_ids: [], created_at: 时间, updated_at: 时间 }],
   }
   /* ============================================================
      **read_mode：默认按需（on_demand），只有「每轮真的要用」的才 required。**
@@ -2445,8 +2447,6 @@ export function 编译(工程目录, 选项) {
   报告.必读变量 = 变量表.filter(function (x) { return x.read_mode === 'required' }).map(function (x) { return x.title })
   报告.按需变量 = 变量表.filter(function (x) { return x.read_mode !== 'required' }).map(function (x) { return x.title })
   报告.read_mode口径 = '默认 on_demand；只有「显式指定 / 状态栏读到 / 写进图.必读变量」的才是 required'
-  const 初态 = {}
-  for (const v of 变量们) 初态[v.名] = v.初值
   const 卡 = {
     format: 'eleckoi.character-card', version: 1,
     character: { name: 图.卡名 || '未命名卡', group: 图.分组 || '', opening: 开场文本, show_opening: true, frontend_beauty_enabled: true },
@@ -2660,6 +2660,25 @@ export function 编译(工程目录, 选项) {
       报告.检查.push({ 级别: '黄', 话: '媒体库文件在，但编译链没读到 prototype/媒体清单.js —— 媒体代号不会被替换（插件里少了这份？）', 位置: '媒体' })
     } else {
       const 清单 = 原始媒体 ? 媒体清单.规范清单(原始媒体) : 媒体清单.新清单()
+      /* 导出前强制短号检查：原始重复代号 / 规范化后重复或非法代号一律标红并记录 报告.媒体短号错误 */
+      报告.检查 = 报告.检查 || []
+      const 原始码检 = (原始媒体 && typeof 媒体清单.原始短号预检 === 'function')
+        ? 媒体清单.原始短号预检(原始媒体)
+        : { ok: true, 错误: [], 警告: [] }
+      const 码检 = (typeof 媒体清单.短号检查 === 'function')
+        ? 媒体清单.短号检查(清单)
+        : { ok: true, 错误: [], 警告: [] }
+      const 短号错误 = [...new Set([...(原始码检.错误 || []), ...(码检.错误 || [])])]
+      if (短号错误.length) {
+        报告.媒体短号错误 = 短号错误
+        for (const e of 短号错误) 报告.检查.push({ 级别: '红', 话: '媒体短号检查不通过：' + e, 位置: '媒体' })
+      }
+      for (const w of (原始码检.警告 || [])) {
+        报告.检查.push({ 级别: '黄', 话: w, 位置: '媒体' })
+      }
+      for (const w of (码检.警告 || [])) {
+        报告.检查.push({ 级别: '黄', 话: w, 位置: '媒体' })
+      }
       /* 软校验：字段/类型/版本 不符合 schema → 报告里记黄，不拦编译 */
       if (卡schema && typeof 卡schema.校验 === 'function') {
         try {
@@ -2882,6 +2901,17 @@ export function 编译(工程目录, 选项) {
       }
     }
   }
+  /* 省 Token 与注意力软体检（100% 软提醒，绝不阻断导出，常驻仅按字数/Token 评估） */
+  try {
+    const 体检条 = Array.isArray(卡?.setting_library?.entries) ? 卡.setting_library.entries : []
+    const 体检变 = Array.isArray(卡?.variable_config?.variables) ? 卡.variable_config.variables : []
+    报告.注意力参考 = 评估注意力与Token体检({
+      条目们: 体检条,
+      变量们: 体检变,
+      导图: 故事图 || 图,
+      schemaCode: 卡?.variable_config?.schema_code || '',
+    })
+  } catch {}
   const 果 = { 卡: 卡, 模式: 图.模式, 页面图: 页面图, 素材清单: 素材清单, 报告: 报告, 映射: 映射, 工程目录: resolve(工程目录), 素材文件: 素材文件 }
   /* 给了页面目录就把素材文件真拷进去（CLI 的 --页面；打包.mjs 加一行也一样） */
   if (选项 && 选项.页面目录) 果.落素材 = 落素材(选项.页面目录, 果)
@@ -3044,14 +3074,40 @@ function 编本体(n, 图, 规格, 与门表) {
   return { 正文: 段.join('\n'), 提示: 提 }
 }
 
-/* 库条目：开场白单独一条（kind=opening），其余照普通条目 */
-function 库条目(条目们, 开场文本, 时间) {
+/* 库条目：开场白单独一条（kind=opening），支持 vault/openings.json 多开场白，其余照普通条目 */
+function 库条目(条目们, 开场文本, 时间, 开场配置, 底初) {
   const 出 = 条目们.slice()
+  const 多项 = Array.isArray(开场配置?.items)
+    ? 开场配置.items.filter(x => x && typeof x.content === 'string' && x.content.trim())
+    : []
+  const openingMessages = 多项.length >= 2
+    ? 多项.map((x, idx) => {
+        let initStr = ''
+        if (typeof x.initialVariableStateJson === 'string' && x.initialVariableStateJson.trim()) {
+          initStr = x.initialVariableStateJson
+        } else if (typeof x.initialVariableState === 'string' && x.initialVariableState.trim()) {
+          initStr = x.initialVariableState
+        } else if (x.vars && typeof x.vars === 'object' && !Array.isArray(x.vars) && Object.keys(x.vars).length) {
+          initStr = JSON.stringify(Object.assign({}, 底初 || {}, x.vars), null, 2)
+        }
+        return {
+          id: String(x.id || ('gal_opening_' + (idx + 1))),
+          title: String(x.title || ('开场 ' + (idx + 1))),
+          content: String(x.content),
+          variable_version_id: String(x.variableVersionId || x.variable_version_id || 'v1'),
+          initial_variable_state: initStr,
+        }
+      })
+    : [{ id: 'gal_opening_1', title: '开场', content: 开场文本, variable_version_id: 'v1', initial_variable_state: '' }]
+  const 默认ID = (开场配置?.defaultId && openingMessages.some(m => m.id === 开场配置.defaultId))
+    ? 开场配置.defaultId
+    : openingMessages[0].id
+  const 主文 = (openingMessages.find(m => m.id === 默认ID) || openingMessages[0]).content || 开场文本
   出.push({
     id: 'gal_opening', title: '开场白', icon_id: '', kind: 'opening', group_id: '',
-    content: 开场文本,
-    opening_messages: [{ id: 'gal_opening_1', title: '开场', content: 开场文本, variable_version_id: 'v1', initial_variable_state: '' }],
-    default_opening_message_id: 'gal_opening_1',
+    content: 主文,
+    opening_messages: openingMessages,
+    default_opening_message_id: 默认ID,
     agent_selection_hint: '', agent_read_strategy: 'normal', dynamic_mode: 'standard', content_mode: 'plain_text',
     keywords: [], keyword_scan_depth: 1, condition_keywords: [], keyword_condition: 'none',
     keyword_use_regex: false, keyword_ignore_case: true, keyword_whole_word: false, keyword_recursion_depth: 0,

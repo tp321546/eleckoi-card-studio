@@ -120,7 +120,7 @@ var 原生导出 = (function () {
           var 夹句 = (typeof 变量夹取句 === 'function') ? 正.filter(function (v) {
             return v.type === 'number' && typeof 变量要夹吗 === 'function' && 变量要夹吗(v)
           }).map(function (v) { return 变量夹取句(访问('o', v.title), v) }) : []
-          var 尾 = 夹句.length ? '.transform(function (s) { var o = Object.assign({}, s);\n' + 夹句.join('\n') + '\n  return o; })' : ''
+          var 尾 = 夹句.length ? '.transform(function (s) {\n  var o = Object.assign({}, s);\n' + 夹句.join('\n') + '\n  return o;\n})' : ''
           return 'z.looseObject({ ' + 字段 + ' })' + 尾
         })()
         出.variable_config = JSON.stringify({

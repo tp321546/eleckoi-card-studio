@@ -991,10 +991,11 @@
       var galItems = (typeof 媒体库 !== 'undefined' && 媒体库 && 媒体库.清单 && Array.isArray(媒体库.清单.条目)) ? 媒体库.清单.条目 : []
       var galHasOldTitle = false
       galItems.forEach(function (item) {
-        if (item.类别 !== '背景') return
+        if (item.类别 !== '背景' && item.类别 !== 'CG') return
         var code = item.code == null ? '' : String(item.code)
         if (code === oldTitle) galHasOldTitle = true
-        h += '<option value="' + galEsc(code) + '"' + (code === oldTitle ? ' selected' : '') + '>' + galEsc(item.名称) + '</option>'
+        var titleLabel = (item.类别 === 'CG' ? '[CG] ' : '') + (item.名称 || code)
+        h += '<option value="' + galEsc(code) + '"' + (code === oldTitle ? ' selected' : '') + '>' + galEsc(titleLabel) + '</option>'
       })
       if (oldTitle && !galHasOldTitle) {
         h += '<option value="' + galEsc(oldTitle) + '" selected>已保存：' + galEsc(oldTitle) + '</option>'

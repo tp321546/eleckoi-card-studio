@@ -421,6 +421,47 @@
     const 输入 = 取(''), 姓名 = 取('-name'), 性格 = 取('-trait'), 按钮 = 取('-submit'), 提示 = 取('-tip');
     if (!输入 || !按钮 || !提示) throw Error('开局角色表单缺少必要控件');
     输入.value = '';
+    /* 多开场选择器：当本卡存在 >= 2 条开场白且宿主提供 api.openings.list/select 时自动展示，单开场自动隐藏 */
+    const 开场盒 = document.getElementById('player-profile-openings');
+    const 开场列 = document.getElementById('player-profile-openings-list');
+    let 选定开场ID = '';
+    if (开场盒) 开场盒.hidden = true;
+    if (开场盒 && 开场列 && typeof api.openings?.list === 'function') {
+      try {
+        const [列表, 当前开] = await Promise.all([
+          api.openings.list().catch(() => null),
+          api.openings.current?.().catch(() => null),
+        ]);
+        const 项们 = Array.isArray(列表?.items) ? 列表.items.filter(x => x && x.id) : [];
+        if (项们.length >= 2) {
+          选定开场ID = (当前开 && 项们.some(x => x.id === 当前开.id)) ? 当前开.id : 项们[0].id;
+          const 刷开场 = () => {
+            开场列.textContent = '';
+            项们.forEach((项, idx) => {
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              const on = 项.id === 选定开场ID;
+              btn.style.cssText = 'display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;text-align:left;padding:9px 12px;border-radius:8px;cursor:pointer;font:inherit;color:inherit;' +
+                (on ? 'border:1.5px solid var(--elc-accent,#c58a3a);background:rgba(197,138,58,.14);' : 'border:1px solid var(--line,rgba(127,127,127,.35));background:transparent;');
+              const t = document.createElement('strong');
+              t.textContent = (on ? '● ' : '○ ') + (String(项.title || '').trim() || ('开场路线 ' + (idx + 1)));
+              btn.appendChild(t);
+              const pre = String(项.content || '').replace(/^【界面】\{[^\r\n]*\}\s*$/gm, '').replace(/@@O[\s\S]*?@@/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+              if (pre) {
+                const p = document.createElement('span');
+                p.style.cssText = 'font-size:12px;opacity:.78;line-height:1.45;';
+                p.textContent = pre.length > 68 ? pre.slice(0, 68) + '…' : pre;
+                btn.appendChild(p);
+              }
+              btn.addEventListener('click', () => { 选定开场ID = 项.id; 刷开场(); });
+              开场列.appendChild(btn);
+            });
+          };
+          开场盒.hidden = false;
+          刷开场();
+        }
+      } catch {}
+    }
     const 修仙 = 修仙建角配置();
     const 修仙控制器 = 修仙 ? 装修仙建角界面(表单, 态, 修仙) : null;
     if (!修仙控制器) {
@@ -452,6 +493,15 @@
         按钮.disabled = true;
         提示.textContent = 修仙控制器 ? '正在凝聚命格并踏入仙途…' : '正在保存角色说明…';
         try {
+          if (选定开场ID && typeof api.openings?.select === 'function') {
+            const 现开 = await api.openings.current?.().catch(() => null);
+            if (身份(await api.context.current()) !== 号) throw Error('会话已切换');
+            if (!现开 || 现开.id !== 选定开场ID) {
+              const 切 = await api.openings.select(选定开场ID);
+              if (身份(await api.context.current()) !== 号) throw Error('会话已切换');
+              if (切?.selectedId && 切.selectedId !== 选定开场ID) throw Error('宿主未确认切换到所选开场路线');
+            }
+          }
           const [当前态, 最新消息] = await Promise.all([api.variables.getState(), 读消息(api)]);
           if (身份(await api.context.current()) !== 号) throw Error('会话已切换');
           if (!尚未开局(最新消息)) throw Error('此会话已开始，请继续当前存档');

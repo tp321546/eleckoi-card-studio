@@ -44,7 +44,7 @@
   var 清单路径 = 'vault/media/manifest.json';
   var 打包目录 = 'assets/media/';
   var 单文件上限 = 20 * 1024 * 1024;
-  var 总量上限 = 200 * 1024 * 1024;
+  var 总量上限 = 512 * 1024 * 1024;
   var 名称最短 = 2;
   var 名称最长 = 40;
   var 默认表情 = '平静';
@@ -590,15 +590,49 @@
     var 出 = 新清单(原.更新时间);
     出.序号 = 规范序号(原.序号);
     var 列 = Array.isArray(原始) ? 原始 : 数组(原.条目);
+    /* 先预扫一遍全部条目的合法短号最大序号与已有 m<n> ID，
+       避免前面遇到 #P0 / 空代号时先分配 #P1 导致与后面合法的 #P1 撞号丢图。 */
+    var 预id最大 = 0;
+    for (var k = 0; k < 列.length; k++) {
+      var 预 = 列[k];
+      if (!预 || typeof 预 !== 'object') continue;
+      var 预码 = 拆短号(预.code !== undefined ? 预.code : (预.代号 !== undefined ? 预.代号 : 预.短号));
+      if (预码) 出.序号[预码.字母] = Math.max(出.序号[预码.字母] || 0, 预码.数字);
+      var 预m = /^m([0-9a-z]+)$/.exec(文(预.id));
+      if (预m) 预id最大 = Math.max(预id最大, parseInt(预m[1], 36) || 0);
+    }
     for (var i = 0; i < 列.length; i++) {
       var 条 = 规范条(列[i]);
-      if (!条.id) 条.id = 新id(出);
+      if (!条.id) {
+        预id最大 += 1;
+        条.id = 'm' + 预id最大.toString(36);
+      }
       if (!拆短号(条.code)) 条.code = 下个短号(出, 条.类别) || 条.code;
       var c = 拆短号(条.code);
       if (c) 出.序号[c.字母] = Math.max(出.序号[c.字母] || 0, c.数字);
       出.条目.push(条);
     }
     return 出;
+  }
+  function 原始短号预检(原始) {
+    var 列 = Array.isArray(原始) ? 原始 : 数组(原始 && 原始.条目);
+    var 错 = [], 警 = [], 见 = {};
+    for (var i = 0; i < 列.length; i++) {
+      var x = 列[i];
+      if (!x || typeof x !== 'object') continue;
+      var rawCode = 文(x.code !== undefined ? x.code : (x.代号 !== undefined ? x.代号 : x.短号));
+      var 名 = 文(x.名称 || x.name || x.用途 || x.id) || ('第 ' + (i + 1) + ' 条');
+      if (rawCode && !拆短号(rawCode)) {
+        警.push('原始清单包含非法/0号代号「' + rawCode + '」（' + 名 + '），已按最大序号+1 安全重排（未与已有合法代号撞号）；建议改为 1-based 合法代号');
+        continue;
+      }
+      if (rawCode) {
+        var norm = rawCode.toUpperCase();
+        if (见[norm]) 错.push('原始清单存在重复代号：' + norm + '（' + 见[norm] + ' 与 ' + 名 + '）');
+        else 见[norm] = 名;
+      }
+    }
+    return { ok: !错.length, 错误: 错, 警告: 警 };
   }
   function 规范清单(原始) {
     if (原始 && typeof 原始 === 'object' && !Array.isArray(原始) && 原始.format === 清单格式) return 规范Manifest(原始);
@@ -650,7 +684,7 @@
       for (var j = 0; j < 校.错误.length; j++) 错.push('第 ' + (i + 1) + ' 条（' + (条.名称 || 条.id) + '）：' + 校.错误[j]);
       for (var k = 0; k < 校.警告.length; k++) 警.push('第 ' + (i + 1) + ' 条（' + (条.名称 || 条.id) + '）：' + 校.警告[k]);
     }
-    if (总 > 总量上限) 错.push('整卡媒体总量 ' + (总 / 1048576).toFixed(1) + 'MB 超过 200MB 上限');
+    if (总 > 总量上限) 错.push('整卡媒体总量 ' + (总 / 1048576).toFixed(1) + 'MB 超过 512MB 上限');
     var 码 = 短号检查(清);
     错 = 错.concat(码.错误); 警 = 警.concat(码.警告);
     return {
@@ -1961,7 +1995,7 @@
     规范条: 规范条, 校验条: 校验条,
     新增媒体: 新增媒体, 查媒体: 查媒体, 改媒体: 改媒体, 删媒体: 删媒体, 查重: 查重,
 
-    下个短号: 下个短号, 短号检查: 短号检查, 拆短号: 拆短号,
+    下个短号: 下个短号, 短号检查: 短号检查, 原始短号预检: 原始短号预检, 拆短号: 拆短号,
 
     播放默认: 播放默认, 规范间隔: 规范间隔, 规范播放: 规范播放, 播放检查: 播放检查, 播放人话: 播放人话,
     触发默认: 触发默认, 规范触发: 规范触发, 触发检查: 触发检查, 触发变量名: 触发变量名,

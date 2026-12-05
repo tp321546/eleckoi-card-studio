@@ -306,6 +306,40 @@
     }
   }
 
+  function 归一名键(x) {
+    var s = 文(x)
+    try { s = s.normalize('NFKC') } catch (e) {}
+    return s.replace(/\s+/g, '').toLowerCase()
+  }
+
+  /* 跨地点名称与别名重名冲突校验：防止不同地点抢同一个名称/别名导致自动切换歧义或生成幽灵 loc_placeXX */
+  function 检查别名冲突(配置) {
+    var cfg = 对象(配置) ? 配置 : { 地点: [] }
+    var 索引 = Object.create(null)
+    var 顺序 = []
+    数组(cfg.地点).forEach(function (p, i) {
+      if (!p || p.禁用) return
+      var 地点名 = 文(p.名称) || 文(p.id) || ('地点#' + (i + 1))
+      var 地点ID = 文(p.id) || ('#' + (i + 1))
+      var 本地点已见 = Object.create(null)
+      function 记(词, 来源) {
+        var 原 = 文(词), 键 = 归一名键(原)
+        if (!键 || 本地点已见[键]) return
+        本地点已见[键] = true
+        if (!索引[键]) { 索引[键] = { 词: 原, 归一键: 键, 归属: [] }; 顺序.push(键) }
+        索引[键].归属.push({ 地点ID: 地点ID, 地点名: 地点名, 来源: 来源, 原词: 原 })
+      }
+      if (p.名称) 记(p.名称, '名称')
+      数组(p.别名).forEach(function (a) { 记(a, '别名') })
+    })
+    var 冲突 = []
+    顺序.forEach(function (键) {
+      var 项 = 索引[键]
+      if (项.归属.length > 1) 冲突.push(项)
+    })
+    return 冲突
+  }
+
   function 校验配置(配置, 选项) {
     选项 = 选项 || {}
     var 错 = [], 警 = [], 地点ids = {}, 规则ids = {}, 节点ids = {}
@@ -371,8 +405,15 @@
       查天气表(b.天气, 哪); 查取景(b.取景, 哪)
       if (b.节点) 绑定节点[b.节点] = (绑定节点[b.节点] || 0) + 1
     })
+    var 别名冲突 = 检查别名冲突(配置)
+    别名冲突.forEach(function (c) {
+      var 谁们 = c.归属.map(function (x) { return '「' + x.地点名 + '」(' + x.来源 + ')' }).join(' 与 ')
+      var 话 = '跨地点别名冲突：「' + c.词 + '」同时出现在 ' + 谁们 + '，会导致自动切景歧义或派生幽灵 loc_placeXX 地点，请仅保留在唯一最贴切的地点'
+      if (选项.严格别名 === true) 错.push(话)
+      else 警.push(话)
+    })
     Object.keys(绑定节点).forEach(function (id) { if (绑定节点[id] > 1) 警.push('节点 ' + id + ' 有多条背景绑定；播放器应按优先级与条件只提交一次最终场景') })
-    return { ok: !错.length, 错误: 错, 警告: 警 }
+    return { ok: !错.length, 错误: 错, 警告: 警, 别名冲突: 别名冲突 }
   }
 
   function 媒体列表(选项) {
@@ -469,6 +510,9 @@
     if (!s) return null
     var 直 = 配置.地点.filter(function (p) { return p.id === s })
     if (直.length) return 直.length === 1 ? 直[0] : null
+    /* 精确主名称优先于别名：避免“地点A别名含地点B主名”时返回 null 进而触发 吸收现有 派生幽灵 loc_placeXX */
+    var 主名匹配 = 配置.地点.filter(function (p) { return p.名称 === s })
+    if (主名匹配.length === 1) return 主名匹配[0]
     var 匹配 = 配置.地点.filter(function (p) { return p.名称 === s || p.别名.indexOf(s) >= 0 })
     return 匹配.length === 1 ? 匹配[0] : null
   }
@@ -832,7 +876,7 @@
     格式: 格式, 版本: 版本, 字段: 字段, 时段表: 时段表, 天气表: 天气表, 地点匹配项: 地点匹配项.slice(), 回退表: 回退表, 取景表: 取景表,
     规范配置: 规范配置, 规范时段: 规范时段, 规范天气: 规范天气,
     立绘照明方案: 立绘照明方案, 规范立绘照明: 规范立绘照明,
-    校验配置: 校验配置, 吸收现有: 吸收现有, 解析素材: 解析素材,
+    校验配置: 校验配置, 检查别名冲突: 检查别名冲突, 吸收现有: 吸收现有, 解析素材: 解析素材,
     读取工程: 读取工程, 导出配置: 导出配置, 提示协议节: 提示协议节, 选时段: function (小时, 边界) {
       var h = 数(小时, null)
       if (h === null) return ''

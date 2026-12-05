@@ -1485,6 +1485,91 @@
     builtinJoinStatus.style.color = '#555';
     builtinJoinStatus.style.fontSize = '13px';
     builtinJoinBox.appendChild(builtinJoinStatus);
+
+    /* 一键挂载高自由度内置四季晴雨雪自由场景包（自动避开已有同名地点、零跨地点别名冲突、按需地点 0 常驻膨胀） */
+    var seasonalPackBox = element('div');
+    seasonalPackBox.style.marginTop = '12px';
+    seasonalPackBox.style.paddingTop = '10px';
+    seasonalPackBox.style.borderTop = '1px dashed #ccc';
+    var seasonalPackTitle = element('div', '🌿 一键挂载高自由度内置四季场景包（按需地点 · 0 常驻膨胀）');
+    seasonalPackTitle.style.fontWeight = '600';
+    seasonalPackTitle.style.fontSize = '13px';
+    seasonalPackBox.appendChild(seasonalPackTitle);
+    var seasonalPackRow = element('div');
+    seasonalPackRow.style.display = 'flex';
+    seasonalPackRow.style.flexWrap = 'wrap';
+    seasonalPackRow.style.gap = '8px';
+    seasonalPackRow.style.alignItems = 'center';
+    seasonalPackRow.style.marginTop = '8px';
+    var seasonalPackSelect = element('select');
+    seasonalPackSelect.style.font = 'inherit';
+    seasonalPackSelect.style.padding = '6px 8px';
+    seasonalPackSelect.style.flex = '1 1 220px';
+    [
+      ['campus_town_seasons', '完整校园·城镇·四季自由场景包（全部通用地点）'],
+      ['campus', '校园日常与社团运动全套'],
+      ['town', '城镇商业与约会全套'],
+      ['nature_seasons', '四季晴雨雪自然风景全套']
+    ].forEach(function (pair) {
+      var o = element('option', pair[1]);
+      o.value = pair[0];
+      seasonalPackSelect.appendChild(o);
+    });
+    var seasonalRainLabel = element('label');
+    seasonalRainLabel.style.fontSize = '13px';
+    seasonalRainLabel.style.display = 'inline-flex';
+    seasonalRainLabel.style.alignItems = 'center';
+    seasonalRainLabel.style.gap = '4px';
+    var seasonalRainCheck = element('input');
+    seasonalRainCheck.type = 'checkbox';
+    seasonalRainCheck.checked = true;
+    seasonalRainLabel.append(seasonalRainCheck, document.createTextNode('顺手补雨天环境音'));
+    var seasonalMountButton = element('button', '一键挂载场景包');
+    seasonalMountButton.type = 'button';
+    seasonalMountButton.style.font = 'inherit';
+    seasonalMountButton.style.padding = '6px 12px';
+    seasonalPackRow.append(seasonalPackSelect, seasonalRainLabel, seasonalMountButton);
+    seasonalPackBox.appendChild(seasonalPackRow);
+    var seasonalPackStatus = element('p', '');
+    seasonalPackStatus.style.margin = '6px 0 0';
+    seasonalPackStatus.style.whiteSpace = 'pre-wrap';
+    seasonalPackStatus.style.color = '#555';
+    seasonalPackStatus.style.fontSize = '13px';
+    seasonalPackBox.appendChild(seasonalPackStatus);
+    builtinJoinBox.appendChild(seasonalPackBox);
+
+    seasonalMountButton.addEventListener('click', async function () {
+      if (saving || builtinJoining || !checkBuiltinJoinContext()) return;
+      if (typeof store.一键挂载内置场景包 !== 'function') {
+        seasonalPackStatus.textContent = '当前工作台版本尚未加载 STORE.一键挂载内置场景包。';
+        return;
+      }
+      builtinJoining = true;
+      seasonalMountButton.disabled = true;
+      builtinJoinButton.disabled = true;
+      builtinJoinLoadButton.disabled = true;
+      seasonalPackStatus.textContent = '正在一键挂载内置四季自由场景包（自动避开已有地点并校验别名防撞）…';
+      try {
+        var r = await store.一键挂载内置场景包({
+          预设: seasonalPackSelect.value || 'campus_town_seasons',
+          附雨天环境音: seasonalRainCheck.checked
+        });
+        seasonalPackStatus.textContent = r.说明 || ('已挂载 ' + (r.新增地点数 || 0) + ' 处内置场景。请重新打开本面板查看最新地点列表。');
+        if (r.新增地点数 > 0 && typeof window.打开自动背景设置 === 'function') {
+          builtinJoining = false;
+          dialog.close('mounted');
+          setTimeout(function () { try { window.打开自动背景设置(); } catch (e) {} }, 60);
+          return;
+        }
+      } catch (err) {
+        seasonalPackStatus.textContent = '一键挂载失败：' + (err && err.message ? err.message : String(err));
+      } finally {
+        builtinJoining = false;
+        seasonalMountButton.disabled = false;
+        builtinJoinButton.disabled = !builtinGroups.length;
+        builtinJoinLoadButton.disabled = false;
+      }
+    });
     content.appendChild(builtinJoinBox);
 
     var builtinGroups = [];

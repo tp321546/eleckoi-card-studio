@@ -965,6 +965,10 @@ body:has(#player-profile-form.xc-mode:not([hidden])) {
 </style>
 
 <form id="player-profile-form" hidden>
+  <fieldset id="player-profile-openings" hidden style="margin:0 0 12px;padding:10px 12px;border:1px solid var(--line,rgba(127,127,127,.35));border-radius:10px;">
+    <legend style="padding:0 6px;font-size:13px;font-weight:700;">选择开场路线</legend>
+    <div id="player-profile-openings-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+  </fieldset>
   <label for="player-profile-name">
     姓名（可选）
     <input id="player-profile-name" name="player-profile-name" type="text" autocomplete="nickname">

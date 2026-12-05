@@ -36,6 +36,7 @@
     cardType: 'auto',
     tier: 'standard',
     enableCouncil: true,
+    builtinScenePack: '',
     job: null,
     stepsMeta: [],
     jobRunning: false,
@@ -184,6 +185,7 @@
       cardType: state.cardType,
       tier: state.tier,
       enableCouncil: state.enableCouncil,
+      builtinScenePack: state.builtinScenePack,
     }).then(function (d) {
       if (!d || !d.ok) { showToast((d && d.error) || '启动制卡失败'); return; }
       state.job = d.job;
@@ -459,6 +461,16 @@
       '<div class="ms-pills">' + tierPills + '</div>' +
       '<div class="ms-opt-label">卡型偏好</div>' +
       '<div class="ms-pills">' + ctPills + '</div>' +
+      ((state.cardType === 'galgame' || state.cardType === 'auto')
+        ? '<div class="ms-opt-label">高自由度内置四季自由场景包（按需地点 0 常驻膨胀 · PC 完整版自动挂载实图）</div>' +
+          '<select id="ms-scene-pack-sel" class="ms-select" style="margin-bottom:8px">' +
+            '<option value=""' + (!state.builtinScenePack ? ' selected' : '') + '>不自动挂载（仅用故事自带地点）</option>' +
+            '<option value="campus_town_seasons"' + (state.builtinScenePack === 'campus_town_seasons' ? ' selected' : '') + '>🌿 完整校园·城镇·四季晴雨雪自由场景包（全部通用地点）</option>' +
+            '<option value="campus"' + (state.builtinScenePack === 'campus' ? ' selected' : '') + '>🏫 校园日常与社团运动全套</option>' +
+            '<option value="town"' + (state.builtinScenePack === 'town' ? ' selected' : '') + '>🏙️ 城镇商业与约会全套</option>' +
+            '<option value="nature_seasons"' + (state.builtinScenePack === 'nature_seasons' ? ' selected' : '') + '>🌸 四季晴雨雪自然风景全套</option>' +
+          '</select>'
+        : '') +
       '<label class="ms-check-row"><input type="checkbox" id="ms-council-chk"' + (state.enableCouncil ? ' checked' : '') + '><span>开启四角色世界评审会独立交叉质检（推荐）</span></label>' +
       '<button type="button" id="ms-start-make" class="ms-btn-primary"' + (state.jobRunning ? ' disabled' : '') + '>' +
         (state.jobRunning ? '⏳ 正在分步生成世界中…' : '✨ 开始一键制卡') +
@@ -728,6 +740,8 @@
     });
     var chk = shell.querySelector('#ms-council-chk');
     if (chk) chk.addEventListener('change', function () { state.enableCouncil = !!chk.checked; });
+    var spSel = shell.querySelector('#ms-scene-pack-sel');
+    if (spSel) spSel.addEventListener('change', function () { state.builtinScenePack = spSel.value || ''; });
 
     var startBtn = shell.querySelector('#ms-start-make');
     if (startBtn) startBtn.addEventListener('click', onStartMake);

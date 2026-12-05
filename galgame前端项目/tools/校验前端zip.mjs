@@ -62,6 +62,103 @@ export function 读zip(buf) {
   return 出
 }
 
+/* ---------- 实体 ZIP 零死链终检（assets/manifest.json + assets/graph.json） ---------- */
+export function 校验资产零死链(包表) {
+  const 死链 = []
+  const 见 = new Set()
+  let 已检数 = 0
+  const 规范路 = (raw, 基础 = 'assets/') => {
+    const s = String(raw == null ? '' : raw).trim()
+    if (!s || /^(?:https?:|data:|blob:|asset:\/\/|#)/i.test(s)) return ''
+    const clean = s.replace(/^\.?\//, '').replace(/\\/g, '/')
+    if (!clean) return ''
+    return /^assets\//.test(clean) ? clean : (基础 + clean)
+  }
+  const 核 = (来源, raw, 基础 = 'assets/') => {
+    const p = 规范路(raw, 基础)
+    if (!p) return
+    已检数++
+    if (!包表.has(p)) {
+      const k = 来源 + '\0' + p
+      if (!见.has(k)) { 见.add(k); 死链.push({ 来源, 路径: p }) }
+    }
+  }
+  const 材条 = 包表.get('assets/manifest.json')
+  if (材条) {
+    try {
+      const 材 = JSON.parse(材条.字节.toString('utf8'))
+      const 基础 = typeof 材.base === 'string' && 材.base ? 材.base : 'assets/'
+      for (const [角, v] of Object.entries(材.chars || {})) {
+        if (typeof v === 'string') { 核('立绘:' + 角, v, 基础); continue }
+        if (!v || typeof v !== 'object') continue
+        if (v.base) 核('立绘:' + 角 + '.base', v.base, 基础)
+        for (const [表, p] of Object.entries(v.表情 || {})) 核('立绘:' + 角 + '.' + 表, p, 基础)
+        for (const [装, ov] of Object.entries(v.服装 || {})) {
+          if (typeof ov === 'string') { 核('立绘:' + 角 + '.' + 装, ov, 基础); continue }
+          if (!ov || typeof ov !== 'object') continue
+          if (ov.base) 核('立绘:' + 角 + '.' + 装 + '.base', ov.base, 基础)
+          for (const [表, p] of Object.entries(ov.表情 || {})) 核('立绘:' + 角 + '.' + 装 + '.' + 表, p, 基础)
+        }
+      }
+      for (const 类 of ['scene', 'cg', 'video']) {
+        for (const [名, v] of Object.entries(材[类] || {})) {
+          if (typeof v === 'string') 核(类 + ':' + 名, v, 基础)
+        }
+      }
+      for (const [轨, 表] of Object.entries(材.audio || {})) {
+        for (const [名, v] of Object.entries(表 || {})) {
+          if (typeof v === 'string') 核('audio.' + 轨 + ':' + 名, v, 基础)
+        }
+      }
+      for (const [码, v] of Object.entries(材.codes || {})) {
+        const 路 = typeof v === 'string' ? v : (v && typeof v === 'object' ? (v.地址 || v.文件 || v.src || v.url || '') : '')
+        if (路) 核('code:' + 码, 路, 基础)
+      }
+    } catch {}
+  }
+  const 图条 = 包表.get('assets/graph.json')
+  if (图条) {
+    try {
+      const 图 = JSON.parse(图条.字节.toString('utf8'))
+      const 核素材 = (来源, ref) => {
+        if (!ref) return
+        if (typeof ref === 'string') 核(来源, ref, 'assets/')
+        else if (typeof ref === 'object' && ref.地址) 核(来源, ref.地址, 'assets/')
+      }
+      const 背景 = 图.自动背景
+      if (背景 && 背景.启用 === true) {
+        if (背景.默认?.中性素材) 核素材('自动背景.默认.中性素材', 背景.默认.中性素材)
+        for (const 地点 of (Array.isArray(背景.地点) ? 背景.地点 : [])) {
+          if (!地点 || 地点.禁用) continue
+          const 标 = '自动背景.' + (地点.名称 || 地点.id || '地点')
+          if (地点.默认素材) 核素材(标 + '.默认', 地点.默认素材)
+          for (const 规 of (Array.isArray(地点.规则) ? 地点.规则 : [])) {
+            if (规?.素材) 核素材(标 + '.规则.' + (规.id || ''), 规.素材)
+          }
+        }
+        for (const 规 of (Array.isArray(背景.规则) ? 背景.规则 : [])) {
+          if (规?.素材) 核素材('自动背景.总规则.' + (规.id || ''), 规.素材)
+        }
+        for (const 绑 of (Array.isArray(背景.绑定) ? 背景.绑定 : [])) {
+          if (绑?.背景?.素材) 核素材('自动背景.绑定.' + (绑.节点 || 绑.id || ''), 绑.背景.素材)
+        }
+      }
+      for (const n of (Array.isArray(图.节点) ? 图.节点 : [])) {
+        if (n?.背景配置?.素材) 核素材('节点.' + (n.id || n.标题 || '') + '.背景配置', n.背景配置.素材)
+      }
+    } catch {}
+  }
+  const 制作条 = 包表.get('assets/制作.json')
+  if (制作条) {
+    try {
+      const 制作 = JSON.parse(制作条.字节.toString('utf8'))
+      if (typeof 制作?.开场图路径 === 'string' && 制作.开场图路径.trim()) 核('制作.开场图路径', 制作.开场图路径, 'assets/')
+      if (typeof 制作?.主题?.默认背景 === 'string' && 制作.主题.默认背景.trim()) 核('制作.主题.默认背景', 制作.主题.默认背景, 'assets/')
+    } catch {}
+  }
+  return { ok: 死链.length === 0, 已检数, 死链 }
+}
+
 /* ---------- 校验本体（不打印，只回结果） ---------- */
 export function 校验(zip路径, 源目录) {
   const 源 = 收文件(源目录)
@@ -87,9 +184,11 @@ export function 校验(zip路径, 源目录) {
     记录.包印 = 指纹(包表.get('记录.js').字节)
     记录.相同 = 记录.包印 === 记录.源印
   }
+  const 资产 = 校验资产零死链(包表)
   const 过 = 不一致.length === 0 && 缺.length === 0 && 记录.在源里 && 记录.在包里 && 记录.相同
   return { 过: 过, zip: resolve(zip路径), 源目录: resolve(源目录), N: 包里.length, M: 不一致.length,
-    一致: 一致, 不一致: 不一致, 缺: 缺, 多: 多, 记录: 记录, 源N: 源.length }
+    一致: 一致, 不一致: 不一致, 缺: 缺, 多: 多, 记录: 记录, 源N: 源.length,
+    资产已检数: 资产.已检数, 资产死链: 资产.死链 }
 }
 
 /* ---------- 打印（打包.mjs 与命令行共用） ---------- */
@@ -114,6 +213,13 @@ export function 打印(检) {
   }
   for (const 名 of 检.缺) 行.push('  ✗ ' + 名 + ' —— 源目录里有，ZIP 里没有（这样的包是旧版）')
   for (const 名 of 检.多) 行.push('  · 额外：' + 名 + '（打包时生成的，不算错）')
+  if (typeof 检.资产已检数 === 'number' && 检.资产已检数 > 0) {
+    if (!检.资产死链 || !检.资产死链.length) 行.push('  ✓ 资产零死链：已核对 ' + 检.资产已检数 + ' 处本地素材引用（manifest + 自动背景）全部在包内')
+    else {
+      行.push('  ⚠ 资产死链 ' + 检.资产死链.length + ' 处（共检 ' + 检.资产已检数 + ' 处）：')
+      for (const d of 检.资产死链.slice(0, 8)) 行.push('      ✗ ' + d.来源 + ' -> ' + d.路径)
+    }
+  }
   if (检.过) 行.push('✓ 逐字节一致：' + 检.一致.length + ' 个文件逐个比过 sha256')
   else 行.push('✗ 校验没过：' + 检.M + ' 个不一致 / ' + 检.缺.length + ' 个缺失' + (检.记录.相同 ? '' : ' / 记录.js 不对'))
   const 文 = 行.join(String.fromCharCode(10))

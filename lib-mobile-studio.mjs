@@ -142,6 +142,7 @@ export function 创建手机工作台路由(deps) {
     exportCurrentProjectAsNativeZip,
     副本名,
     writeCharacterBundle,
+    mountBuiltinSeasonalPack,
   } = deps
 
   const prefsPath = join(HERE, 'mobile-ai-prefs.json')
@@ -320,7 +321,7 @@ export function 创建手机工作台路由(deps) {
     }
   }
 
-  function 写入世界成品到工程(前置, 请求档位) {
+  function 写入世界成品到工程(前置, 请求档位, 请求场景包 = '') {
     const 决策 = 前置.world_decision || {}
     const 架构 = 前置.world_architect || {}
     const 战斗 = 前置.combat_designer || {}
@@ -354,9 +355,31 @@ export function 创建手机工作台路由(deps) {
       每轮剧情候选: 决策.cardType !== 'pokemon',
     })
 
-    const openingText = String(评审.fixedOpening || 叙事.开场白 || '').trim()
-    if (openingText) {
-      data.openings = [{ id: 'opening-main', title: '默认开场', content: openingText, isDefault: true }]
+    const openingListRaw = Array.isArray(叙事.开场白列表) ? 叙事.开场白列表 : []
+    const openingItems = []
+    const seenOpTitle = new Set()
+    for (let i = 0; i < openingListRaw.length; i++) {
+      const it = openingListRaw[i]
+      const content = String(it?.正文 || it?.content || '').trim()
+      if (!content) continue
+      const title = String(it?.标题 || it?.title || (i === 0 ? '默认开场' : `备选开场 ${i + 1}`)).trim()
+      if (seenOpTitle.has(title)) continue
+      seenOpTitle.add(title)
+      openingItems.push({
+        id: i === 0 ? 'opening-main' : `opening-alt-${i + 1}`,
+        title,
+        content,
+        isDefault: i === 0,
+        ...(it?.初始变量 && typeof it.初始变量 === 'object' ? { vars: it.初始变量 } : {}),
+      })
+    }
+    const fixedOpening = String(评审.fixedOpening || '').trim()
+    const fallbackOpening = String(叙事.开场白 || '').trim()
+    if (openingItems.length) {
+      if (fixedOpening) openingItems[0].content = fixedOpening
+      data.openings = openingItems
+    } else if (fixedOpening || fallbackOpening) {
+      data.openings = [{ id: 'opening-main', title: '默认开场', content: fixedOpening || fallbackOpening, isDefault: true }]
     }
 
     const entries = []
@@ -466,6 +489,24 @@ export function 创建手机工作台路由(deps) {
       档位: 请求档位 || 决策.targetTier || 'standard',
     })
 
+    // 若一键制卡启用了高自由度内置四季自由场景包（且当前处于含离线图库的 PC/完整版工作台），自动无损挂载
+    let builtinScenes = null
+    const 场景包预设 = String(请求场景包 || '').trim()
+    if (场景包预设 && 场景包预设 !== 'none' && typeof mountBuiltinSeasonalPack === 'function') {
+      try {
+        const mounted = mountBuiltinSeasonalPack(projInfo.projectDir, { 预设: 场景包预设, 附雨天环境音: true })
+        builtinScenes = {
+          ok: !!mounted?.ok,
+          本地可用: !!mounted?.本地可用,
+          新增地点数: mounted?.新增地点数 || 0,
+          总地点数: mounted?.总地点数 || 0,
+          说明: mounted?.说明 || mounted?.error || '',
+        }
+      } catch (e) {
+        builtinScenes = { ok: false, 本地可用: false, 新增地点数: 0, 说明: String(e?.message || e) }
+      }
+    }
+
     return {
       projectName: projInfo.projectName,
       workName,
@@ -475,6 +516,7 @@ export function 创建手机工作台路由(deps) {
       contractOk: 校验.ok,
       contractErrors: 校验.严重错,
       contractWarnings: 校验.提醒,
+      ...(builtinScenes ? { builtinScenes } : {}),
       tokenAudit: {
         统计: tokenAudit.统计,
         摘要胶囊: tokenAudit.摘要胶囊,
@@ -486,7 +528,7 @@ export function 创建手机工作台路由(deps) {
   async function 跑世界构筑流水线(jobId, generation) {
     const job0 = jobStore.读取()
     if (!job0 || job0.jobId !== jobId || job0.generation !== generation) return
-    const { 输入, 世界模式, 卡型, 档位, 开启深度评审 } = job0.params
+    const { 输入, 世界模式, 卡型, 档位, 开启深度评审, 内置场景包 } = job0.params
 
     const 前置 = {}
     for (const s of 手机制卡步骤表) {
@@ -502,11 +544,14 @@ export function 创建手机工作台路由(deps) {
 
       try {
         if (s.id === 'commit_project') {
-          const out = 写入世界成品到工程(前置, 档位)
+          const out = 写入世界成品到工程(前置, 档位, 内置场景包)
+          const sceneNote = out.builtinScenes?.ok && out.builtinScenes.新增地点数 > 0
+            ? ` · 已挂载内置四季场景 ${out.builtinScenes.新增地点数} 处`
+            : ''
           jobStore.提交步骤(jobId, generation, s.id, {
             status: 'done',
             output: out,
-            councilNote: `已写入工程「${out.projectName}」：职业 ${out.stats.职业} · 招式 ${out.stats.招式}（特殊规则 ${out.stats.特殊规则招式}）· 功法 ${out.stats.功法} · 装备 ${out.stats.装备} · 道具 ${out.stats.道具} · 人物 ${out.stats.人物}`,
+            councilNote: `已写入工程「${out.projectName}」：职业 ${out.stats.职业} · 招式 ${out.stats.招式}（特殊规则 ${out.stats.特殊规则招式}）· 功法 ${out.stats.功法} · 装备 ${out.stats.装备} · 道具 ${out.stats.道具} · 人物 ${out.stats.人物}${sceneNote}`,
           })
           jobStore.标记交付结果(jobId, generation, { resultProject: out })
           continue
@@ -691,12 +736,15 @@ export function 创建手机工作台路由(deps) {
         const 卡型 = ['auto', 'generic', 'cultivation', 'galgame', 'pokemon', 'plain'].includes(body?.cardType) ? body.cardType : 'auto'
         const 档位 = ['starter', 'standard', 'rich'].includes(body?.tier) ? body.tier : 'standard'
         const 开启深度评审 = body?.enableCouncil !== false
+        const 内置场景包 = ['campus_town_seasons', 'campus', 'town', 'nature_seasons', 'none', ''].includes(String(body?.builtinScenePack || ''))
+          ? String(body?.builtinScenePack || '')
+          : ''
         const cat = await 拉取可用模型清单()
         if (!cat.selected) {
           json(res, 503, { ok: false, error: '未检测到可用 AI 模型，请先在手机 ElecKoi 底部「模型」页配置模型' })
           return true
         }
-        const job = jobStore.新建任务({ 输入, 世界模式, 卡型, 档位, 开启深度评审, 模型信息: cat.selected })
+        const job = jobStore.新建任务({ 输入, 世界模式, 卡型, 档位, 开启深度评审, 内置场景包, 模型信息: cat.selected })
         activeRunPromise = 跑世界构筑流水线(job.jobId, job.generation).finally(() => { activeRunPromise = null })
         json(res, 200, { ok: true, job })
         return true

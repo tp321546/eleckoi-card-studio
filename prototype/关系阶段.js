@@ -2401,14 +2401,15 @@
       });
       行.push('if (_e当轮 === true) { %>');
     } else if (动态在场) {
-      行.push('<%# 动态在场0字节门控：检测到 _演出素材现场 时仅在场或远程节点注入，无现场变量时自动放行 %>',
+      行.push('<%# 动态在场0字节门控：检测到 _演出素材现场 或 当前在场 时仅在场/被提及/远程节点注入，无在场变量时自动放行 %>',
         '<% var _e动场 = true, _e动节 = getvar("当前节点");',
         'try { var _e动现 = JSON.parse(getvar("_演出素材现场") || "null");',
         'if (_e动现 && _e动现.版本 === 1 && _e动现.节点 === _e动节 && Array.isArray(_e动现.在场)) {',
         '_e动场 = _e动现.在场.includes(' + EJS字串(显示名) + ');');
       if (显示名 !== 角色) 行.push('if (_e动现.在场.includes(' + EJS字串(角色) + ')) _e动场 = true;');
-      行.push('if (!_e动场) { var _e动提 = String(getvar("本轮提及") || ""); if (_e动提.indexOf(' + EJS字串(显示名) + ') >= 0' + (显示名 !== 角色 ? ' || _e动提.indexOf(' + EJS字串(角色) + ') >= 0' : '') + ') _e动场 = true; }');
-      行.push('} } catch (_) {}');
+      行.push('} else { var _e动在 = String(getvar("当前在场") || "").trim(); if (_e动在) { _e动场 = _e动在.indexOf(' + EJS字串(显示名) + ') >= 0' + (显示名 !== 角色 ? ' || _e动在.indexOf(' + EJS字串(角色) + ') >= 0' : '') + '; } }',
+        'if (!_e动场) { var _e动提 = String(getvar("本轮提及") || ""); if (_e动提.indexOf(' + EJS字串(显示名) + ') >= 0' + (显示名 !== 角色 ? ' || _e动提.indexOf(' + EJS字串(角色) + ') >= 0' : '') + ') _e动场 = true; }',
+        '} catch (_) {}');
       在场节点计(角色, 现场选项).nodes.forEach(function (node) {
         if (node.远程.includes(角色) || node.远程.includes(显示名)) {
           行.push('if (_e动节 === ' + EJS字串(node.id) + ') _e动场 = true;');
