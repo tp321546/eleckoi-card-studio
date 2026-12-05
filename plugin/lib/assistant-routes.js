@@ -18,12 +18,27 @@ export function createAssistantRoutes({
     return error
   }
 
+  const sanitizeErrorMessage = raw => String(raw || '')
+    .replace(/Bearer\s+[A-Za-z0-9._\-]{8,}/gi, 'Bearer ***')
+    .replace(/\bsk-[A-Za-z0-9._\-]{8,}/g, 'sk-***')
+    .replace(/(api[_-]?key|token|secret)\s*[:=]\s*["']?[A-Za-z0-9._\-]{8,}["']?/gi, '$1=***')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 220)
+
   const publicFailure = (error, fallback) => {
     const status = Number.isInteger(error?.status) ? error.status : 502
-    const message = status >= 500 && status !== 503
-      ? fallback
-      : (error?.message || fallback)
-    return { status, message }
+    const clean = sanitizeErrorMessage(error?.message || error?.cause?.message || '')
+    if (clean) {
+      try { console.error('[卡运行][助手]', status, clean) } catch {}
+    }
+    if (status < 500 || status === 503) {
+      return { status, message: clean || fallback }
+    }
+    if (clean && /模型|思考|超时|限流|429|401|403|400|502|503|504|rate|quota|timeout|aborted|overloaded|context|token|reasoning|ECONN|ENOTFOUND|socket|fetch failed/i.test(clean)) {
+      return { status, message: clean.startsWith(fallback) ? clean : `${fallback}：${clean}` }
+    }
+    return { status, message: clean ? `${fallback}（${clean}）` : fallback }
   }
 
   function idOf(value, kind) {
@@ -127,21 +142,24 @@ export function createAssistantRoutes({
     const seen = new Set()
     const rawEntries = []
 
-    for (const provider of providers) {
-      const providerId = idOf(provider, 'provider')
-      if (!providerId) continue
+    /* 并发拉取各提供方模型列表，避免多提供方串行叠加导致 15s 超时退回兼容直连模式 */
+    const providerPairs = providers
+      .map(provider => ({ provider, providerId: idOf(provider, 'provider') }))
+      .filter(x => !!x.providerId)
 
-      let models = null
+    const fetched = await Promise.all(providerPairs.map(async ({ provider, providerId }) => {
       try {
-        models = listOf(await Promise.race([
+        const models = listOf(await Promise.race([
           Promise.resolve(bound.listModels(providerId)),
           new Promise((_, rej) => setTimeout(() => rej(new Error('listModels timeout')), 4000)),
         ]), 'models')
+        return { provider, providerId, models: models || [] }
       } catch {
-        continue
+        return { provider, providerId, models: [] }
       }
-      if (!models) continue
+    }))
 
+    for (const { provider, providerId, models } of fetched) {
       for (const model of models) {
         const modelId = idOf(model, 'model')
         if (!modelId) continue
@@ -157,14 +175,19 @@ export function createAssistantRoutes({
     const canResolve = typeof bound.resolveModelInfo === 'function'
     const resolvedInfos = new Array(rawEntries.length).fill(null)
     if (canResolve && rawEntries.length) {
-      const batchSize = 12
+      /* 总墙钟预算 4s：中转站暴露 100~300 个模型时也不拖爆宿主桥超时，超预算的条目平滑降级到 detectFallbackThinking */
+      const deadline = Date.now() + 4000
+      const batchSize = 20
       for (let start = 0; start < rawEntries.length; start += batchSize) {
+        const left = deadline - Date.now()
+        if (left <= 150) break
+        const perTimeout = Math.min(1200, left)
         const slice = rawEntries.slice(start, start + batchSize)
         const batch = await Promise.all(slice.map(async ({ providerId, modelId }) => {
           try {
             return await Promise.race([
               Promise.resolve(bound.resolveModelInfo(providerId, modelId)),
-              new Promise(resolve => setTimeout(() => resolve(null), 1800)),
+              new Promise(resolve => setTimeout(() => resolve(null), perTimeout)),
             ])
           } catch {
             return null
@@ -322,9 +345,44 @@ export function createAssistantRoutes({
       }
 
       const { prompt, system } = getPrompt(input)
-      const catalog = await listCatalog(bound)
-      const selected = catalog.find(item =>
-        item.provider === input.provider && item.model === input.model)
+      /* 单模型快速校验与能力解析（不再每次生成都重扫全部 200+ 模型！） */
+      let selected = null
+      try {
+        const providers = listOf(await bound.listProviders(), 'providers') || []
+        const pObj = providers.find(p => idOf(p, 'provider') === input.provider)
+        if (pObj) {
+          const models = listOf(await Promise.race([
+            Promise.resolve(bound.listModels(input.provider)),
+            new Promise((_, rej) => setTimeout(() => rej(new Error('listModels timeout')), 5000)),
+          ]), 'models') || []
+          const mObj = models.find(m => idOf(m, 'model') === input.model)
+          if (mObj) {
+            let info = null
+            if (typeof bound.resolveModelInfo === 'function') {
+              try {
+                info = await Promise.race([
+                  Promise.resolve(bound.resolveModelInfo(input.provider, input.model)),
+                  new Promise(resolve => setTimeout(() => resolve(null), 1800)),
+                ])
+              } catch {}
+            }
+            const caps = info && typeof info === 'object'
+              ? formatThinkingMeta(info.reasoning)
+              : detectFallbackThinking(mObj)
+            selected = {
+              provider: input.provider,
+              model: input.model,
+              label: (info && typeof info.name === 'string' && info.name) || labelOf(mObj, input.model),
+              providerLabel: labelOf(pObj, input.provider),
+              source: sourceOf(pObj, mObj),
+              supportsThinking: caps.supportsThinking,
+              defaultThinking: caps.defaultThinking,
+              thinkingOptions: caps.thinkingOptions,
+              reasoning: caps.reasoning,
+            }
+          }
+        }
+      } catch {}
 
       if (!selected) {
         return send(400, { ok: false, error: '所选模型不在宿主允许目录中' })

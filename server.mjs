@@ -217,8 +217,15 @@ function 解析提供方(补丁文本, 凭据文本, 逐提供方 = false) {
   凭.split(String.fromCharCode(10)).forEach(function (l) {
     if (/^refs:\s*$/.test(l)) { 在refs = true; return }
     if (在refs) {
-      var m = /^\s+([A-Za-z0-9_\-]+):\s*(\S+)\s*$/.exec(l)
-      if (m) 钥匙[m[1]] = m[2]
+      if (l.trim() && !/^\s/.test(l)) { 在refs = false; return }
+      var m = /^\s+([A-Za-z0-9_\-]+):\s*(.+?)\s*$/.exec(l)
+      if (m) {
+        var rawVal = m[2].replace(/\s+#.*$/, '').trim()
+        if ((rawVal.startsWith('"') && rawVal.endsWith('"')) || (rawVal.startsWith("'") && rawVal.endsWith("'"))) {
+          rawVal = rawVal.slice(1, -1)
+        }
+        if (rawVal) 钥匙[m[1]] = rawVal
+      }
     }
   })
   var 行 = 文.split(String.fromCharCode(10))
@@ -245,8 +252,8 @@ function 解析提供方(补丁文本, 凭据文本, 逐提供方 = false) {
     for (var k = idx + 1; k < 行.length; k++) {
       var 深 = 缩进(行[k])
       if (行[k].trim() && 深 <= 基准) break
-      var b = /^\s*baseURL:\s*(\S+)/.exec(行[k]); if (b) o.baseURL = b[1].replace(/[\/'"，,]+$/, '')
-      var a = /^\s*apiKeyEnv:\s*(\S+)/.exec(行[k]); if (a) o.钥匙名 = a[1]
+      var b = /^\s*baseURL:\s*(\S+)/.exec(行[k]); if (b) o.baseURL = b[1].replace(/^['"]|['"]$/g, '').replace(/[\/'"，,]+$/, '')
+      var a = /^\s*(?:apiKeyEnv|credentialRef):\s*(\S+)/.exec(行[k]); if (a) o.钥匙名 = a[1].replace(/^['"]|['"]$/g, '')
       var d = /^\s*displayName:\s*(.+)$/.exec(行[k]); if (d) o.显示名 = d[1].trim().replace(/^["']|["']$/g, '')
       var m2 = /^\s*-?\s*id:\s*([\w.\-]+)/.exec(行[k]); if (m2 && o.模型.indexOf(m2[1]) < 0) o.模型.push(m2[1])
     }
@@ -15221,14 +15228,22 @@ async function 生成原生角色ZIP(operationId, 作者试玩 = false, 布局 =
   return { zip: writeCharacterBundle(card), card, name: (card.character.name || 'card') + '.zip' }
 }
 
-async function 调角色资产桥(path, payload, timeoutMs = 120000) {
+async function 调角色资产桥(path, payload, timeoutMs = 180000) {
   const endpoint = process.env.ELECKOI_STUDIO_ASSET_BRIDGE
   const token = process.env.ELECKOI_STUDIO_ASSET_TOKEN
   if (!endpoint || !token) throw new Error('工作台未连接 ElecKoi 角色资产库')
-  const response = await fetch(endpoint + path, {
-    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
-    body: JSON.stringify(payload), signal: AbortSignal.timeout(timeoutMs)
-  })
+  let response
+  try {
+    response = await fetch(endpoint + path, {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+      body: JSON.stringify(payload), signal: AbortSignal.timeout(timeoutMs)
+    })
+  } catch (err) {
+    if (err?.name === 'TimeoutError' || /aborted due to timeout/i.test(String(err?.message || ''))) {
+      throw new Error(`宿主调用超时（已等待 ${Math.round(timeoutMs / 1000)} 秒）`)
+    }
+    throw err
+  }
   const data = await response.json()
   if (!data.ok) throw new Error(data.error || '宿主资产连接失败')
   return data
@@ -15829,6 +15844,10 @@ const server = createServer(async (req, res) => {
          （这条是踩出来的：守卫当时没写进盘 —— 那次调用后面一个断言失败
            提前 return 了，我却在报告里记了一个「✓」。空壳就是这么长出来的。）
          ============================================================ */
+      /* 零磁盘 I/O 轻量健康探针：供插件看门狗与客户端心跳检测存活，绝不因读大工程/解包大卡触发误报重试 */
+      if (path === '/api/health' && req.method === 'GET') {
+        return json(res, 200, { ok: true, studio: true, 版本, 项目: PROJ_NAME })
+      }
       if (当前工程没了() && 没工程也放行.indexOf(path) < 0) {
         return json(res, 410, { ok: false, 工程没了: true,
           error: '这个工程已经被删掉了（' + PROJ_NAME + '）—— 这个窗口作废了，关掉它。' +
@@ -18700,31 +18719,37 @@ async function 助手兼容模型目录(cfg) {
 }
 
       async function 读原生助手目录() {
-        try {
-          const 回 = await 调角色资产桥('/assistant-models', {}, 15000)
-          if (!回 || 回.ok !== true || !Array.isArray(回.models)) {
-            return { ok: false, 原因: String((回 && (回.错误 || 回.error || 回.message || 回.原因)) || '原生模型目录不可用') }
+        let lastErr = '原生模型目录不可用'
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const 回 = await 调角色资产桥('/assistant-models', {}, 25000)
+            if (!回 || 回.ok !== true || !Array.isArray(回.models)) {
+              lastErr = String((回 && (回.错误 || 回.error || 回.message || 回.原因)) || '原生模型目录不可用')
+              continue
+            }
+            const models = 回.models
+              .filter(m => m && String(m.provider || '').trim() && String(m.model || '').trim())
+              .map(m => ({
+                provider: String(m.provider).trim(),
+                model: String(m.model).trim(),
+                label: String(m.label || m.model),
+                ...(m.providerLabel ? { providerLabel: String(m.providerLabel) } : {}),
+                ...(m.supportsThinking !== undefined ? { supportsThinking: !!m.supportsThinking } : {}),
+                ...(typeof m.defaultThinking === 'string' ? { defaultThinking: m.defaultThinking } : {}),
+                ...(Array.isArray(m.thinkingOptions) ? { thinkingOptions: m.thinkingOptions } : {}),
+                ...(m.reasoning ? { reasoning: m.reasoning } : {}),
+              }))
+            if (!models.length) { lastErr = '原生模型目录为空'; continue }
+            const 默认 = 回.default && String(回.default.provider || '').trim() && String(回.default.model || '').trim()
+              ? { provider: String(回.default.provider).trim(), model: String(回.default.model).trim() }
+              : null
+            return { ok: true, models, default: 默认 }
+          } catch (err) {
+            lastErr = String((err && err.message) || err || '原生模型目录不可用')
           }
-          const models = 回.models
-            .filter(m => m && String(m.provider || '').trim() && String(m.model || '').trim())
-            .map(m => ({
-              provider: String(m.provider).trim(),
-              model: String(m.model).trim(),
-              label: String(m.label || m.model),
-              ...(m.providerLabel ? { providerLabel: String(m.providerLabel) } : {}),
-              ...(m.supportsThinking !== undefined ? { supportsThinking: !!m.supportsThinking } : {}),
-              ...(typeof m.defaultThinking === 'string' ? { defaultThinking: m.defaultThinking } : {}),
-              ...(Array.isArray(m.thinkingOptions) ? { thinkingOptions: m.thinkingOptions } : {}),
-              ...(m.reasoning ? { reasoning: m.reasoning } : {}),
-            }))
-          if (!models.length) return { ok: false, 原因: '原生模型目录为空' }
-          const 默认 = 回.default && String(回.default.provider || '').trim() && String(回.default.model || '').trim()
-            ? { provider: String(回.default.provider).trim(), model: String(回.default.model).trim() }
-            : null
-          return { ok: true, models, default: 默认 }
-        } catch (err) {
-          return { ok: false, 原因: String((err && err.message) || err || '原生模型目录不可用') }
+          if (attempt === 0) await new Promise(r => setTimeout(r, 400))
         }
+        return { ok: false, 原因: lastErr }
       }
       if (path === '/api/ai/assistant-model' && req.method === 'GET') {
         const 原生 = await 读原生助手目录()
@@ -18917,7 +18942,7 @@ async function 助手兼容模型目录(cfg) {
             const 原生出 = await 调角色资产桥('/assistant-generate', {
               provider: 原生用.provider, model: 原生用.model,
               prompt: String((最后用户消息 && 最后用户消息.content) || ''), system: 合并系统消息
-            }, 120000)
+            }, 240000)
             if (!原生出 || 原生出.ok !== true || !String(原生出.text || '').trim()) {
               return json(res, 502, {
                 ok: false, code: 'ASSISTANT_GENERATE_FAILED',
@@ -19029,7 +19054,7 @@ async function 助手兼容模型目录(cfg) {
                 file: e.file || '',
                 title: e.title || '',
                 category: e.sub || e.board || '设定',
-                mode: e.delivery === 'always' || e.mode === 'constant' ? 'constant' : 'ondemand',
+                mode: (Array.isArray(e.flags) && e.flags.includes('always')) || e.delivery === 'always' || e.triggerMode === 'always' || e.mode === 'constant' ? 'constant' : 'ondemand',
                 keywords: Array.isArray(e.keywords) ? e.keywords : [],
                 content: String(e.body || e.content || ''),
                 _raw: e,
@@ -19573,8 +19598,11 @@ async function 助手兼容模型目录(cfg) {
          ============================================================ */
       /* 代码指纹 —— 给 checkall 判断「这个服务是不是当前代码」用的 */
       if (path === '/api/version') {
-        /* 只读身份：端口复用前必须同时核对指纹、根和工程，避免同版本另一个工程被接管。 */
-        return json(res, 200, { ok: true, 指纹: 指纹, 项目: PROJ_NAME, 根: HERE, 工程: PROJECT })
+        /* 只读身份：端口复用前核对指纹、根、工程与当前宿主资产桥端点。 */
+        return json(res, 200, {
+          ok: true, 指纹: 指纹, 项目: PROJ_NAME, 根: HERE, 工程: PROJECT,
+          资产桥: String(process.env.ELECKOI_STUDIO_ASSET_BRIDGE || ''),
+        })
   }
 
       /* ============================================================
@@ -24260,7 +24288,7 @@ const 没工程也放行 = [
   /* T-28：目录可返回内置/已登记包（当前包为空）；登记表不依赖当前工程，工程被删后仍可查看 / 取消登记。 */
   '/api/t28/catalog',
   '/api/t28/battle-pack/registry', '/api/t28/battle-pack/register', '/api/t28/battle-pack/unregister',
-  '/api/skins', '/api/ai/config', '/api/ai/health', '/api/ai/workflow-guide', '/api/plugin-config', '/api/ai/one-click-card'
+  '/api/skins', '/api/health', '/api/version', '/api/ai/config', '/api/ai/health', '/api/ai/workflow-guide', '/api/plugin-config', '/api/ai/one-click-card'
 ]
 
 /* ============================================================
@@ -24548,6 +24576,8 @@ server.on('error', (err) => {
 })
 
 /* 测试模式不起服务 —— 只跑自检。 */
+server.requestTimeout = 480000
+server.headersTimeout = 60000
 if (!测试模式) server.on('listening', () => {
   if (!导出模式) try { 取一键编排().恢复运行中() } catch (error) { console.error('[一键成卡] 无法恢复', error.message) }
 })

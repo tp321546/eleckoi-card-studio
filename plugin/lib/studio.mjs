@@ -31,14 +31,25 @@ export function portBusy(port, timeoutMs = 700) {
   })
 }
 
-/* 它是不是**我们的**工作室 —— 光看端口有没有人不够，
-   别人可能占了 7317。问一句它认不认 /api/state。 */
-export async function studioAlive(port, timeoutMs = 1500) {
+/* 它是不是**我们的**工作室 —— 优先走零磁盘 I/O 的 /api/health，
+   避免大工程/大卡解包时 /api/state 超时导致看门狗误判离线；仅当旧版无 /api/health(404) 时退回 /api/state。 */
+export async function studioAlive(port, timeoutMs = 4000) {
   try {
-    const r = await fetch('http://127.0.0.1:' + port + '/api/state', { signal: AbortSignal.timeout(timeoutMs) })
-    if (!r.ok) return false
-    const j = await r.json()
-    return !!(j && Array.isArray(j.entries))
+    const r = await fetch('http://127.0.0.1:' + port + '/api/health', { signal: AbortSignal.timeout(timeoutMs) })
+    if (r.ok) {
+      const j = await r.json().catch(() => null)
+      if (j && j.ok === true && j.studio === true) return true
+    } else if (r.status !== 404) {
+      return false
+    }
+  } catch {
+    return false
+  }
+  try {
+    const r2 = await fetch('http://127.0.0.1:' + port + '/api/state', { signal: AbortSignal.timeout(timeoutMs) })
+    if (!r2.ok) return false
+    const j2 = await r2.json()
+    return !!(j2 && Array.isArray(j2.entries))
   } catch { return false }
 }
 
@@ -510,8 +521,8 @@ async function 端口上的指纹(端口, timeoutMs = 1500) {
   } catch { return '' }
 }
 
-/* 端口上的工作台自报身份：指纹 + 根 + 工程。只读 /api/version，不触发任何生成。 */
-async function 端口身份(端口, timeoutMs = 1500) {
+/* 端口上的工作台自报身份：指纹 + 根 + 工程 + 资产桥。只读 /api/version，不触发任何生成。 */
+async function 端口身份(端口, timeoutMs = 4000) {
   try {
     const r = await fetch('http://127.0.0.1:' + 端口 + '/api/version',
       { signal: AbortSignal.timeout(timeoutMs) })
@@ -696,7 +707,11 @@ export function makeStudio(cfg, log) {
      不管它为什么掉（被更新器杀了、脚本崩了、谁手动关了），
      只要是我们管的，就把它拉回来。 */
   let 看门 = null
+  let 看门检查中 = false
+  let 连续失联次数 = 0
+  let 启动中Promise = null
   const 看门间隔 = Math.max(5000, Number(设.watchdogMs) || 15000)
+  const 子进程还活着 = () => !!(子进程 && 子进程.exitCode === null && 子进程.signalCode === null && !子进程.killed)
 
   /* ============================================================
      **有效根 / 自带的根：这里必须再算一份**（2026-10-16 修）
@@ -737,19 +752,42 @@ export function makeStudio(cfg, log) {
 
   async function 探一次() {
     const 活 = await studioAlive(端口)
-    状态 = 活 ? (子进程 ? 'ready' : 'external') : (子进程 ? 'ready' : 'idle')
-    return 活
+    if (活) {
+      连续失联次数 = 0
+      状态 = 子进程还活着() ? 'ready' : 'external'
+      if (状态 === 'ready') 说明 = ''
+      return true
+    }
+    if (子进程还活着()) {
+      /* 进程仍在运行（如正在解包 200MB+ 大卡），不因单次探活超时误标 failed */
+      状态 = 'ready'
+      return false
+    }
+    状态 = 'idle'
+    return false
   }
 
   let 资产连接环境 = {}
-  async function 起(连接环境) {
+  function 起(连接环境) {
     if (连接环境) 资产连接环境 = 连接环境
+    if (启动中Promise) return 启动中Promise
+    启动中Promise = 起本体().finally(() => { 启动中Promise = null })
+    return 启动中Promise
+  }
+  async function 起本体() {
     if (!开) {
       状态 = 'off'
       说明 = process.env.DSH_CARD_NO_STUDIO ? '（测试环境，不自动启动）' : '自动启动被配置关掉了'
       return
     }
     if (关掉了) return
+    if (子进程还活着() && await studioAlive(端口)) {
+      连续失联次数 = 0
+      状态 = 'ready'
+      说明 = ''
+      开看门狗()
+      return
+    }
     /* ============================================================
        **这里原来有个误判，是「要重启 ElecKoi 才好」的直接原因。**
        ------------------------------------------------------------
@@ -779,18 +817,29 @@ export function makeStudio(cfg, log) {
     if (await studioAlive(端口)) {
       const 该是 = 能不能起() ? 磁盘上的指纹(有效根) : ''
       const 身份 = await 端口身份(端口)
-      const 期望工程 = 工程 ? path.resolve(有效根, 'projects', 工程) : ''
-      const 可复用 = !!(身份 && 身份.根 && 同工程路径(身份.根, 有效根) &&
-        身份.指纹 === 该是 &&
-        (!期望工程 || (身份.工程 && 同工程路径(身份.工程, 期望工程))))
+      const 期望资产桥 = String(资产连接环境.ELECKOI_STUDIO_ASSET_BRIDGE || '')
+      const 实际资产桥 = String((身份 && 身份.资产桥) || '')
+      const 桥匹配 = !期望资产桥 || !实际资产桥 || 实际资产桥 === 期望资产桥
+      /* 同根同指纹即视为当前工作台（用户在工作台内新建/切换/诊断副本工程属于正常操作，绝不能因此拒用并换端口！） */
+      const 可复用 = !!(身份 && 身份.根 && 同工程路径(身份.根, 有效根) && 身份.指纹 === 该是 && 桥匹配)
       if (!可复用) {
-        log('[工作台] 端口 ' + 端口 + ' 上的实例不可复用（身份/根/工程/指纹不完整或不匹配）—— 不接管，改用空闲端口')
-        let 新端口 = 端口 + 1
-        while (新端口 < 端口 + 20 && await studioAlive(新端口)) 新端口 += 1
-        if (新端口 >= 端口 + 20) {
-          状态 = 'failed'; 说明 = '附近端口都被占用，无法启动当前工程的工作台'; return
+        if (身份 && 身份.根 && 同工程路径(身份.根, 有效根) && !桥匹配) {
+          log('[工作台] 端口 ' + 端口 + ' 上的旧工作台仍绑定过期宿主桥，先回收再重启')
+          try { 杀端口的占用者(端口, 有效根, log) } catch {}
+          for (let w = 0; w < 8; w++) {
+            await new Promise((r) => setTimeout(r, 400))
+            if (!(await studioAlive(端口, 1000))) break
+          }
         }
-        端口 = 新端口
+        if (await studioAlive(端口, 1500)) {
+          log('[工作台] 端口 ' + 端口 + ' 上的实例不可复用（身份/根/指纹不匹配）—— 不接管，改用空闲端口')
+          let 新端口 = 端口 + 1
+          while (新端口 < 端口 + 20 && await studioAlive(新端口, 1500)) 新端口 += 1
+          if (新端口 >= 端口 + 20) {
+            状态 = 'failed'; 说明 = '附近端口都被占用，无法启动当前工程的工作台'; return
+          }
+          端口 = 新端口
+        }
       }
     }
 
@@ -955,23 +1004,78 @@ export function makeStudio(cfg, log) {
   function 开看门狗() {
     if (看门 || 关掉了) return
     看门 = setInterval(async () => {
-      if (关掉了) return
+      if (关掉了 || 看门检查中 || 启动中Promise) return
       /* 只管我们自己起的 / 接管的。别人手动开的（external）不动 ——
          那种情况用户自己知道怎么处理，我们插手反而添乱。 */
       if (!子进程 && !接管来的) return
-      if (await studioAlive(端口)) return
-      /* 掉了。**重置重试计数** —— 那是给「起不来」用的（防止死循环），
-         而这个场景是「本来好好的，后来掉了」，属于新的一次。 */
-      重启次数 = 0
-      状态 = 'failed'
-      说明 = '工作台掉了，正在自动拉回来…'
-      log('[工作台] 看门狗发现它不在了，重启')
-      子进程 = null
-      try { await 起() } catch (e) { log('[工作台] 看门狗重启失败：' + (e && e.message)) }
+      看门检查中 = true
+      try {
+        if (await studioAlive(端口)) {
+          连续失联次数 = 0
+          if (状态 !== 'ready' && 状态 !== 'external') {
+            状态 = 子进程还活着() ? 'ready' : 'external'
+            if (状态 === 'ready') 说明 = ''
+          }
+          return
+        }
+        连续失联次数 += 1
+        const 仍活 = 子进程还活着()
+        /* 进程仍活着时（如正在手机上解包 200~350MB 超大卡或切后台短暂冻结），
+           绝不因短暂探活超时就标 failed 或丢弃子进程 —— 需连续 8 次失联（~120s）才判定真卡死 */
+        const 容忍上限 = 仍活 ? 8 : 2
+        if (连续失联次数 < 容忍上限) {
+          log('[工作台] 看门狗探活暂未响应（' + 连续失联次数 + '/' + 容忍上限 + '，' + (仍活 ? '进程仍在运行，繁忙中暂不判定离线' : '等待复核') + '）')
+          return
+        }
+        连续失联次数 = 0
+        重启次数 = 0
+        状态 = 'starting'
+        说明 = '工作台无响应，正在自动恢复…'
+        log('[工作台] 看门狗确认工作台连续失联，执行自动恢复')
+        if (仍活) {
+          try { 子进程.kill() } catch {}
+        }
+        子进程 = null
+        try { await 起() } catch (e) {
+          状态 = 'failed'
+          说明 = '看门狗重启失败：' + (e && e.message)
+          log('[工作台] ' + 说明)
+        }
+      } finally {
+        看门检查中 = false
+      }
     }, 看门间隔)
     /* **不许拖住进程退出。** interval 默认会让 Node 保持活着；
        插件卸载时不 clearInterval 的话，宿主可能退不掉。 */
     if (看门 && typeof 看门.unref === 'function') 看门.unref()
+  }
+
+  async function 立即恢复() {
+    if (关掉了) return 状态行()
+    if (await studioAlive(端口, 4000)) {
+      连续失联次数 = 0
+      状态 = 子进程还活着() ? 'ready' : 'external'
+      if (状态 === 'ready') 说明 = ''
+      开看门狗()
+      return 状态行()
+    }
+    if (子进程还活着()) {
+      /* 子进程还在运行（如大卡解包中），再给一次探活机会而不强杀打断用户任务 */
+      await new Promise((r) => setTimeout(r, 1500))
+      if (await studioAlive(端口, 4000)) {
+        连续失联次数 = 0
+        状态 = 'ready'
+        说明 = ''
+        return 状态行()
+      }
+    }
+    连续失联次数 = 0
+    重启次数 = 0
+    try { await 起() } catch (e) {
+      状态 = 'failed'
+      说明 = '重试启动失败：' + (e && e.message)
+    }
+    return 状态行()
   }
 
   function 状态行() {
@@ -1009,5 +1113,5 @@ export function makeStudio(cfg, log) {
     }
   }
 
-  return { 起, 停, 状态行, 探一次, get 状态() { return 状态 }, get 端口() { return 端口 } }
+  return { 起, 停, 状态行, 探一次, 立即恢复, get 状态() { return 状态 }, get 端口() { return 端口 } }
 }

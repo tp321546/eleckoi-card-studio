@@ -218,7 +218,7 @@ export function 创建手机工作台路由(deps) {
           if (!c.baseURL || !c.key) continue
           const models = (Array.isArray(c.模型) && c.模型.length ? c.模型 : (c.默认模型 ? [c.默认模型] : []))
           for (const mid of models) {
-            if (hostList.some(x => x.provider === c.名 && x.model === mid)) continue
+            if (hostList.some(x => (x.provider === c.名 && x.model === mid) || (hostOk && x.model === mid))) continue
             const caps = 判直连兜底思考能力()
             directList.push({
               provider: c.名,
@@ -238,7 +238,12 @@ export function 创建手机工作台路由(deps) {
 
     const all = [...hostList, ...directList]
     const pref = 读偏好()
-    let selected = all.find(x => x.provider === pref.provider && x.model === pref.model) || all[0] || null
+    /* 宿主原生目录可用时优先命中宿主通道（防止曾因偶发超时记住旧 direct provider 而持续停留在兼容直连模式） */
+    let selected = hostList.find(x => x.provider === pref.provider && x.model === pref.model)
+      || (hostOk && pref.model ? hostList.find(x => x.model === pref.model) : null)
+      || all.find(x => x.provider === pref.provider && x.model === pref.model)
+      || all[0]
+      || null
     const matched = 匹配模型思考档(selected, pref.thinking)
     return {
       ok: true,
@@ -269,33 +274,56 @@ export function 创建手机工作台路由(deps) {
     const wantModel = override?.model || pref.model || cat.selected?.model
     const wantThinking = 规范思考档(override?.reasoningEffort ?? override?.thinking ?? pref.thinking)
 
-    const target = cat._rawModels.find(x => x.provider === wantProvider && x.model === wantModel)
+    const target = cat._rawModels.find(x => x.provider === wantProvider && x.model === wantModel && x.channel === 'host')
+      || (cat.hostOk && wantModel ? cat._rawModels.find(x => x.model === wantModel && x.channel === 'host') : null)
+      || cat._rawModels.find(x => x.provider === wantProvider && x.model === wantModel)
       || (!override?.provider && !override?.model ? cat._rawModels[0] : null)
     if (!target) {
       throw new Error('未找到已选模型，请先在 ElecKoi「模型」页配置并启用至少一个可用模型')
     }
     const { appliedThinking: effectiveThinking } = 匹配模型思考档(target, wantThinking)
+    const isHeavyThinking = /^(medium|high|max|xhigh)$/i.test(effectiveThinking)
+    const effectiveTimeoutMs = isHeavyThinking ? Math.max(timeoutMs, 300000) : Math.max(timeoutMs, 180000)
 
     if (target.channel === 'host') {
-      const resp = await 调角色资产桥('/assistant-generate', {
-        provider: target.provider,
-        model: target.model,
-        prompt: String(prompt || ''),
-        system: String(system || ''),
-        thinking: effectiveThinking,
-        reasoningEffort: effectiveThinking,
-        sessionId: sessionId || ('eleckoi-mobile:' + Date.now()),
-      }, timeoutMs)
-      if (!resp || resp.ok !== true || !String(resp.text || '').trim()) {
-        throw new Error(String(resp?.error || '宿主模型调用失败或返回空内容'))
+      let lastErr = null
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+          const resp = await 调角色资产桥('/assistant-generate', {
+            provider: target.provider,
+            model: target.model,
+            prompt: String(prompt || ''),
+            system: String(system || ''),
+            thinking: effectiveThinking,
+            reasoningEffort: effectiveThinking,
+            sessionId: sessionId || ('eleckoi-mobile:' + Date.now()),
+          }, effectiveTimeoutMs)
+          if (!resp || resp.ok !== true || !String(resp.text || '').trim()) {
+            throw new Error(String(resp?.error || '宿主模型调用失败或返回空内容'))
+          }
+          return {
+            text: String(resp.text),
+            provider: target.provider,
+            model: target.model,
+            appliedThinking: resp.appliedThinking || effectiveThinking,
+            channel: 'host',
+          }
+        } catch (err) {
+          const rawMsg = String(err?.message || err || '')
+          const isTimeout = err?.name === 'TimeoutError' || /aborted due to timeout|timed?\s*out|超时/i.test(rawMsg)
+          if (isTimeout) {
+            throw new Error(`模型响应超时（已等待 ${Math.round(effectiveTimeoutMs / 1000)} 秒，思考等级：${effectiveThinking || '默认'}）。建议将思考等级调至「默认」或「Low/High」后重试。`)
+          }
+          lastErr = err
+          const retryable = attempt === 1 && !/401|403|400|invalid|token|key|不在宿主允许目录|仅输出了思考过程/i.test(rawMsg)
+          if (retryable) {
+            await new Promise(r => setTimeout(r, 1200))
+            continue
+          }
+          throw err
+        }
       }
-      return {
-        text: String(resp.text),
-        provider: target.provider,
-        model: target.model,
-        appliedThinking: resp.appliedThinking || effectiveThinking,
-        channel: 'host',
-      }
+      throw lastErr || new Error('宿主模型调用失败')
     }
 
     // Fallback direct channel (never silently switches to a different provider)
@@ -309,7 +337,7 @@ export function 创建手机工作台路由(deps) {
       要会话头: target.要会话头,
       精确模型: true,
       thinking: effectiveThinking,
-    }, msgs, 0.3, maxTokens, timeoutMs)
+    }, msgs, 0.3, maxTokens, effectiveTimeoutMs)
     const text = String(out?.文本 || out?.text || '').trim()
     if (!text) throw new Error('模型返回空内容')
     return {
@@ -639,6 +667,12 @@ export function 创建手机工作台路由(deps) {
       enhancements.push({ id: 'hard-thin-world', title: '世界观与人物条目偏单薄', detail: `当前仅有 ${entries.length} 条设定。可以补充世界法则、队友/对手与可玩事件。`, fixPrompt: '请基于这张卡的题材，扩展 4 位有血有肉的队友/对手人物条目、2 个可探索地点与 3 个可玩支线事件。' })
     }
 
+    const arch = String(data.card?.baseArchetype || '').toLowerCase()
+    const varsArr = Array.isArray(data.variables) ? data.variables : []
+    const isGalOrStory = arch === 'galgame' || arch === 'story' || arch === 'pure-story'
+      || varsArr.some(v => /好感度_|心墙_|外壳_|破壁_|Gal关系/.test(String(v?.title || v?.name || '')))
+      || entries.some(e => /Gal关系|好感阶梯|心防五态|攻略角色|开场分流/.test(String(e?.title || '') + String(e?.content || '').slice(0, 200)))
+
     const worldPath = join(vaultDir, '世界定义.json')
     if (existsSync(worldPath)) {
       try {
@@ -659,7 +693,7 @@ export function 创建手机工作台路由(deps) {
       } catch (e) {
         critical.push({ id: 'hard-world-json', title: '世界定义 JSON 损坏', detail: e.message, fixPrompt: '请按 eleckoi.free-world 格式重建合法的世界定义 JSON。' })
       }
-    } else {
+    } else if (!isGalOrStory) {
       enhancements.push({ id: 'hard-add-world', title: '可为其扩展专属招式/装备/世界体系', detail: '当前卡未附带独立战斗世界定义，可按需一键扩充招式、功法、装备与特殊规则机制。', fixPrompt: '请保持原角色设定不变，为其扩展一套贴合世界观的职业、12 个招式（含 3 个特殊规则类招式）、6 件装备与 6 种道具。' })
     }
 
@@ -856,16 +890,68 @@ export function 创建手机工作台路由(deps) {
         let aiError = ''
         if (body?.useAI !== false) {
           try {
-            const sampleEntries = (data.entries || []).slice(0, 12).map(e => ({
-              title: e.title, mode: e.mode, len: String(e.content || '').length, preview: String(e.content || '').slice(0, 160),
+            const allOpenings = Array.isArray(data.openings) ? data.openings : []
+            const openingsSummary = allOpenings.map((o, idx) => ({
+              index: idx,
+              id: o?.id || `open_${idx + 1}`,
+              title: String(o?.title || (idx === 0 ? '默认开场' : `备选开场 ${idx + 1}`)),
+              isDefault: Boolean(o?.isDefault || idx === 0),
+              hasVarVersion: Boolean(o?.variableVersionId || (o?.vars && Object.keys(o.vars).length)),
+              fullLength: String(o?.content || '').length,
+              excerpt: String(o?.content || '').slice(0, 260),
             }))
+
+            const allVars = Array.isArray(data.variables) ? data.variables : []
+            const varPriority = v => {
+              const nm = String(v?.title || v?.name || '')
+              if (/身份|姓名|主角|知情|开场|模式|篇章|日期|时段|在场|路线/.test(nm)) return 0
+              if (/好感|心墙|外壳|破壁|关系/.test(nm)) return 1
+              return 2
+            }
+            const sortedVars = allVars.slice().sort((a, b) => varPriority(a) - varPriority(b))
+            const varsSummary = sortedVars.slice(0, 48).map(v => ({
+              name: String(v?.title || v?.name || ''),
+              type: String(v?.type || ''),
+              defaultValue: v?.defaultValue !== undefined ? v.defaultValue : (v?.initialValue !== undefined ? v.initialValue : ''),
+              desc: String(v?.description || '').slice(0, 48),
+            }))
+            const remainingVarNames = sortedVars.slice(48).map(v => String(v?.title || v?.name || '')).filter(Boolean)
+
+            const allEntries = Array.isArray(data.entries) ? data.entries : []
+            const entryIndex = allEntries.map(e => ({
+              title: String(e.title || ''),
+              mode: e.mode,
+              fullLength: String(e.content || '').length,
+            }))
+            const prioritizedEntries = [
+              ...allEntries.filter(e => e.mode === 'constant'),
+              ...allEntries.filter(e => e.mode !== 'constant'),
+            ]
+            const sampleEntries = prioritizedEntries.slice(0, 16).map(e => ({
+              title: e.title,
+              mode: e.mode,
+              fullLength: String(e.content || '').length,
+              excerpt: String(e.content || '').slice(0, 180),
+            }))
+
             const resp = await 调用已选模型({
-              system: '你是【ElecKoi 角色卡资深诊断官】。结合程序硬体检与卡内容，输出简洁、可执行、直击痛点的诊断报告 JSON。严格只输出一个 JSON 对象。',
+              system: [
+                '你是【ElecKoi 角色卡资深诊断官】。结合程序硬体检与卡内容，输出简洁、可执行、直击痛点的诊断报告 JSON。严格只输出一个 JSON 对象。',
+                '【诊断铁律——严禁误报】：',
+                '1. 下面提供给你的所有 excerpt 字段仅为诊断工具为节省上下文自动截取的前 180~260 字片段（真实完整长度见 fullLength），原卡正文并没有被截断！严禁以「excerpt/preview 被截断或结尾不完整」作为问题报错！',
+                '2. 必须通读「全部开场白总览」（注意该卡可能已有多个开场，如转校生线/穿越线/原著主角线，且各自绑定 hasVarVersion 独立初始变量版本）与「作者变量总览」；严禁只看第 0 个开场就误报「唯一开场冲突」或「未初始化玩家身份变量」！',
+                '3. 若是校园恋爱 Galgame 或纯剧情卡，不要强行建议添加战斗招式、功法、装备数值系统。',
+                '4. 若卡片本身结构严谨、无真实致命冲突，critical 数组可以为空 []，绝不为凑数而编造严重缺陷！',
+              ].join('\n'),
               prompt: [
                 `角色名：${data.card?.name || '未命名'}`,
+                `卡型标记：${data.card?.baseArchetype || '未显式标注'}`,
                 `简介：${String(data.card?.description || '').slice(0, 400)}`,
-                `开场白前 500 字：${String(data.openings?.[0]?.content || '').slice(0, 500)}`,
-                `条目概览（共 ${(data.entries || []).length} 条）：${JSON.stringify(sampleEntries)}`,
+                `全部开场白总览（共 ${allOpenings.length} 个；excerpt 为工具节选，非原卡截断）：${JSON.stringify(openingsSummary)}`,
+                `作者变量总览（共 ${allVars.length} 个，已展示核心前 ${varsSummary.length} 个）：${JSON.stringify(varsSummary)}`,
+                remainingVarNames.length ? `其余变量名清单（${remainingVarNames.length} 个）：${remainingVarNames.slice(0, 120).join('、')}` : '',
+                `全部条目完整目录（共 ${allEntries.length} 条）：${JSON.stringify(entryIndex)}`,
+                `重点条目节选（前 ${sampleEntries.length} 条；excerpt 为工具节选，非原卡截断）：${JSON.stringify(sampleEntries)}`,
                 `程序硬体检已发现：${JSON.stringify({ critical: hardCheck.critical, warnings: hardCheck.warnings })}`,
                 '',
                 '请输出严格 JSON：',
@@ -876,10 +962,10 @@ export function 创建手机工作台路由(deps) {
                 '  "warnings": [{"id":"ai-w1","title":"...","detail":"...","fixPrompt":"..."}],',
                 '  "enhancements": [{"id":"ai-e1","title":"...","detail":"...","fixPrompt":"..."}]',
                 '}',
-              ].join('\n'),
+              ].filter(Boolean).join('\n'),
               sessionId: `mobile-diag:${ctx.PROJ_NAME}:${Date.now()}`,
               maxTokens: 4000,
-              timeoutMs: 120000,
+              timeoutMs: 240000,
             })
             aiDiag = 提取JSON(resp.text)
           } catch (e) {
@@ -923,12 +1009,16 @@ export function 创建手机工作台路由(deps) {
         }
         writeFileSync(join(snapDir, 'mobile-last-undo.json'), JSON.stringify(snapshot), 'utf8')
 
+        const editOpeningsInfo = (Array.isArray(data.openings) ? data.openings : []).map((o, i) => ({
+          index: i, id: o?.id || `open_${i + 1}`, title: o?.title || (i === 0 ? '默认开场' : `备选开场 ${i + 1}`),
+          fullLength: String(o?.content || '').length, excerpt: String(o?.content || '').slice(0, 220),
+        }))
         const resp = await 调用已选模型({
           system: '你是【ElecKoi 角色卡精准改卡师】。只修改用户要求改的部分，严禁删改无关字段！若用户要求加招式/功法/装备/道具，必须严格使用引擎 40 种效果原子白名单与正确落点。严格只输出一个 JSON 对象。',
           prompt: [
             `当前角色：${data.card?.name || '未命名'}`,
-            `现有条目名（共 ${(data.entries || []).length} 条）：${JSON.stringify((data.entries || []).slice(0, 30).map(e => ({ id: e.id, title: e.title, mode: e.mode })))}`,
-            `当前开场白前 400 字：${String(data.openings?.[0]?.content || '').slice(0, 400)}`,
+            `现有条目名（共 ${(data.entries || []).length} 条）：${JSON.stringify((data.entries || []).slice(0, 40).map(e => ({ id: e.id, title: e.title, mode: e.mode })))}`,
+            `现有开场白列表（共 ${editOpeningsInfo.length} 个）：${JSON.stringify(editOpeningsInfo)}`,
             构造效果原子速查文本(),
             '',
             `用户的修改要求：${instruction}`,
@@ -938,6 +1028,7 @@ export function 创建手机工作台路由(deps) {
             '  "reply": "用人话向玩家汇报改了什么（60~150字）",',
             '  "changes": ["改动点1", "改动点2"],',
             '  "cardPatch": { "name": null, "description": null },',
+            '  "openingIndex": 0,',
             '  "openingContent": null,',
             '  "upsertEntries": [{"id":"...","title":"...","category":"人物"|"世界观"|"剧情事件","mode":"ondemand"|"constant","keywords":["..."],"content":"..."}],',
             '  "addMoves": [],',
@@ -948,7 +1039,7 @@ export function 创建手机工作台路由(deps) {
           ].join('\n'),
           sessionId: `mobile-edit:${ctx.PROJ_NAME}:${Date.now()}`,
           maxTokens: 8000,
-          timeoutMs: 180000,
+          timeoutMs: 240000,
         })
 
         const patch = 提取JSON(resp.text)
@@ -966,12 +1057,15 @@ export function 创建手机工作台路由(deps) {
           }
         }
         if (typeof patch.openingContent === 'string' && patch.openingContent.trim()) {
+          const targetIdx = Number.isInteger(patch.openingIndex) && patch.openingIndex >= 0 ? patch.openingIndex : 0
           if (!Array.isArray(data.openings) || !data.openings.length) {
             data.openings = [{ id: 'opening-main', title: '默认开场', content: patch.openingContent.trim(), isDefault: true }]
+          } else if (data.openings[targetIdx]) {
+            data.openings[targetIdx].content = patch.openingContent.trim()
           } else {
-            data.openings[0].content = patch.openingContent.trim()
+            data.openings.push({ id: `opening-alt-${data.openings.length + 1}`, title: `备选开场 ${data.openings.length + 1}`, content: patch.openingContent.trim() })
           }
-          changes.push('已更新第一屏开场白')
+          changes.push(`已更新第 ${targetIdx + 1} 个开场白`)
         }
         if (Array.isArray(patch.upsertEntries) && patch.upsertEntries.length) {
           const list = Array.isArray(data.entries) ? data.entries.slice() : []

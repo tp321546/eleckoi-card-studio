@@ -2331,16 +2331,24 @@ export function apply(ctx) {
     })
     c.effect(function () { return function () { try { if (typeof 卸开 === 'function') 卸开() } catch (e) {} } })
 
+    let 上次自愈探 = 0
     const 卸 = c.webServer.register({
       kind: 'exact',
       path: '/dsh-card-studio/status',
-      handler: function (req, res) {
-        /* 只记第一次 —— 它每 3 秒问一次，全记会刷爆日志 */
+      handler: async function (req, res) {
+        /* 只记第一次 —— 它会周期轮询，全记会刷爆日志 */
         if (!globalThis.__卡状态问过) {
           globalThis.__卡状态问过 = true
           log('[界面] 按钮在轮询状态了 —— 它已经挂到界面上了')
         }
-        const st = studio.状态行()
+        const 是重试 = /[?&]retry=1(?:&|$)/.test(String((req && req.url) || ''))
+        let st = studio.状态行()
+        if (是重试 && typeof studio.立即恢复 === 'function') {
+          try { st = await studio.立即恢复() } catch (e) { st = studio.状态行() }
+        } else if (st.状态 === 'failed' && Date.now() - 上次自愈探 > 4000) {
+          上次自愈探 = Date.now()
+          Promise.resolve(studio.探一次()).catch(function () {})
+        }
         /* 第一次把**返回给浏览器的原样内容**也记下来 ——
            按钮"点不动"多半是它没解析出「能点」这个判断，
            而那取决于这段 JSON 的键名有没有对上。 */

@@ -44,13 +44,13 @@
         } catch (e) { }
       }
 
-      /* 工作台起没起 —— 宿主那半的 /status 才是权威（它负责拉起它） */
-      function 拉() {
+      /* 工作台起没起 —— 宿主那半的 /status 才是权威（它负责拉起它）；retry=1 会触发宿主即时复核/恢复 */
+      function 拉(重试) {
         var 选项 = { cache: 'no-store' }
         if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
-          选项.signal = AbortSignal.timeout(8000)
+          选项.signal = AbortSignal.timeout(重试 ? 18000 : 8000)
         }
-        return fetch('/dsh-card-studio/status', 选项)
+        return fetch('/dsh-card-studio/status' + (重试 ? '?retry=1' : ''), 选项)
           .then(function (r) { return r.json() })
           .catch(function () { return null })
       }
@@ -85,26 +85,55 @@
         var 次 = React.useState(0), 第几次 = 次[0], 设次 = 次[1]
         var 载入对 = React.useState(''), 设载入址 = 载入对[1]
         var 载入址 = 载入对[0]
+        var 失对 = React.useState(0), 连续失败 = 失对[0], 设连续失败 = 失对[1]
+        var 试对 = React.useState(false), 重试中 = 试对[0], 设重试中 = 试对[1]
+        var 载入址Ref = React.useRef('')
+        载入址Ref.current = 载入址
 
         React.useEffect(function () {
           var 活 = true
           var 序 = 0
           var 已收 = 0
-          function 问() {
+          var 计时 = null
+          function 排下次(已就绪) {
+            if (!活) return
+            if (计时) clearTimeout(计时)
+            /* 就绪后放缓至 12s 低频巡检；启动阶段 3s 快速跟进 */
+            计时 = setTimeout(function () { 问(false) }, 已就绪 ? 12000 : 3000)
+          }
+          function 问(主动重试) {
             var 本次 = ++序
-            拉().then(function (d) {
+            if (主动重试) 设重试中(true)
+            拉(!!主动重试).then(function (d) {
               if (!活 || 本次 <= 已收) return
               已收 = 本次
-              设态(d)
-              var 新址 = d && typeof d.址 === 'string' ? d.址.trim() : ''
-              if (d && (d.状态 === 'ready' || d.状态 === 'external') && 新址) {
-                设载入址(新址)
+              if (主动重试) 设重试中(false)
+              var 现已载入 = !!载入址Ref.current
+              if (!d) {
+                /* iframe 已正常载入时，忽略单次偶发状态拉取抖动（如手机切后台/解包大卡繁忙），绝不闪出误报横幅 */
+                if (!现已载入) 设态(null)
+                else 设连续失败(function (n) { return n + 1 })
+                排下次(现已载入)
+                return
               }
+              var 新址 = typeof d.址 === 'string' ? d.址.trim() : ''
+              var 就绪 = (d.状态 === 'ready' || d.状态 === 'external') && !!新址
+              if (就绪) {
+                设连续失败(0)
+                设态(d)
+                设载入址(新址)
+              } else if (d.状态 === 'failed') {
+                设连续失败(function (n) { return n + 1 })
+                设态(d)
+              } else {
+                设连续失败(0)
+                设态(d)
+              }
+              排下次(就绪)
             })
           }
-          问()
-          var 表 = setInterval(问, 4000)
-          return function () { 活 = false; clearInterval(表) }
+          问(第几次 > 0)
+          return function () { 活 = false; if (计时) clearTimeout(计时) }
         }, [第几次])
 
         /* external = 工作台是上一次留下的进程（插件接管中），照样是能用的；
@@ -112,9 +141,10 @@
         var 好 = !!(态 && (态.状态 === 'ready' || 态.状态 === 'external') && typeof 态.址 === 'string' && 态.址.trim())
         var 有载入 = !!载入址
         var 提示 = ''
-        if (态 && 态.状态 === 'failed') 提示 = '工作台暂不可用，可重试。'
-        else if (态 && 态.状态 === 'starting') 提示 = '工作台正在启动…'
-        else if (!有载入 || !好) 提示 = '正在等待工作台就绪…'
+        if (重试中) 提示 = '正在重新连接工作台…'
+        else if (态 && 态.状态 === 'failed' && (!有载入 || 连续失败 >= 2)) 提示 = '工作台暂不可用，可重试。'
+        else if (!有载入 && 态 && 态.状态 === 'starting') 提示 = '工作台正在启动…'
+        else if (!有载入 && !好) 提示 = '正在等待工作台就绪…'
 
         return React.createElement('div', {
           style: { width: '100%', height: '100%', display: 'flex', flexDirection: 'column', minHeight: '0' }
@@ -128,9 +158,10 @@
             React.createElement('span', null, 提示),
             React.createElement('button', {
               type: 'button',
-              onClick: function () { 设态(null); 设次(第几次 + 1) },
-              style: { padding: '2px 10px', fontSize: '12px', borderRadius: '6px', cursor: 'pointer', background: 'transparent', color: 'inherit', border: '1px solid currentColor' }
-            }, '重试')
+              disabled: 重试中,
+              onClick: function () { 设连续失败(0); 设次(第几次 + 1) },
+              style: { padding: '2px 10px', fontSize: '12px', borderRadius: '6px', cursor: 重试中 ? 'wait' : 'pointer', background: 'transparent', color: 'inherit', border: '1px solid currentColor', opacity: 重试中 ? 0.6 : 1 }
+            }, 重试中 ? '重试中…' : '重试')
           ) : null,
           有载入 ? React.createElement('iframe', {
             src: 载入址,

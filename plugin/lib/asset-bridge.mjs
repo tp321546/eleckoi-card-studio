@@ -1,6 +1,7 @@
 import { createServer } from 'node:http'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { readFile, writeFile } from 'node:fs/promises'
 import { hostname, tmpdir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { 可更新原生前端, 更新原生前端 } from './native-frontends.mjs'
@@ -85,7 +86,7 @@ async function importNativeArchive(characters, input, product) {
   let b64 = base64
   if (typeof zipPath === 'string' && zipPath) {
     if (!isSafeBridgeTempZip(zipPath)) return rejected('本地角色卡临时包路径无效或不存在')
-    bytes = readFileSync(zipPath)
+    bytes = await readFile(zipPath)
     if (bytes.length < 4 || bytes.length > maxArchiveBytes || bytes.readUInt32LE() !== 0x04034b50) {
       return rejected(`角色卡 ZIP 无效或超过上限（${(bytes.length / 1024 / 1024).toFixed(1)} MB / 上限 ${Math.round(maxArchiveBytes / 1024 / 1024)} MB）`)
     }
@@ -292,7 +293,9 @@ export function createAssetBridge({ assistantNative = null } = {}) {
         ])
         const mime = String(bundle?.mimeType || '')
         const okMime = mime === 'application/zip' || mime === 'application/x-zip-compressed' || mime === 'application/octet-stream' || !mime
-        const rawBytes = (bundle?.bytes instanceof Uint8Array || Buffer.isBuffer(bundle?.bytes)) ? Buffer.from(bundle.bytes) : null
+        const rawBytes = Buffer.isBuffer(bundle?.bytes)
+          ? bundle.bytes
+          : (bundle?.bytes instanceof Uint8Array ? Buffer.from(bundle.bytes.buffer, bundle.bytes.byteOffset, bundle.bytes.byteLength) : null)
         const b64 = typeof bundle?.base64 === 'string' ? bundle.base64 : ''
         const approxBytes = rawBytes ? rawBytes.length : Math.floor(b64.length * 3 / 4)
         if (!okMime || (!rawBytes && !b64) || approxBytes > maxArchiveBytes) {
@@ -301,12 +304,13 @@ export function createAssetBridge({ assistantNative = null } = {}) {
           return send(422, { ok: false, error: `宿主返回的角色配置包不符合要求（类型：${mime || '空'}，大小：${mb} MB，上限：${capMb} MB）` })
         }
         if (asFile === true) {
+          await new Promise(r => setImmediate(r))
           const buf = rawBytes || Buffer.from(b64, 'base64')
           if (buf.length < 4 || buf.readUInt32LE() !== 0x04034b50) {
             return send(422, { ok: false, error: '宿主返回的不是有效 ZIP 角色包' })
           }
           const zipPath = join(tmpdir(), `${bridgeTempPrefix}rb-${randomUUID()}.zip`)
-          writeFileSync(zipPath, buf)
+          await writeFile(zipPath, buf)
           return send(200, { ok: true, zipPath, size: buf.length, portraitRefs })
         }
         return send(200, { ok: true, base64: b64 || rawBytes.toString('base64'), portraitRefs })
@@ -362,6 +366,8 @@ export function createAssetBridge({ assistantNative = null } = {}) {
       return send(200, { ok: true, asset, reference: 'asset://' + asset.id })
     } catch (error) { send(400, { ok: false, error: error.message }) }
   })
+  server.requestTimeout = 480000
+  server.headersTimeout = 60000
   return {
     setLlm(value) { llm = value ?? null },
     use(value) { services = value },
