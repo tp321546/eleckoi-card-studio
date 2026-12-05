@@ -4944,6 +4944,9 @@ function settingLibrarySnapshot(characterId, 来源, op, 模组, 阶段启用 = 
     if (是Gal) entry.content = publicPersonaEntryText(entry.content, 卡对象, e)
     if (entry.content_mode === 'plain_text' && typeof entry.content === 'string') {
       if (entry.title === '输出格式规定') {
+        entry.content = entry.content
+          .replace(/\r?\n*### 人物词条与标签\r?\n[\s\S]*?【人物词条统一格式[\s\S]*?(?=\r?\n## |\r?\n### |$)/g, '')
+          .trimEnd()
         if (是Gal) {
           entry.content = 整理Gal输出格式(entry.content)
         }

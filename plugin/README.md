@@ -1,10 +1,11 @@
-# ElecKoi 卡制作器插件（eleckoi-card-runtime · v2.01.00293）
+# ElecKoi 卡制作器插件（eleckoi-card-runtime · v2.01.00298）
 
 > **⚡ 一键制卡与无损诊断改卡直达（PC & 手机通用，AI 与作者第一眼入口）**
 > - **页面入口**：手机端打开侧边栏「写卡工作台」默认直入极简首页「✨ 一键制卡 / 🩺 诊断改卡」；PC 完整工作台顶栏亦常驻显眼按钮 **`✨ 一键制卡 / 诊断改卡`**（直链 `http://127.0.0.1:7317/?mobile=1`）。
 > - **6 步一键制卡 API**：`POST /api/mobile/world-job/start`（策略判定 → 世界总架构师 → 战斗数值师[40种引擎效果原子] → 叙事活人编剧 → 四角色世界评审会 → 写入工程；支持 `/retry` 断点续跑与 `/reset` 重来）。
-> - **已有卡无损诊断改卡（原卡 0 覆盖）**：`GET /api/mobile/characters` → `POST /load` → `POST /diagnose`（AI 诊断方框）→ `POST /chat-edit` → `POST /undo` → `POST /import-new`（强制另存为新角色）。
-> - **全部 39 份分卡型流程与创世 Skill**：`GET /api/ai/workflow-guide?format=md`（`?doc=SKILL.md` / `?doc=世界构筑与多AI协作制卡流程.md`）。
+> - **已有卡无损诊断改卡（原卡 0 覆盖，支持最高 512 MB 大卡零 Base64 直读）**：`GET /api/mobile/characters` → `POST /load` → `POST /diagnose`（AI 诊断方框）→ `POST /chat-edit` → `POST /undo` → `POST /import-new`（强制另存为新角色）。
+> - **v2.01.00295～00298 核心升级**：12 表情立绘（含 `幸福/哭泣`）· 4 套内置四季晴雨雪自由场景包一键挂载（`/api/auto-background/builtin-packs` & `/mount-builtin-pack` + `放学后/课后/午休/半夜` 时段别名兜底）· 全卡型建角页原生多开场选择器（统一 `姓名`）· Galgame `#form` 联动换肤与 CG 开场图 · `ach_rel60` 未入局门控与初值基线 · 变量 `最小/最大` AST 范围夹取 · 导出前 `#P1` 短号与实体 ZIP 零死链终检 · 运行期自动剥离制卡期 `<人物>/<演法>` 规范段并按常驻总字数/Token 软体检（不设死条数上限）。
+> - **全部公开分卡型流程与创世/Galgame Skill**：`GET /api/ai/workflow-guide?format=md`（`?doc=SKILL.md` / `?doc=galgame-skill` / `?doc=世界构筑与多AI协作制卡流程.md`）。
 
 装在 ElecKoi 的 DSH 用户 profile 里，提供侧边栏「写卡工作台」入口，并在每轮生成前做卡运行时投影和常驻 EJS 预渲染。
 
@@ -72,11 +73,11 @@
 
 无需电脑、无需 Root、无需命令行：
 
-1. 前往 GitHub Releases 下载标准插件包 **`eleckoi-card-runtime-2.1.292.tgz`**（约 39 MB）到手机「下载」目录；
+1. 前往 GitHub Releases 下载标准插件包 **`eleckoi-card-runtime-2.1.298.tgz`**（约 39 MB）到手机「下载」目录；
 2. 打开手机上的 **ElecKoi（安卓 DSH 手机版，建议 0.3.14+）**；
 3. 点左上角菜单图标 **`☰`** → 点 **「插件」**；
 4. 点右上角黑色 **`+ ▼`** 按钮 → 点 **「安装第三方插件」**；
-5. 点 **「选择本地插件包」** 选中刚下载的 `eleckoi-card-runtime-2.1.292.tgz`（或直接把 Release 里的 `.tgz` 下载链接粘贴到输入框）→ 点 **「安装」**；
+5. 点 **「选择本地插件包」** 选中刚下载的 `eleckoi-card-runtime-2.1.298.tgz`（或直接把 Release 里的 `.tgz` 下载链接粘贴到输入框）→ 点 **「安装」**；
 6. 安装完成后点 **「立即启用」**，等待几秒自动拉起本地工作台；
 7. 再次点左上角 **`☰`**，即可看到 **「写卡工作台」**，点开默认进入手机极简首页「一键制卡」，顶栏可切「诊断改卡」（读取现有角色卡 → AI 诊断方框 → 对话改卡 → 另存为新角色，绝不覆盖原卡）。
 

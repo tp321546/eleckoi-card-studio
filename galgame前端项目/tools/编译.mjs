@@ -1404,8 +1404,14 @@ export function 写入Gal公共格式(条目们, 新建, 有换装) {
   return 条目们
 }
 
+/* 导出玩家卡时自动剥离旧卡「输出格式规定」里附带的制卡期 <人物>/<演法> 模板段（仅属制卡期规范，不占运行期常驻 Token） */
+export function 剥离制卡期人物词条段(原文) {
+  return String(原文 || '')
+    .replace(/\r?\n*### 人物词条与标签\r?\n[\s\S]*?【人物词条统一格式[\s\S]*?(?=\r?\n## |\r?\n### |$)/g, '')
+    .trimEnd()
+}
 export function 整理Gal输出格式(原文) {
-  return 原文.replace(/\n*<!-- gal:选项块:start -->\s*([\s\S]*?)\s*<!-- gal:选项块:end -->/g, (块, 段) => {
+  return 剥离制卡期人物词条段(原文).replace(/\n*<!-- gal:选项块:start -->\s*([\s\S]*?)\s*<!-- gal:选项块:end -->/g, (块, 段) => {
     if (段.startsWith('### 应用页 · galgame 选项块') && (段.includes('就把候选交给这块选项板') || 段.includes('正常 Gal 回复给三或四项本轮 AI 候选'))) return ''
     if (段.startsWith('正文末行写三或四个不同且当下可行的动作。') && 段.endsWith('@@O 行动一｜行动二｜行动三@@')) return ''
     return 块
