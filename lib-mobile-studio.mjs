@@ -25,6 +25,7 @@ import {
   构造效果原子速查文本,
   构造步骤提示词,
 } from './lib-world-council.mjs'
+import { 评估注意力与Token体检, 手机端无损瘦身 } from './lib-token-budget.mjs'
 
 function 规范思考档(v) {
   if (v == null) return ''
@@ -402,6 +403,8 @@ export function 创建手机工作台路由(deps) {
       })
     }
 
+    // Step 6 纯代码无损整理：消歧同姓共用单姓、清洗冗余查阅套话（0 模型耗时，绝不删条目）
+    手机端无损瘦身(entries)
     data.entries = entries
     data.variables = (Array.isArray(叙事.变量们) && 叙事.变量们.length ? 叙事.变量们 : [
       { 名: '当前地点', 类型: 'text', 初值: 架构.地点们?.[0]?.名 || '起始地', 说明: '当前所在地点' },
@@ -446,6 +449,12 @@ export function 创建手机工作台路由(deps) {
       事件们: 叙事.事件们 || [],
     }, { 档位: 请求档位 || 决策.targetTier || 'standard' })
 
+    const tokenAudit = 评估注意力与Token体检({
+      条目们: entries,
+      变量们: data.variables,
+      档位: 请求档位 || 决策.targetTier || 'standard',
+    })
+
     return {
       projectName: projInfo.projectName,
       workName,
@@ -455,6 +464,11 @@ export function 创建手机工作台路由(deps) {
       contractOk: 校验.ok,
       contractErrors: 校验.严重错,
       contractWarnings: 校验.提醒,
+      tokenAudit: {
+        统计: tokenAudit.统计,
+        摘要胶囊: tokenAudit.摘要胶囊,
+        提醒: tokenAudit.提醒.slice(0, 4),
+      },
     }
   }
 
@@ -552,8 +566,18 @@ export function 创建手机工作台路由(deps) {
     }
     const entries = Array.isArray(data.entries) ? data.entries : []
     const constChars = entries.filter(e => e.mode === 'constant').reduce((sum, e) => sum + String(e.content || '').length, 0)
-    if (constChars > 8000) {
-      warnings.push({ id: 'hard-const-bloat', title: `常驻设定偏长（${constChars} 字）`, detail: '常驻纯文本超过 8000 字容易挤占 AI 对话记忆。建议按四层注意力分散，把次要人物和资料转为按需触发。', fixPrompt: '请精简常驻设定条目到 3000 字以内，并将次要人物/地名设定改为按需关键词触发（关键词含人物名与常驻地名）。' })
+    const tokenAudit = 评估注意力与Token体检({
+      条目们: entries,
+      变量们: Array.isArray(data.variables) ? data.variables : [],
+      档位: 'standard',
+    })
+    for (const [ti, tip] of tokenAudit.提醒.slice(0, 4).entries()) {
+      enhancements.push({
+        id: 'token-tip-' + ti,
+        title: '省 Token 与注意力优化建议',
+        detail: tip,
+        fixPrompt: `请只针对这条注意力优化建议做最小范围精简，不破坏剧情和人物核心设定：${tip}`,
+      })
     }
     if (entries.length < 3) {
       enhancements.push({ id: 'hard-thin-world', title: '世界观与人物条目偏单薄', detail: `当前仅有 ${entries.length} 条设定。可以补充世界法则、队友/对手与可玩事件。`, fixPrompt: '请基于这张卡的题材，扩展 4 位有血有肉的队友/对手人物条目、2 个可探索地点与 3 个可玩支线事件。' })

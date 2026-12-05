@@ -2385,8 +2385,9 @@
     var 短演法 = 演法们.some(function (列) { return 列.length; }) && 演法们.every(function (列, i) {
       return !档们[i].子 && (列.length === 0 || (列.length === 1 && 列[0].键 === '行为'));
     });
+    var 显示名 = r.显示名 || 角色;
+    var 动态在场 = !短演法 && !在场守卫 && o.动态在场门控 !== false;
     if (短演法) {
-      var 显示名 = r.显示名 || 角色;
       行.push('<% var _e当轮 = false, _e节点 = getvar("当前节点");',
         'try { var _e现场 = JSON.parse(getvar("_演出素材现场"));',
         'if (_e现场?.版本 === 1 && _e现场.节点 === _e节点 && Array.isArray(_e现场.在场)) {',
@@ -2399,6 +2400,21 @@
         }
       });
       行.push('if (_e当轮 === true) { %>');
+    } else if (动态在场) {
+      行.push('<%# 动态在场0字节门控：检测到 _演出素材现场 时仅在场或远程节点注入，无现场变量时自动放行 %>',
+        '<% var _e动场 = true, _e动节 = getvar("当前节点");',
+        'try { var _e动现 = JSON.parse(getvar("_演出素材现场") || "null");',
+        'if (_e动现 && _e动现.版本 === 1 && _e动现.节点 === _e动节 && Array.isArray(_e动现.在场)) {',
+        '_e动场 = _e动现.在场.includes(' + EJS字串(显示名) + ');');
+      if (显示名 !== 角色) 行.push('if (_e动现.在场.includes(' + EJS字串(角色) + ')) _e动场 = true;');
+      行.push('if (!_e动场) { var _e动提 = String(getvar("本轮提及") || ""); if (_e动提.indexOf(' + EJS字串(显示名) + ') >= 0' + (显示名 !== 角色 ? ' || _e动提.indexOf(' + EJS字串(角色) + ') >= 0' : '') + ') _e动场 = true; }');
+      行.push('} } catch (_) {}');
+      在场节点计(角色, 现场选项).nodes.forEach(function (node) {
+        if (node.远程.includes(角色) || node.远程.includes(显示名)) {
+          行.push('if (_e动节 === ' + EJS字串(node.id) + ') _e动场 = true;');
+        }
+      });
+      行.push('if (_e动场 === true) { %>');
     }
     if (有防) {
       行.push(心防.算档EJS(角色, 表));
@@ -2459,6 +2475,7 @@
        排在**最末**：它管的是上面这一整条。
        ============================================================ */
     if (!短演法) 挂演法(行, 'galgame');
+    if (动态在场) 行.push('<% } %>');
     if (在场守卫) 行.push(在场守卫.尾);
     var 原图 = o.图 === undefined ? 当前图() : o.图;
     var 关系配置 = o.关系配置 || { 角色: { [角色]: r }, 注入范围: o.注入范围, 心墙压档: 有防 };

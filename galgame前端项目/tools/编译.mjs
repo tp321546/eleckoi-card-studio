@@ -26,6 +26,7 @@ import { 节点声明 } from './节点声明.mjs'
    同工程（galgame前端项目/tools）与插件工作室（工作室/galgame/tools）里
    这份 lib 都在上两级，静态导入两边都成立；不另抄一份判据。 */
 import { relationStageScopeOf, relationStageNodes } from '../../lib-galgame-stage-inject.mjs'
+import { 精简Schema代码, 评估注意力与Token体检 } from '../../lib-token-budget.mjs'
 import { join, dirname, resolve, basename, extname } from 'node:path'
 
 /* 上下限的唯一真源在 prototype/engine.js —— 这里只把桥引进来（别再写第二份） */
@@ -2494,6 +2495,14 @@ export function 编译(工程目录, 选项) {
   /* 硬判定：命中「特殊好感事件」判定却没有四件套的 → 黄标点名（逻辑抽成导出函数，便于单测） */
   报告.检查 = 报告.检查 || []
   报告.检查.push(...四件套检查)
+  /* 省 Token 与注意力软体检（仅作优化提醒，绝不阻断导出或强制设硬上限） */
+  try {
+    const 软检 = 评估注意力与Token体检({ 条目们, 变量们, 导图: 图, 档位: 'rich' })
+    报告.注意力参考 = 软检.统计
+    for (const 话 of 软检.提醒) {
+      报告.检查.push({ 级别: '提示', 话: '[注意力建议] ' + 话, 位置: '注意力参考' })
+    }
+  } catch (_) {}
 
   /* ============================================================
      **缺省补默认要报出来。**（第0批-3）
@@ -2886,10 +2895,11 @@ export function 编译(工程目录, 选项) {
  *      少了它，卡体检会以为「这张卡没有变量」，把 A1 / B20 / B48 全跳过 —— 那是假绿。
  */
 function 变量容器(卡名, 初态, 变量表, schema) {
+  const 精简 = 精简Schema代码(schema) || schema
   return {
     format: 'eleckoi.variable-config', version: 1, name: (卡名 || '卡') + '变量', active_version_id: 'v1',
-    initial_state: 初态, schema_code: schema, variables: 变量表,
-    versions: [{ id: 'v1', name: '开局', initial_state: 初态, schema_code: schema, objects: [], variables: 变量表 }],
+    initial_state: 初态, schema_code: 精简, variables: 变量表,
+    versions: [{ id: 'v1', name: '开局', initial_state: 初态, schema_code: 精简, objects: [], variables: 变量表 }],
   }
 }
 

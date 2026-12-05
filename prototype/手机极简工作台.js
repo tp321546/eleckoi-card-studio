@@ -512,6 +512,14 @@
           '<span class="ms-stat">道具 ' + (st.道具 || 0) + '</span>' +
           '<span class="ms-stat">人物 ' + (st.人物 || 0) + '</span>' +
         '</div>' +
+        (rp.tokenAudit && rp.tokenAudit.摘要胶囊
+          ? '<div style="margin:4px 0 8px;padding:7px 10px;border-radius:9px;background:#f1f5f9;color:#334155;font-size:12px;line-height:1.45">' +
+              '<div>' + esc(rp.tokenAudit.摘要胶囊) + '</div>' +
+              (Array.isArray(rp.tokenAudit.提醒) && rp.tokenAudit.提醒.length
+                ? '<div style="margin-top:4px;color:#64748b">' + rp.tokenAudit.提醒.map(function (t) { return '· ' + esc(t); }).join('<br>') + '</div>'
+                : '') +
+            '</div>'
+          : '') +
         '<div class="ms-opt-label">导入到手机 ElecKoi 的新角色名（新建，不覆盖原卡）</div>' +
         '<input id="ms-import-name-make" class="ms-input" value="' + esc(state.importNameMake || rp.workName) + '">' +
         '<button type="button" id="ms-import-new-make" class="ms-btn-primary"' + (state.importingMake ? ' disabled' : '') + '>' +

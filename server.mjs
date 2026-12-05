@@ -42,6 +42,7 @@ import {
   字数键, 原生字数键, 代言键, 验证回复偏好, 读取作者代言档位, 写入回复偏好库, 本局回复偏好EJS, 原生回复偏好签名
 } from './lib-reply-preferences.mjs'
 import { 确保工程作品标识, 作品标识自卡, 读取工程作品标识 } from './lib-work-identity.mjs'
+import { 精简Schema代码 } from './lib-token-budget.mjs'
 import './prototype/修仙学招.js'
 import { 匹配旧包ID } from './lib-initial-gameplay.mjs'
 import { 解析导出配置, 解析导出请求路径, 启动错误决策, 导出IPC门禁 } from './lib-export-namespace.mjs'
@@ -5492,7 +5493,7 @@ function variableConfigSnapshot(characterId, 来源, 普通剧情图, 卡参数 
        （实测：《道渊》schema 4210 字 → 变量正常；潮汐灯塔 0 字 → 读不到）
        pv.schemaCode 是引擎按变量表生成的，两者同源。 */
     // 只作用于导出投影：有固定选项才在规则末尾叠加约束，无则原样返回，不回写作者原 schema
-    schema_code: applyAuthorFixedChoices((function () {
+    schema_code: 精简Schema代码(applyAuthorFixedChoices((function () {
       let s = String(存的.schemaCode || '').trim() || (pv ? pv.schemaCode : '') || ''
       if (卡模组 && String(卡模组.模式 || '') === 'pokemon') {
         const 补字段 = function (名, 默认值) {
@@ -5504,7 +5505,7 @@ function variableConfigSnapshot(characterId, 来源, 普通剧情图, 卡参数 
         补字段('盒子_档', JSON.stringify(Array.isArray(卡模组.盒子) ? 卡模组.盒子 : []))
       }
       return s
-    })(), v),
+    })(), v)),
     objects: 按id合((v.objects || []).map(function (o, i) {
       return { id: o.id, name: o.name || o.title, parent_id: o.parentId || '', enabled: o.enabled !== false,
         description: o.description || '', update_rule: o.updateRule || '', dynamic_key: !!o.dynamicKey,

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import './prototype/人物设定.js'
+import { 无损清洗查阅提示 } from './lib-token-budget.mjs'
 
 const 工程附档 = new Set(['studio-storymap.json', 'assets/studio-storymap.json', 'studio-entry-attachments.json',
   '导入说明.md', 'import-guide.md'])
@@ -119,7 +120,7 @@ if (项 && 项[1] === 路) {
 }
 
 function 事件查阅提示(定义, 节点, 条, 图) {
-  const 专写 = String(定义.查阅提示 || '').replace(/\s+/g, ' ').trim()
+  const 专写 = 无损清洗查阅提示(定义.查阅提示)
   if (专写 && 专写.length <= 84 && !/[<>@｜=≥≤{}]|\b(?:getvar|story_day)\b|旗_|\[\[|数值门槛|作者私档|【(?:经过|结果|秘密)】/.test(专写)) return 专写
   // 缺作者提示时只使用公开目录名和本场地点，不摘抄条件、起因或结局；多地点表白一并列出。
   const 题 = String(条.title || '').replace(/^[①-⑳]\s*/, '').trim()
