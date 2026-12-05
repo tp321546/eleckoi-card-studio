@@ -40,11 +40,20 @@ function atomic(path,value) {
 }
 
 function publishJournal(path,summary) {
+  const payload = JSON.stringify(summary)
   const temp=path+'.'+randomUUID()+'.tmp'
   try {
-    writeFileSync(temp,JSON.stringify(summary),{encoding:'utf8',flag:'wx'})
-    // 建立事务文件时拒绝覆盖另一个进程已发布的事务。
-    linkSync(temp,path)
+    writeFileSync(temp,payload,{encoding:'utf8',flag:'wx'})
+    // 建立事务文件时拒绝覆盖另一个进程已发布的事务；Android SELinux 禁止 link(2) 时回退到 wx 独占创建。
+    try {
+      linkSync(temp,path)
+    } catch (e) {
+      if (e && (e.code === 'EACCES' || e.code === 'EPERM' || e.code === 'ENOSYS' || e.code === 'EXDEV' || e.code === 'EOPNOTSUPP')) {
+        writeFileSync(path,payload,{encoding:'utf8',flag:'wx'})
+      } else {
+        throw e
+      }
+    }
   } finally {
     if (existsSync(temp)) unlinkSync(temp)
   }

@@ -431,6 +431,24 @@ export function 契合算例() {
   for (const k of Object.keys(例)) 出.push({ 例: k, 五维: 初始五维(例[k]), 契合: Math.round(契合度(例[k], 权重) * 1000) / 1000 })
   return 出
 }
+/* ---------------- 五态性格外壳状态机（全覆盖零空洞 + 回滞防频闪 · 00294） ---------------- */
+export const 性格外壳常量 = {
+  五态: ['敌意', '强锁', '试探', '裂隙', '破壁'],
+  每日对话上限: 3,
+  对话溢出倍: 0.5,
+}
+export function 取性格外壳态({ 好感度 = 0, 心墙 = 100, 破壁旗标 = false, 上一态 = '', 破壁撤销 = false } = {}) {
+  const h = Number(好感度) || 0
+  const w = Number(心墙)
+  const wall = Number.isFinite(w) ? w : 100
+  if (上一态 === '破壁' && !破壁撤销) return '破壁'
+  if (h >= 81 && wall <= 0 && 破壁旗标 === true && !破壁撤销) return '破壁'
+  if (h <= -21 || (上一态 === '敌意' && h <= -15)) return '敌意'
+  if ((h >= 51 && wall <= 30) || (上一态 === '裂隙' && h >= 46 && wall <= 45)) return '裂隙'
+  if (wall > 50 || h < 30) return '强锁'
+  return '试探'
+}
+
 export const 阈值边界 = () => 常量.阶段.map(x => ({ 阶段: x.名, 起: x.起, 止: x.止, 倍率: x.倍率 }))
 
 function 打表() {

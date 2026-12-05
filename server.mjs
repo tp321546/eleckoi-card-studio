@@ -6513,14 +6513,24 @@ function 核验剧情图选项(图, 修复提示) {
 function 首次写入作者导图(图) {
   const 备份 = 备份当前工程()
   const p = join(VAULT, 'storymap.json')
+  const 文本 = JSON.stringify(图, null, 2) + String.fromCharCode(10)
   const 临时 = join(VAULT, '.storymap-' + process.pid + '-' + randomUUID() + '.tmp')
   try {
-    writeFileSync(临时, JSON.stringify(图, null, 2) + String.fromCharCode(10), 'utf8')
+    writeFileSync(临时, 文本, 'utf8')
     try { linkSync(临时, p) }
     catch (error) {
-      if (error.code === 'EEXIST') error.message = '卡内剧情确认已过期'
-      error.备份 = 备份
-      throw error
+      if (error && (error.code === 'EACCES' || error.code === 'EPERM' || error.code === 'ENOSYS' || error.code === 'EXDEV' || error.code === 'EOPNOTSUPP')) {
+        try { writeFileSync(p, 文本, { encoding: 'utf8', flag: 'wx' }) }
+        catch (err2) {
+          if (err2.code === 'EEXIST') err2.message = '卡内剧情确认已过期'
+          err2.备份 = 备份
+          throw err2
+        }
+      } else {
+        if (error.code === 'EEXIST') error.message = '卡内剧情确认已过期'
+        error.备份 = 备份
+        throw error
+      }
     }
     return 备份
   } catch (error) {
@@ -8419,10 +8429,15 @@ function 查制卡格式(草稿, 选项) {
   const 数 = function (s) { return String(s == null ? '' : s).replace(/\s/g, '').length }
   const 有块 = function (文, 名) { return new RegExp('<' + 名 + '(\\s|>)').test(String(文)) }
   const 段数 = function (文, 名) {
-    const m = String(文).match(new RegExp('<' + 名 + '\\s([^>]*)>'))
-    if (!m) return 0
-    const v = (m[1].match(/(?:好感|阶段)\s*=\s*"([^"]*)"/) || [])[1]
-    return v ? v.split('|').filter(function (x) { return String(x).trim() }).length : 0
+    const s = String(文)
+    const m = s.match(new RegExp('<' + 名 + '\\s([^>]*)>'))
+    if (m) {
+      const v = (m[1].match(/(?:好感|阶段)\s*=\s*"([^"]*)"/) || [])[1]
+      if (v) return v.split('|').filter(function (x) { return String(x).trim() }).length
+    }
+    const b = s.match(new RegExp('<' + 名 + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + 名 + '>'))
+    if (!b) return 0
+    return b[1].split(/\r?\n/).filter(function (l) { return /(?:死敌|仇视|寻常|交好|信任|知心)\s*[:：]/.test(l) }).length
   }
   const 逐条 = []
   const 条们 = (草稿 && Array.isArray(草稿.条目)) ? 草稿.条目 : []
@@ -19028,19 +19043,24 @@ async function 助手兼容模型目录(cfg) {
               const projName = 没重名的工程(base)
               const projDir = join(HERE, 'projects', projName)
               const vDir = join(projDir, 'vault')
-              mkdirSync(join(vDir, 'entries'), { recursive: true })
-              mkdirSync(join(vDir, 'params'), { recursive: true })
-              mkdirSync(join(projDir, 'runtime'), { recursive: true })
-              mkdirSync(join(projDir, 'media'), { recursive: true })
-              确保工程作品标识(projDir)
-              writeFileSync(join(vDir, 'card.json'), JSON.stringify({
-                name: meta.name || workName,
-                description: meta.summary || '',
-                cardType: meta.cardType || 'generic',
-                每轮剧情候选: meta.cardType !== 'pokemon',
-              }, null, 2) + '\n', 'utf8')
-              绑路径(projName)
-              return { projectName: projName, projectDir: projDir, vaultDir: vDir }
+              try {
+                mkdirSync(join(vDir, 'entries'), { recursive: true })
+                mkdirSync(join(vDir, 'params'), { recursive: true })
+                mkdirSync(join(projDir, 'runtime'), { recursive: true })
+                mkdirSync(join(projDir, 'media'), { recursive: true })
+                确保工程作品标识(projDir)
+                writeFileSync(join(vDir, 'card.json'), JSON.stringify({
+                  name: meta.name || workName,
+                  description: meta.summary || '',
+                  cardType: meta.cardType || 'generic',
+                  每轮剧情候选: meta.cardType !== 'pokemon',
+                }, null, 2) + '\n', 'utf8')
+                绑路径(projName)
+                return { projectName: projName, projectDir: projDir, vaultDir: vDir }
+              } catch (e) {
+                try { rmSync(projDir, { recursive: true, force: true }) } catch {}
+                throw e
+              }
             },
             importCardIntoNewProject: async (zipBuf, meta = {}) => {
               const addr = server.address()

@@ -99,14 +99,30 @@ export function 确保工程作品标识(工程目录, 候选) {
   const 规 = 规整(候选) || 新作品标识()
   const 路 = 标识文件(工程目录)
   mkdirSync(dirname(路), { recursive: true })
+  const 文本 = JSON.stringify(规, null, 2) + '\n'
   const 临时 = 路 + '.' + randomUUID() + '.tmp'
   try {
-    writeFileSync(临时, JSON.stringify(规, null, 2) + '\n', 'utf8')
+    writeFileSync(临时, 文本, 'utf8')
     try {
       /* 硬链接发布：文件只能被创建一次，且读到的永远是完整内容。 */
       linkSync(临时, 路)
       return 规
     } catch (e) {
+      if (e && (e.code === 'EACCES' || e.code === 'EPERM' || e.code === 'ENOSYS' || e.code === 'EXDEV' || e.code === 'EOPNOTSUPP')) {
+        /* Android SELinux 沙盒禁止 link(2) 硬链接：回退到 O_CREAT|O_EXCL 独占创建，原子且跨平台可用。 */
+        try {
+          writeFileSync(路, 文本, { encoding: 'utf8', flag: 'wx' })
+          return 规
+        } catch (e2) {
+          if (e2 && e2.code === 'EEXIST') {
+            const 现在 = 读取工程作品标识(工程目录)
+            if (现在) return 现在
+            renameSync(临时, 路)
+            return 规
+          }
+          throw e2
+        }
+      }
       if (e && e.code === 'EEXIST') {
         const 现在 = 读取工程作品标识(工程目录)
         if (现在) return 现在

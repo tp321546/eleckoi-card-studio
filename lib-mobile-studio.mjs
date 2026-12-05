@@ -98,10 +98,13 @@ function 分类错因(err) {
   if (/timeout|abort|超时/.test(low)) {
     return { code: 'TIMEOUT', category: '模型响应超时', message: msg, hint: '点「重试当前步骤」续跑，或把体量档调轻一档 / 降低思考强度。' }
   }
+  if (/eacces|eperm|enoent|enospc|ebusy|erofs|emfile|permission denied|syscall|\blink\s+'|\brename\s+'/.test(low)) {
+    return { code: 'FS_ERROR', category: '本地文件写入异常', message: msg, hint: '这是本机存储或权限写入报错，不是模型问题；请更新到最新版插件后点「重试当前步骤」。' }
+  }
   if (/401|403|auth|api[_ ]?key|钥匙|未配置提供方/.test(low)) {
     return { code: 'AUTH', category: '模型凭据或权限异常', message: msg, hint: '请去手机 ElecKoi 底部「模型」页确认已填入有效 API Key 并启用该模型。' }
   }
-  if (/json|解析|格式/.test(low)) {
+  if (/(?:invalid|unexpected|parse|syntax).{0,20}json|json.{0,20}(?:解析|格式|错误|syntax|error)|模型返回.{0,10}格式|解析失败/.test(low)) {
     return { code: 'BAD_JSON', category: '模型返回格式异常', message: msg, hint: '直接点「重试当前步骤」，或换一个更稳的模型。' }
   }
   if (/效果|落点|红线|契约/.test(low)) {

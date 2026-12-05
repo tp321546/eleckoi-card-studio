@@ -125,9 +125,10 @@ function 从工程(dir) {
       return String(r[1]).trim().replace(/^"|"$/g, '')
     }
     const 取列 = (k) => {
-      const 块 = new RegExp('^' + k + ':\\s*\\n((?:[ \\t]*-[ \\t]*.*\\n?)+)', 'm').exec(头 + String.fromCharCode(10))
+      const 头归 = 头.replace(/\r\n/g, '\n')
+      const 块 = new RegExp('^' + k + ':\\s*\\n((?:[ \\t]*-[ \\t]*.*\\n?)+)', 'm').exec(头归 + '\n')
       if (!块) return []
-      return 块[1].split(String.fromCharCode(10)).map((x) => x.replace(/^[ \t]*-[ \t]*/, '').trim()).filter(Boolean)
+      return 块[1].split('\n').map((x) => x.replace(/^[ \t]*-[ \t]*/, '').trim().replace(/^"|"$/g, '')).filter(Boolean)
     }
     return { 临时号: 取('short'), 标题: 取('title'), 板块: 取('board'), 子板块: 取('sub'),
       摘要: 取('digest'), 关键词: 取列('aliases'), 正文: 体.trim() }

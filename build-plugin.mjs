@@ -127,7 +127,10 @@ for (const f of ['AI制卡说明书.md', '制卡说明书.md', 'AGENTS.md', '制
   /* **做新东西之前的入口：关联地图。** 根目录与插件两份必须一字不差。 */
   '关联地图.md', '对照表.md',
   /* **世界构筑 Skill**：创作工作室与外部 AI 的标准创世/改卡技能书，同样双向一致。 */
-  'skills/eleckoi-world-architect/SKILL.md']) {
+  'skills/eleckoi-world-architect/SKILL.md',
+  'skills/galgame-anime-architect/SKILL.md',
+  'skills/galgame-anime-architect/references/anime-character-archetypes.md',
+  'skills/galgame-anime-architect/references/anime-galgame-patterns.md']) {
   const a = join(HERE, 'plugin', f)
   const c = join(HERE, f)
   if (!existsSync(a)) { console.log('·  plugin/' + f + ' 不在，跳过'); continue }

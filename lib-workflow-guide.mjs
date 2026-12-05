@@ -12,6 +12,9 @@ import { join } from 'node:path'
 export const 公开流程清单 = Object.freeze([
   { 文件: '世界构筑与多AI协作制卡流程.md', 名称: '世界构筑与多 AI 协作制卡流程（创世/扩展/40效果原子/评审会/无损改卡）', 适用: '手机极简一键制卡、全新造世界、相似世界观扩展、多子智能体评审与已有卡诊断改卡' },
   { 文件: 'skills/eleckoi-world-architect/SKILL.md', 别名: 'SKILL.md', 名称: 'ElecKoi World Architect Skill（AI 创世与无损改卡作业手册）', 适用: 'ElecKoi 创作工作室与外部 AI Agent 直读的完整世界构筑与引擎契约技能规范' },
+  { 文件: 'skills/galgame-anime-architect/SKILL.md', 别名: 'galgame-skill', 名称: 'Galgame Anime Architect Skill（百万字二次元 Galgame 架构、性格心防五态与双开场规范）', 适用: '批量制作高质量二次元 Galgame 卡、双开场、剧情点强制主线与性格心防锁定' },
+  { 文件: 'skills/galgame-anime-architect/references/anime-character-archetypes.md', 别名: 'anime-archetypes', 名称: '二次元 Galgame 人物思考回路、语气声道与去 AI 味标杆库', 适用: '日系校园/轻小说活人对话、潜台词留白、五态行为池与 10 大去 AI 味雷区' },
+  { 文件: 'skills/galgame-anime-architect/references/anime-galgame-patterns.md', 别名: 'anime-patterns', 名称: '日系校园 Galgame 10 大经典剧情桥段原型与日常人际触发网格', 适用: '去 IP 化的经典主线三出口模板与 4 大日常人际支线触发链' },
   { 文件: '分卡型制卡流程.md', 名称: '分卡型制卡流程（从一篇文章到一张可玩的卡）', 适用: '所有卡型（普通 / Galgame / 修仙 / 通用战斗 / 专用旅程）总流程' },
   { 文件: '开放世界制卡流程.md', 名称: '开放世界制卡流程（多区域与大 cast 分批）', 适用: '多地域、多势力、成批 NPC（≥40 人）开放世界作品' },
   { 文件: '战斗模组分步制作流程.md', 名称: '战斗模组分步制作流程（24 项逐段配置）', 适用: '修仙 / 通用战斗 / 宝可梦世界、招式、装备、功法、商铺、工艺、破境与雷劫' },
