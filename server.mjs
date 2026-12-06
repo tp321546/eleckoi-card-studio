@@ -5039,6 +5039,9 @@ function settingLibrarySnapshot(characterId, 来源, op, 模组, 阶段启用 = 
     }
     if (是Gal && isAuthorStageSnapshot(e)) return
     const entry = 整理受管非宝可梦战斗条目(entryToCard(e, index + 1, groupIdOf(e), 阶段启用))
+    if (entry.content_mode === 'ejs' && entry.title === '普通好感·在场态度' && !String(entry.agent_selection_hint || '').trim()) {
+      entry.agent_selection_hint = '当本轮出现已相识人物、或需要确认某位角色当前对主角的态度档位时读取。'
+    }
     if (是Gal) entry.content = publicPersonaEntryText(entry.content, 卡对象, e)
     if (entry.content_mode === 'plain_text' && typeof entry.content === 'string') {
       if (entry.title === '输出格式规定') {
@@ -5061,9 +5064,9 @@ function settingLibrarySnapshot(characterId, 来源, op, 模组, 阶段启用 = 
         }
         entry.content = entry.content
           .replace(/；选项【choice】…【\/choice】≤4 个、每个 ≤20 字。/g, '。')
-          .replace(/每条完整剧情回复末尾单独写 `@@O 行动一｜行动二｜行动三@@`，(?:恰好三项、|三或四项（需要时在闭合标记前加第四项），)互不相同、基于本轮内容且此刻可做，每项不超过 20 字；不足三项时在同一回复内补齐，不得用作者路线、固定台词或预写补位凑数。它们供玩家选择或自由输入，不绑定事件节点，不代玩家执行。/g, '')
+          .replace(/每条完整剧情回复末尾(?:单独写|附一行)\s*`@@O 行动一｜行动二｜行动三@@`，(?:恰好三项、|三或四项（需要时在闭合标记前加第四项），)互不相同、基于本轮内容且此刻可做，每项不超过 20 字；不足三项时在同一回复内补齐，不得用作者路线、固定台词或预写补位凑数。它们供玩家选择或自由输入，不绑定事件节点，不代玩家执行。/g, '')
           .replace(/^.*多项选项各写一条【choice】.*(?:\r?\n|$)/gm, '')
-        entry.content = entry.content.replace(/^每条完整剧情回复附一行 @@O .*?(?:\r?\n|$)/gm, '')
+        entry.content = entry.content.replace(/^每条完整剧情回复(?:末尾)?(?:附一行|单独写)\s*`?@@O .*?(?:\r?\n|$)/gm, '')
         entry.content += '\n\n' + 行动规则
       } else if (['generic', 'cultivation'].includes(玩法) && /^(?:initial-gameplay|gen)-[0-9]+$/.test(e.id) &&
           (/^战斗规则·/.test(e.title) || e.title === '战斗·行动与结算格式')) {
@@ -5650,7 +5653,32 @@ function variableConfigSnapshot(characterId, 来源, 普通剧情图, 卡参数 
   if (底版本们.length) {
     const 活动id = 底活动.id
     const 版本们 = 底版本们.map(function (x) {
-      if (!x || x.id !== 活动id) return x
+      if (!x || x.id !== 活动id) {
+        if (x && typeof x === 'object' && !String(x.schema_code || '').trim()) {
+          try {
+            const 补版 = ENGINE.projectVariablesCore({
+              name: x.name || '',
+              schemaCode: '',
+              objects: (x.objects || []).map(o => ({
+                id: o.id, name: o.name || o.title || '', parentId: o.parent_id || o.parentId || '',
+                enabled: o.enabled !== false, description: o.description || '', updateRule: o.update_rule || o.updateRule || '',
+                dynamicKey: !!(o.dynamic_key || o.dynamicKey), order: o.order, treeViewOrder: o.tree_view_order
+              })),
+              variables: (x.variables || []).map(r => ({
+                id: r.id, title: r.title, objectId: r.object_id || r.objectId || '', enabled: r.enabled !== false,
+                type: 规整变量文字类型(r.type) || 'string', defaultValue: String(r.default_value ?? r.defaultValue ?? ''),
+                description: r.description || '', updateRule: r.update_rule || r.updateRule || '',
+                readMode: r.read_mode || r.readMode || 'on_demand', 最小: r.最小, 最大: r.最大,
+                下限策略: r.下限策略, 下限表达式: r.下限表达式, 固定选项: r.固定选项
+              }))
+            }, 卡对象.name)
+            if (补版 && String(补版.schemaCode || '').trim()) {
+              return Object.assign({}, x, { schema_code: 精简Schema代码(补版.schemaCode) })
+            }
+          } catch {}
+        }
+        return x
+      }
       const 末 = Object.assign({}, 我们那份, x)
       if (!Object.prototype.hasOwnProperty.call(x, 'versions')) delete 末.versions
       /* 我们改的四样盖回去；版本自己的 id / name / 创建时间留着 */
@@ -5659,9 +5687,14 @@ function variableConfigSnapshot(characterId, 来源, 普通剧情图, 卡参数 
       })
       return 末
     })
-    return JSON.stringify(投影原生变量版(Object.assign({}, 我们那份, 底, {
+    const 顶层合成 = Object.assign({}, 我们那份, 底, {
       character_id: characterId, versions: 版本们.map(投影原生变量版), active_version_id: 活动id
-    })))
+    })
+    /* 防止原卡 底 顶层自带空 schema_code:"" / 空 variables:[] 把刚生成的顶层配置覆盖空 */
+    ;['initial_state', 'schema_code', 'objects', 'variables', 'expanded_object_ids'].forEach(function (k) {
+      if (我们那份[k] !== undefined) 顶层合成[k] = 我们那份[k]
+    })
+    return JSON.stringify(投影原生变量版(顶层合成))
   }
   return JSON.stringify(投影原生变量版({ ...底, ...我们那份 }))
 }
@@ -7257,7 +7290,7 @@ function exportCard(作者快照, 作者试玩 = false) {
   if (隐藏开场.length && !导出开场.length) throw new 战斗包导出错误('全部开场都设为作者试玩。请在「剧情与开场」至少公开一条开场。')
   const 宝可梦开场 = Object.create(null)
   const 公开都是空队 = 宝可梦模式 && !作者试玩 && 导出开场.length > 0 &&
-    导出开场.every(x => x.pokemon?.队伍 === '空队')
+    导出开场.every(x => x.pokemon?.队伍 === '空队' || x.pokemon?.队伍 === '自选')
   if (宝可梦模式 && 导出开场.some(x => x.pokemon !== undefined)) {
     const 实 = 奖励校验运行时.数据装配
     const 声明 = 实.变量表({ 模式: 'pokemon' })
@@ -13325,7 +13358,7 @@ function 规范宝可梦开场(value) {
   const 公开 = value.公开 ?? true
   if (typeof 公开 !== 'boolean') throw new Error('公开必须是布尔值')
   const 队伍 = value.队伍 ?? '继承'
-  if (!['继承', '空队', '指定'].includes(队伍)) throw new Error('队伍必须是继承、空队或指定')
+  if (!['继承', '空队', '指定', '自选'].includes(队伍)) throw new Error('队伍必须是继承、空队、指定或自选')
   const 训练家 = {}
   if (value.训练家 !== undefined && !对象(value.训练家)) throw new Error('训练家必须是对象')
   for (const 键 of ['名字', '性别', '训练家称号', '自述']) {
@@ -13339,7 +13372,12 @@ function 规范宝可梦开场(value) {
     if (值.length > 字数上限) throw new Error('训练家' + 键 + '不能超过 ' + 字数上限 + ' 字')
     训练家[键] = { 方式, 值 }
   }
-  const 规则 = { 公开, 队伍, 训练家 }
+  const 允许难度 = value.允许难度 !== false
+  const 默认难度 = ['简单', '普通', '困难', '地狱'].includes(文本('默认难度', value.默认难度)) ? 文本('默认难度', value.默认难度) : '普通'
+  const 允许训练家等级 = value.允许训练家等级 !== false
+  const 等级Raw = Number(value.默认训练家等级)
+  const 默认训练家等级 = (Number.isInteger(等级Raw) && 等级Raw >= 1 && 等级Raw <= 8) ? 等级Raw : 1
+  const 规则 = { 公开, 队伍, 训练家, 允许难度, 默认难度, 允许训练家等级, 默认训练家等级 }
   for (const 键 of ['起始节点', '领取起点', '领取事件']) 规则[键] = 文本(键, value[键])
   const 候选 = value.领取候选 ?? []
   if (!Array.isArray(候选) || 候选.some(x => typeof x !== 'string' || !x.trim())) throw new Error('领取候选必须是物种名称列表')
@@ -13359,13 +13397,13 @@ function 派生宝可梦开场(开场, 规则, 变量配置, 基础绑定, 模�
   if (规则.队伍 === '继承' && Object.hasOwn(vars, '队伍_档')) {
     throw new 战斗包导出错误(标题 + '选择了继承队伍又指定了初始伙伴。请在开场设置中保留一种方式。')
   }
-  if (规则.队伍 === '空队') {
+  if (规则.队伍 === '空队' || 规则.队伍 === '自选') {
     const 原队 = vars.队伍_档
     if (原队 != null && !isDeepStrictEqual(原队, []) && 原队 !== '[]') {
-      throw new 战斗包导出错误(标题 + '选择了空队又指定了初始伙伴。请清除初始变量中的队伍。')
+      throw new 战斗包导出错误(标题 + '选择了' + 规则.队伍 + '又指定了初始伙伴。请清除初始变量中的队伍。')
     }
     if (Object.hasOwn(vars, '盒子_档') && vars.盒子_档 !== '[]' && !isDeepStrictEqual(vars.盒子_档, [])) {
-      throw new 战斗包导出错误(标题 + '选择了空队又指定了后备伙伴。请清除初始变量中的盒子。')
+      throw new 战斗包导出错误(标题 + '选择了' + 规则.队伍 + '又指定了后备伙伴。请清除初始变量中的盒子。')
     }
     vars.队伍_档 = '[]'
     vars.盒子_档 = '[]'

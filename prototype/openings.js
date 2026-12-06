@@ -853,10 +853,10 @@ function opPokemonOpeningConflict(o) {
   var 规 = opPokemonOpeningRules(o);
   var 队 = opPokemonJSONArray(o.vars?.队伍_档);
   if (规.队伍 === '指定' && (!队?.length || 队.length > 6)) return '请先选择 1 至 6 只初始伙伴。';
-  if (规.队伍 === '空队' && (队 === null || 队.length || opPokemonJSONArray(o.vars?.盒子_档)?.length)) return '空队设置和既有初始队伍或盒子有冲突。';
+  if ((规.队伍 === '空队' || 规.队伍 === '自选') && (队 === null || 队.length || opPokemonJSONArray(o.vars?.盒子_档)?.length)) return 规.队伍 + '设置和既有初始队伍或盒子有冲突。';
   if (规.队伍 === '继承' && Object.hasOwn(o.vars || {}, '队伍_档')) return '继承队伍和既有指定伙伴有冲突。';
   if (规.领取事件 && !规.领取候选.length) return '请至少选择一只可领取的伙伴。';
-  if (规.领取事件 && 规.队伍 === '指定') return '领取初始伙伴要求在空队伍和空盒子中开始。';
+  if (规.领取事件 && (规.队伍 === '指定' || 规.队伍 === '自选')) return '领取初始伙伴要求在空队伍和空盒子中开始。';
   if (规.领取起点 && !规.领取事件) return '请为领取起点指定领取完成节点。';
   if (规.领取事件 && 规.领取事件 === (规.领取起点 || 规.起始节点 || (typeof STORY !== 'undefined' && STORY.图?.起点))) return '领取前后必须是不同的剧情节点。';
   var 固定 = OP_PK_TRAINER_KEYS.find(function (k) {
@@ -886,7 +886,7 @@ function opPokemonRulesHTML(o, i) {
     '<label>谁能使用 <select class="apf-in" data-op-pk-field="公开">' +
     opPokemonOptions([['yes', '公开给玩家'], ['no', '仅作者试玩']], r.公开 ? 'yes' : 'no') + '</select></label>' +
     '<label>初始队伍 <select class="apf-in" data-op-pk-field="队伍">' +
-    opPokemonOptions([['继承','继承作品队伍'], ['空队','空队，无后备'], ['指定','指定初始伙伴']], r.队伍) + '</select></label>' +
+    opPokemonOptions([['继承','继承作品队伍'], ['空队','空队，无后备'], ['自选','玩家开局自选（图鉴校验）'], ['指定','指定初始伙伴']], r.队伍) + '</select></label>' +
     '<label>起始节点 <select class="apf-in" data-op-pk-field="起始节点">' +
     opPokemonOptions(nodes, r.起始节点, '沿用剧情图起点') + '</select></label>' +
     '<label>领取起点 <select class="apf-in" data-op-pk-field="领取起点">' +

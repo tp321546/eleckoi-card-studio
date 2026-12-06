@@ -193,6 +193,18 @@ export function 检测导图冗余完成旗标(导图, 变量们) {
   return 冗余
 }
 
+function 提取EJS可见模板文本(文本) {
+  const s = String(文本 == null ? '' : 文本)
+  if (!s.includes('<%')) return s.trim()
+  return s
+    .replace(/<%#[\s\S]*?%>/g, '')
+    .replace(/<%[=-][\s\S]*?%>/g, '□')
+    .replace(/<%[\s\S]*?%>/g, '')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
 /* 综合注意力与 Token 软体检（100% 软提醒，零阻断、零硬性条数限制） */
 export function 评估注意力与Token体检({ 条目们 = [], 变量们 = [], 导图 = null, 档位 = 'standard', schemaCode = '' } = {}) {
   const 档 = 注意力舒适区参考[档位] || 注意力舒适区参考.standard
@@ -204,17 +216,29 @@ export function 评估注意力与Token体检({ 条目们 = [], 变量们 = [], 
     return mode === 'always' || mode === 'constant' || flags.includes('always')
   })
   const 按需条 = 启用条.filter((e) => !常驻条.includes(e))
+  // 仅统计真正进入 AI 选读目录（agent_tool / ondemand / EJS 动态控制器）的条目，排除纯关键词自动命中条目
+  const 目录条 = 按需条.filter((e) => {
+    const tMode = String(e.trigger_mode || e.mode || '')
+    const rStrat = String(e.agent_read_strategy || e.read_strategy || '')
+    const cMode = String(e.content_mode || e.content?.mode || '')
+    const flags = Array.isArray(e.flags) ? e.flags : []
+    if (rStrat === 'keyword') return false
+    if (cMode === 'ejs' || tMode === 'agent_tool' || flags.includes('ondemand')) return true
+    if (Array.isArray(e.keywords) && e.keywords.length > 0) return false
+    return Boolean(e.agent_selection_hint || e.selection_hint || e.hint)
+  })
 
-  const 常驻总字 = 常驻条.reduce((sum, e) => sum + String(e.content || e.正文 || '').trim().length, 0)
-  const 常驻估算Tok = 常驻条.reduce((sum, e) => sum + 估算Token(e.content || e.正文 || ''), 0)
+  const 常驻总字 = 常驻条.reduce((sum, e) => sum + 提取EJS可见模板文本(e.content || e.正文 || e.body || '').length, 0)
+  const 常驻估算Tok = 常驻条.reduce((sum, e) => sum + 估算Token(提取EJS可见模板文本(e.content || e.正文 || e.body || '')), 0)
 
   let 目录总字 = 0
   const 过长提示 = []
-  for (const e of 按需条) {
+  for (const e of 目录条) {
     const title = String(e.title || e.标题 || '').trim()
     const hint = String(e.agent_selection_hint || e.selection_hint || e.hint || e.digest || '').trim()
     目录总字 += title.length + hint.length
-    if (hint.length > 档.单提示建议字数) {
+    const 是系统生成提示 = /^studio-/.test(String(e.id || '')) || hint.startsWith('当前事件的起因、获准动作或完成判据') || hint.startsWith('当本轮出现已相识人物、或需要确认')
+    if (!是系统生成提示 && hint.length > 档.单提示建议字数) {
       过长提示.push({ 标题: title, 字数: hint.length, 原提示: hint })
     }
   }

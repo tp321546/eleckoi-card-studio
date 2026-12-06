@@ -1,8 +1,73 @@
 import parser from '../vendor/babel-parser/index.cjs'
 import { overlayFixedChoices, unwrapFixedChoices } from '../lib-variable-schema-overlay.mjs'
 
-/* 固定选项包装会把原 Schema 放进 IIFE。玩家身份/成长声明要往里面加字段，
-   必须先取回原 Schema 再重新包装；否则会误报「未找到 const Schema」。 */
+/* 当容器来自 0 变量卡或酒馆无 schema 原生卡（schema_code 为空串）且无启用嵌套对象时，
+   按当前容器内全部启用根变量与初值完整合成基础 const Schema = z.object({...});，避免报错阻断导出。 */
+function 兜底合成根Schema(容器, 位置, 场景名) {
+  if (String(容器.schema_code || '').trim()) return 容器.schema_code
+  const 启用对象 = (容器.objects || []).filter(o => o && o.enabled !== false)
+  if (启用对象.length) {
+    throw new Error(`无法${场景名}：${位置}存在变量分组但 schema_code 为空，请重新生成完整变量规则`)
+  }
+  const 变量 = 容器.variables || []
+  const 初始 = 容器.initial_state || {}
+  const 字段表 = new Map()
+  for (const v of 变量) {
+    if (!v || v.enabled === false || v.object_id || v.objectId) continue
+    const k = String(v.title == null ? '' : v.title).trim()
+    if (!k) continue
+    const t = v.type === 'text' ? 'string' : (v.type || 'string')
+    if (!['string', 'number', 'boolean', 'array'].includes(t)) {
+      throw new Error(`无法${场景名}：${位置}根变量「${k}」类型（${t}）无法自动合成空 schema`)
+    }
+    let defVal = Object.prototype.hasOwnProperty.call(初始, k) ? 初始[k] : undefined
+    if (defVal === undefined) {
+      if (t === 'number') {
+        const n = Number(v.default_value ?? v.defaultValue ?? 0)
+        defVal = Number.isFinite(n) ? n : 0
+      } else if (t === 'boolean') {
+        defVal = v.default_value === true || v.default_value === 'true'
+      } else if (t === 'array') {
+        try {
+          const parsed = JSON.parse(String(v.default_value ?? '[]'))
+          defVal = Array.isArray(parsed) ? parsed : []
+        } catch { defVal = [] }
+      } else {
+        defVal = String(v.default_value ?? v.defaultValue ?? '')
+      }
+      初始[k] = defVal
+    }
+    if (t === 'boolean') {
+      字段表.set(k, JSON.stringify(k) + ':z.boolean().prefault(' + (defVal === true ? 'true' : 'false') + ')')
+    } else if (t === 'array') {
+      const arrJson = JSON.stringify(Array.isArray(defVal) ? defVal : [])
+      字段表.set(k, JSON.stringify(k) + ':z.array(z.unknown()).prefault(JSON.parse(' + JSON.stringify(arrJson) + '))')
+    } else if (t === 'number') {
+      const 小 = typeof v.最小 === 'number' && Number.isFinite(v.最小) ? '.min(' + JSON.stringify(v.最小) + ')' : ''
+      const 大 = typeof v.最大 === 'number' && Number.isFinite(v.最大) ? '.max(' + JSON.stringify(v.最大) + ')' : ''
+      const numVal = Number.isFinite(Number(defVal)) ? Number(defVal) : 0
+      字段表.set(k, JSON.stringify(k) + ':z.number()' + 小 + 大 + '.prefault(' + JSON.stringify(numVal) + ')')
+    } else {
+      字段表.set(k, JSON.stringify(k) + ':z.string().prefault(' + JSON.stringify(String(defVal ?? '')) + ')')
+    }
+  }
+  for (const [k, val] of Object.entries(初始)) {
+    if (字段表.has(k)) continue
+    if (val && typeof val === 'object' && !Array.isArray(val)) {
+      throw new Error(`无法${场景名}：${位置}初值「${k}」为嵌套对象但 schema_code 为空，请重新生成完整变量规则`)
+    }
+    if (typeof val === 'boolean') {
+      字段表.set(k, JSON.stringify(k) + ':z.boolean().prefault(' + (val ? 'true' : 'false') + ')')
+    } else if (Array.isArray(val)) {
+      字段表.set(k, JSON.stringify(k) + ':z.array(z.unknown()).prefault(JSON.parse(' + JSON.stringify(JSON.stringify(val)) + '))')
+    } else if (typeof val === 'number' && Number.isFinite(val)) {
+      字段表.set(k, JSON.stringify(k) + ':z.number().prefault(' + JSON.stringify(val) + ')')
+    } else {
+      字段表.set(k, JSON.stringify(k) + ':z.string().prefault(' + JSON.stringify(String(val ?? '')) + ')')
+    }
+  }
+  return 'const Schema = z.object({' + [...字段表.values()].join(',') + '});'
+}
 function 补Schema声明(source, 初始, 变量, 名称, 数值声明, 类型声明, 选项) {
   const 包装 = unwrapFixedChoices(source)
   if (!包装) return 身份Schema(source, 初始, 变量, 名称, 数值声明, 类型声明, 选项)
@@ -252,6 +317,9 @@ export function 补Galgame玩家身份(配置, items, 编译声明) {
       已用id.add(id);
       if (!有初值) 初始[标题] = 默认值;
     }
+    if (!容器.schema_code.trim()) {
+      容器.schema_code = 兜底合成根Schema(容器, 位置, '补玩家身份')
+    }
     容器.schema_code = 补Schema声明(容器.schema_code, 初始, 变量, 身份定义.map(([名称]) => 名称));
   }
   return 配置;
@@ -306,6 +374,9 @@ export function 补修仙成长声明(配置, items, rows) {
         变量.push(新行);
         已用id.add(id);
       }
+    }
+    if (!容器.schema_code.trim()) {
+      容器.schema_code = 兜底合成根Schema(容器, 位置, '补修仙成长声明')
     }
     容器.schema_code = 补Schema声明(容器.schema_code, 初始, 变量, 名列表, 数值声明Map);
   }
@@ -451,8 +522,9 @@ export function 补Galgame图变量声明(配置, items, 图变量) {
         Object.prototype.hasOwnProperty.call(初始, 声.名) ||
         变量.some(行 => 行 && String(行.title == null ? '' : 行.title).trim() === 声.名 && !行.object_id && !行.objectId))
       if (本容器声明.length) {
-        if (!容器.schema_code.trim())
-          throw new Error(`无法补导图变量声明：${位置}的 schema_code 为空，不能只补一半`)
+        if (!容器.schema_code.trim()) {
+          容器.schema_code = 兜底合成根Schema(容器, 位置, '补导图变量声明')
+        }
         const 数值声明 = new Map(本容器声明.filter(声 => 声.类型 === 'number').map(声 => [声.名, { 小: 声.小, 大: 声.大 }]))
         const 类型声明 = new Map(本容器声明.map(声 => [声.名, 声.类型]))
         容器.schema_code = 补Schema声明(容器.schema_code, 初始, 变量, 本容器声明.map(声 => 声.名), 数值声明, 类型声明,

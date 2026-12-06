@@ -555,6 +555,7 @@
        EJS 注入的是源码原文，一条就吃掉几百字。 */
     var 旗 = 是数组(旧.flags) ? 旧.flags.slice() : [];
     if (旗.indexOf('ondemand') < 0) { 旧.flags = 旗.concat(['ondemand']); 变 = true }
+    if (望.提示 && !文(旧.hint)) { 旧.hint = 望.提示; 旧.hintUse = true; 变 = true }
     return 变 ? '更新' : '没变';
   }
 

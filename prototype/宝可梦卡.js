@@ -1983,6 +1983,9 @@
     if (!我方.length) return { 错: '队伍是空的（至少要有一只）' };
     var 敌方 = 队伍档(原敌队, 招库, { 绑定: 绑定, 包: 包id, 模式:亲密玩法, Mod:开战Mod, 查招: 包查招, 敌方: true });
     if (!敌方.length) return { 错: '没有对手' };
+    if (亲密玩法 === 'pokemon' && Number(o.敌血倍) > 0 && Number(o.敌血倍) !== 1) {
+      敌方.forEach(function (u) { if (u) u.难度血倍 = Number(o.敌血倍); });
+    }
 
     function 取(列, 序) {
       var i = Math.max(1, Math.round(Number(序) || 1)) - 1;
@@ -2113,7 +2116,7 @@
         Object.assign(建选项,(显式果 && 显式果.选项) || {});
       }
       // 当次调用的显式参数仍有效；旧卡上缓存的选项不能反向开启已关闭Mod。
-      ['血量倍','经验倍'].forEach(function(k){if(Object.prototype.hasOwnProperty.call(o,k))建选项[k]=o[k];});
+      ['血量倍','经验倍','敌伤倍'].forEach(function(k){if(Object.prototype.hasOwnProperty.call(o,k))建选项[k]=o[k];});
     }
     // 包适配器只负责上述单位/招式/规则翻译；引擎实际消费规则包，不能再携带整份冗余查表适配器。
     delete 建选项.包;
