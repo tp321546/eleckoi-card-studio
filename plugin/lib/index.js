@@ -2313,11 +2313,13 @@ export function apply(ctx) {
       path: '/dsh-card-studio/open',
       handler: function (req, res) {
         const st = studio.状态行()
-        log('[界面] 按钮被点了 —— 让系统去打开 ' + st.址)
         /* **现读一次配置**（不缓存）—— 用户改完配置不用重启插件。
            而且 `studio.browser` 必须真的生效：找浏览器那一步靠它。 */
-        let 果 = null
-        try { 果 = 开浏览器(st.址 + '/', log, { 配置: readConfig() }) } catch (e) { log('[界面] 开浏览器抛了：' + e.message) }
+        let 果 = { 好: false, 为什么: st.话 }
+        if (st.状态 === 'ready' || st.状态 === 'external') {
+          log('[界面] 按钮被点了 —— 让系统去打开 ' + st.址)
+          try { 果 = 开浏览器(st.址 + '/', log, { 配置: readConfig() }) } catch (e) { log('[界面] 开浏览器抛了：' + e.message) }
+        }
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
         /* **把结果报回去。** 原来只回 'opened' —— 那是「我调了」，
            不是「打开了」。浏览器那一侧得知道到底成没成。 */
@@ -2331,7 +2333,6 @@ export function apply(ctx) {
     })
     c.effect(function () { return function () { try { if (typeof 卸开 === 'function') 卸开() } catch (e) {} } })
 
-    let 上次自愈探 = 0
     const 卸 = c.webServer.register({
       kind: 'exact',
       path: '/dsh-card-studio/status',
@@ -2345,9 +2346,6 @@ export function apply(ctx) {
         let st = studio.状态行()
         if (是重试 && typeof studio.立即恢复 === 'function') {
           try { st = await studio.立即恢复() } catch (e) { st = studio.状态行() }
-        } else if (st.状态 === 'failed' && Date.now() - 上次自愈探 > 4000) {
-          上次自愈探 = Date.now()
-          Promise.resolve(studio.探一次()).catch(function () {})
         }
         /* 第一次把**返回给浏览器的原样内容**也记下来 ——
            按钮"点不动"多半是它没解析出「能点」这个判断，
@@ -2360,7 +2358,7 @@ export function apply(ctx) {
           'Content-Type': 'application/json; charset=utf-8',
           'Cache-Control': 'no-store'
         })
-        res.end(JSON.stringify({ 状态: st.状态, 址: st.址, 话: st.话 }))
+        res.end(JSON.stringify(st))
       }
     })
     c.effect(function () { return function () { try { if (typeof 卸 === 'function') 卸() } catch (e) {} } })

@@ -981,26 +981,63 @@ T('看门狗：掉了要能自己拉回来，而且**接管来的也要管**', (
 T('端口刚空出来的时候不许误判成「别人的工作室」', () => {
   /* 孩子刚死端口不一定马上空。原来那时会判定成 external 然后永久放弃，
      日志里就是「已经有工作室在跑了（不是我起的，我不动它）」。 */
-  if (台源码.indexOf('上个孩子死掉') < 0) throw new Error('没记孩子死掉的时刻')
-  if (台源码.indexOf('if (await studioAlive(端口) && 上个孩子死掉 && !子进程)') < 0) {
+  if (!/上个孩子死掉\s*=\s*Date\.now\(\)/.test(台源码)) throw new Error('没记孩子死掉的时刻')
+  const 等端口 = 台源码.indexOf('&& await portBusy(端口)) await 等(500)')
+  const 扫端口 = 台源码.indexOf('const 起始端口 = 端口')
+  if (等端口 < 0 || 扫端口 < 等端口 || !/Date\.now\(\) - 上个孩子死掉\s*<\s*5000/.test(台源码)) {
     throw new Error('没有「刚死过就多等一会儿」那段 —— 端口残留时又会被误判')
   }
 })
 
-TA('收孤儿要按端口和真实脚本身份，不能按进程名或杀自身', async () => {
-  // 真实导入的 helper，进程操作全部注入；自身监听不得查询身份或执行终止。
-  const 调用 = []
-  杀端口的占用者(7317, 'C:\\mock-studio', () => {}, {
-    platform: 'win32', pid: 123,
-    spawnSync(cmd) {
-      调用.push(cmd)
-      if (cmd !== 'netstat') throw new Error('自身 PID 不应触发身份查询或终止')
-      return { status: 0, stdout: 'TCP 127.0.0.1:7317 0.0.0.0:0 LISTENING 123' }
+T('收孤儿核对本地监听、脚本、进程和已退出宿主', () => {
+  const 根 = 'C:\\mock-studio'
+  const exe = 'C:\\Program Files\\nodejs\\node.exe'
+  const 命令 = `"${exe}" "${根}\\server.mjs" eleckoi-studio-owner=800 --no-open`
+  const 身份 = { ProcessId: 456, ExecutablePath: exe, CommandLine: 命令 }
+  const 监听 = 'TCP 127.0.0.1:7317 0.0.0.0:0 LISTENING 456'
+
+  function 检查({ 标签, 平台 = 'win32', 目标 = 456, 端口 = 监听, 进程 = 身份, 宿主错误 = 'ESRCH',
+    杀失败 = false, 预期查询数 = 2, 预期杀 = false, 预期成功 = false }) {
+    const 调用 = []
+    const 日志 = []
+    const 结果 = 杀端口的占用者(7317, 根, (行) => 日志.push(行), {
+      platform: 平台, pid: 123, 接管进程号: 目标,
+      查宿主(pid) {
+        if (pid !== 800) throw new Error('宿主进程号不对')
+        if (宿主错误) throw Object.assign(new Error(宿主错误), { code: 宿主错误 })
+      },
+      spawnSync(cmd, args) {
+        调用.push({ cmd, args })
+        if (cmd === 'netstat') return { status: 0, stdout: 端口 }
+        if (cmd === 'powershell.exe') return { status: 0, stdout: JSON.stringify(进程) }
+        if (cmd === 'taskkill') return { status: 杀失败 ? 1 : 0 }
+        throw new Error('意外启动命令：' + cmd)
+      }
+    })
+    const 杀 = 调用.filter((x) => x.cmd === 'taskkill')
+    if (调用.length !== 预期查询数 + Number(预期杀) || 杀.length !== Number(预期杀) ||
+        (预期杀 && 杀[0].args.join(' ') !== '/F /PID 456') || !!结果 !== 预期成功) {
+      throw new Error(标签 + '：' + JSON.stringify(调用))
     }
-  })
-  if (调用.length !== 1 || 调用[0] !== 'netstat') throw new Error('自身 PID 保护失效')
-  // 复用完整的端口/身份/唯一合法回收/失败日志断言及真实源码内存破坏反证。
-  await import('./_devcheck/插件工作台进程.mjs')
+    if (杀失败 && !日志.some((行) => 行.includes('回收占用进程失败'))) throw new Error('没有记录回收失败')
+  }
+
+  检查({ 标签: '非 Windows', 平台: 'android', 预期查询数: 0 })
+  检查({ 标签: '未知进程号', 目标: 0, 预期查询数: 0 })
+  检查({ 标签: '不杀自己', 目标: 123, 端口: 监听.replace('456', '123'), 预期查询数: 1 })
+  检查({ 标签: '不查询旁边端口', 端口: 监听.replace('7317', '73170'), 预期查询数: 1 })
+  检查({ 标签: '只认本地监听列', 端口: 'TCP 127.0.0.1:7000 127.0.0.1:7317 ESTABLISHED 456', 预期查询数: 1 })
+  检查({ 标签: '不碰其他接口', 端口: 监听.replace('127.0.0.1', '192.168.1.8'), 预期查询数: 1 })
+  检查({ 标签: '见到非目标进程', 端口: 监听.replace('456', '457'), 预期查询数: 1 })
+  检查({ 标签: '进程身份已变化', 进程: { ...身份, ProcessId: 457 } })
+  检查({ 标签: '可执行程序不同', 进程: { ...身份, ExecutablePath: exe.replace('node.exe', 'ElecKoi.exe') } })
+  检查({ 标签: '脚本根不同', 进程: { ...身份, CommandLine: 命令.replace(根, 'C:\\elsewhere') } })
+  检查({ 标签: '相对脚本不可验证', 进程: { ...身份, CommandLine: 命令.replace(`${根}\\`, '') } })
+  检查({ 标签: '手动启动无宿主归属', 进程: { ...身份, CommandLine: 命令.replace(' eleckoi-studio-owner=800', '') } })
+  检查({ 标签: '其他宿主仍活着', 宿主错误: '' })
+  检查({ 标签: '无权核验其他宿主', 宿主错误: 'EPERM' })
+  检查({ 标签: '只回收确实遗留的子进程', 预期杀: true, 预期成功: true })
+  检查({ 标签: '终止失败不能报成功', 杀失败: true, 预期杀: true })
 })
 
 /* ============================================================

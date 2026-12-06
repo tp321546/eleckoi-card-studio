@@ -13,10 +13,10 @@
    下次启动会发现端口被占，然后误以为"已经在跑了"。
    ============================================================ */
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, statSync, readdirSync } from 'node:fs'
+import { existsSync, statSync, readdirSync, realpathSync } from 'node:fs'
 import path from 'node:path'
 import net from 'node:net'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 
 /* 端口上有没有人在听 */
 export function portBusy(port, timeoutMs = 700) {
@@ -34,23 +34,26 @@ export function portBusy(port, timeoutMs = 700) {
 /* 它是不是**我们的**工作室 —— 优先走零磁盘 I/O 的 /api/health，
    避免大工程/大卡解包时 /api/state 超时导致看门狗误判离线；仅当旧版无 /api/health(404) 时退回 /api/state。 */
 export async function studioAlive(port, timeoutMs = 4000) {
+  return !!(await 探工作台(port, timeoutMs))
+}
+
+async function 探工作台(port, timeoutMs = 4000) {
   try {
     const r = await fetch('http://127.0.0.1:' + port + '/api/health', { signal: AbortSignal.timeout(timeoutMs) })
     if (r.ok) {
       const j = await r.json().catch(() => null)
-      if (j && j.ok === true && j.studio === true) return true
-    } else if (r.status !== 404) {
-      return false
+      return j && j.ok === true && j.studio === true ? j : null
     }
+    if (r.status !== 404) return null
   } catch {
-    return false
+    return null
   }
   try {
     const r2 = await fetch('http://127.0.0.1:' + port + '/api/state', { signal: AbortSignal.timeout(timeoutMs) })
-    if (!r2.ok) return false
+    if (!r2.ok) return null
     const j2 = await r2.json()
-    return !!(j2 && Array.isArray(j2.entries))
-  } catch { return false }
+    return j2 && Array.isArray(j2.entries) ? {} : null
+  } catch { return null }
 }
 
 /* ============================================================
@@ -409,6 +412,7 @@ export function 杀端口的占用者(端口, 有效根, log, 依赖 = {}) {
   if ((依赖.platform ?? process.platform) !== 'win32') return
   const 执行 = 依赖.spawnSync ?? spawnSync
   const 自身 = 依赖.pid ?? process.pid
+  const 查宿主 = 依赖.查宿主 ?? ((pid) => process.kill(pid, 0))
   const 选项 = { encoding: 'utf8', windowsHide: true, timeout: 4000 }
   const 跳过 = (pid) => log('[工作台] 跳过无法确认身份的占用进程（PID ' + pid + '）')
   // Windows 命令行逐参数解析；仅接受 node 直接执行有效根下的绝对脚本路径。
@@ -435,9 +439,11 @@ export function 杀端口的占用者(端口, 有效根, log, 依赖 = {}) {
     return out
   }
   const 规范 = (p) => path.win32.normalize(p).toLowerCase()
+  const 接管进程号 = Number(依赖.接管进程号)
+  if (!Number.isSafeInteger(接管进程号) || 接管进程号 <= 0) return
   try {
     if (!有效根 || !path.win32.isAbsolute(有效根)) return
-    const 目标 = 规范(path.win32.join(有效根, 'server.mjs'))
+    const 目标 = path.win32.join(有效根, 'server.mjs')
     const r = 执行('netstat', ['-ano', '-p', 'TCP'], 选项)
     if (r.error || r.status !== 0) { log('[工作台] 查询端口失败，跳过回收'); return }
     const 文 = String((r && r.stdout) || '')
@@ -453,6 +459,7 @@ export function 杀端口的占用者(端口, 有效根, log, 依赖 = {}) {
       const 状态 = 列[3]
       const pid = 列[4]
       if (!/^LISTENING$/i.test(状态)) continue
+      if (!/^(?:127\.0\.0\.1|0\.0\.0\.0|\[::\]|\[::ffff:127\.0\.0\.1\]):/i.test(本地)) continue
       const m = /:(\d+)$/.exec(本地)
       if (!m || Number(m[1]) !== 要的端口) continue
       if (!/^\d+$/.test(pid) || !Number.isSafeInteger(Number(pid)) || Number(pid) <= 0) continue
@@ -461,6 +468,7 @@ export function 杀端口的占用者(端口, 有效根, log, 依赖 = {}) {
     for (const pid of 见) {
       /* **绝不杀自己** —— 万一 netstat 把别的行匹配进来了。 */
       if (Number(pid) === Number(自身)) { 跳过(pid); continue }
+      if (Number(pid) !== 接管进程号) { 跳过(pid); continue }
       try {
         const 查 = 执行('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
           'Get-CimInstance Win32_Process -Filter "ProcessId = ' + Number(pid) + '" | Select-Object ProcessId,ExecutablePath,CommandLine | ConvertTo-Json -Compress'], 选项)
@@ -471,10 +479,21 @@ export function 杀端口的占用者(端口, 有效根, log, 依赖 = {}) {
         if (Number(身份?.ProcessId) !== Number(pid) || typeof exe !== 'string' ||
             !path.win32.isAbsolute(exe) || path.win32.basename(exe).toLowerCase() !== 'node.exe' ||
             argv.length < 2 || !path.win32.isAbsolute(argv[0]) || 规范(argv[0]) !== 规范(exe) ||
-            !path.win32.isAbsolute(argv[1]) || 规范(argv[1]) !== 目标) { 跳过(pid); continue }
+            !path.win32.isAbsolute(argv[1]) || !同工程路径(argv[1], 目标)) { 跳过(pid); continue }
+        const 宿主号 = Number(/^eleckoi-studio-owner=(\d+)$/.exec(argv[2] || '')?.[1])
+        if (!Number.isSafeInteger(宿主号) || 宿主号 <= 0 || 宿主号 === Number(pid)) { 跳过(pid); continue }
+        try {
+          查宿主(宿主号)
+          跳过(pid); continue
+        } catch (e) {
+          if (e?.code !== 'ESRCH') { 跳过(pid); continue }
+        }
         const 收 = 执行('taskkill', ['/F', '/PID', String(Number(pid))], 选项)
-        if (!收.error && 收.status === 0) log('[工作台] 收掉了占着 ' + 端口 + ' 的孤儿进程（PID ' + pid + '）')
-        else log('[工作台] 回收占用进程失败（PID ' + pid + '）')
+        if (!收.error && 收.status === 0) {
+          log('[工作台] 收掉了占着 ' + 端口 + ' 的孤儿进程（PID ' + pid + '）')
+          return true
+        }
+        log('[工作台] 回收占用进程失败（PID ' + pid + '）')
       } catch { 跳过(pid) }
     }
   } catch { log('[工作台] 收孤儿失败（不影响使用）') }
@@ -510,17 +529,6 @@ export function 磁盘上的指纹(root) {
   } catch (e) { return '' }
 }
 
-/* 端口上那个自报的指纹。**问不到（老得没这个接口）也当它是旧的。** */
-async function 端口上的指纹(端口, timeoutMs = 1500) {
-  try {
-    const r = await fetch('http://127.0.0.1:' + 端口 + '/api/version',
-      { signal: AbortSignal.timeout(timeoutMs) })
-    if (!r.ok) return ''
-    const j = await r.json()
-    return (j && j.指纹) || ''
-  } catch { return '' }
-}
-
 /* 端口上的工作台自报身份：指纹 + 根 + 工程 + 资产桥。只读 /api/version，不触发任何生成。 */
 async function 端口身份(端口, timeoutMs = 4000) {
   try {
@@ -534,7 +542,27 @@ async function 端口身份(端口, timeoutMs = 4000) {
 
 function 同工程路径(a, b) {
   if (!a || !b) return false
-  try { return path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() } catch { return false }
+  try {
+    if (path.resolve(a) === path.resolve(b)) return true
+    if (realpathSync.native(a) === realpathSync.native(b)) return true
+    const 左 = statSync(a, { bigint: true })
+    const 右 = statSync(b, { bigint: true })
+    return 左.ino !== 0n && 左.dev !== 0n && 左.ino === 右.ino && 左.dev === 右.dev
+  } catch { return false }
+}
+
+function 工作台根(cfg, log) {
+  const 配置根 = typeof cfg.root === 'string' ? cfg.root : ''
+  const 自带根 = path.join(import.meta.dirname, '..', '工作室')
+  const 临时 = /\\AppData\\Local\\Temp\\|360zip\$Temp|Rar\$|7zO[0-9A-Fa-f]+|WinRAR|Bandizip\\Temp|\\Temp\\pk\d+/i.test(配置根.replace(/\//g, '\\'))
+  const 自带可用 = existsSync(path.join(自带根, 'server.mjs'))
+  if (临时 && 自带可用 && typeof log === 'function') {
+    log('[工作台] 忽略临时/压缩预览目录 root（' + 配置根 + '），改用插件自带持久目录：' + 自带根)
+  }
+  const 根 = 配置根 && !(临时 && 自带可用) && existsSync(path.join(配置根, 'server.mjs'))
+    ? 配置根 : (自带可用 ? 自带根 : 配置根)
+  if (!根) return ''
+  try { return realpathSync.native(根) } catch { return path.resolve(根) }
 }
 /* ============================================================
    **配置里的工程要是没了，挑一个真有的。**
@@ -554,10 +582,9 @@ function 同工程路径(a, b) {
 
    **提出来单独一个函数是为了能测** —— 它只读目录，不碰网络和进程。
    ============================================================ */
-export function 挑工程(cfg, log) {
+export function 挑工程(cfg, log, 根 = 工作台根(cfg, log)) {
   const 设 = cfg.studio || {}
   const 要的 = String(设.project || cfg.project || '').trim()
-  let 根 = cfg.root || ''
   /* ============================================================
      **工作台在哪儿 —— 配置里那个优先，没有就用插件自带的。**
      ------------------------------------------------------------
@@ -566,14 +593,6 @@ export function 挑工程(cfg, log) {
        install.mjs 再把它装到插件目录里）。
      配置里的 root 只在「本机开发」时用 —— 有 server.mjs 才认它。
      ============================================================ */
-  const 自带的根 = (function () {
-    try { return path.join(import.meta.dirname, '..', '工作室') } catch (e) { return '' }
-  })()
-  const 有效根 = (function () {
-    if (cfg.root && existsSync(path.join(cfg.root, 'server.mjs'))) return cfg.root
-    if (自带的根 && existsSync(path.join(自带的根, 'server.mjs'))) return 自带的根
-    return cfg.root || ''
-  })()
   /* ============================================================
      **下面所有找目录的地方都得用「有效根」，不能用配置里的原始 root。**
      ------------------------------------------------------------
@@ -587,7 +606,6 @@ export function 挑工程(cfg, log) {
      实测（2026-11-02 装到 EleKoi 0.2.9+）：07:30 / 11:32 / 21:59 三次启动，
      每次都是同一句 ENOENT —— 而工作台其实跑起来了（服务端自己找到了工程）。
      ============================================================ */
-  根 = 有效根
   const 列 = function () {
     try {
       return readdirSync(path.join(根, 'projects'), { withFileTypes: true })
@@ -646,443 +664,276 @@ export function 挑工程(cfg, log) {
 
 export function makeStudio(cfg, log) {
   const 设 = cfg.studio || {}
-  /* **测试环境不许自动起服务器。**
-     插件自检会调 apply()，那时 root 指向的是工作室本身 ——
-     真的 spawn 一个的话，子进程会把测试进程拖住、永不退出。
-     （这个坑真踩过：checkall 第 5 步卡了三分多钟。） */
   const 开 = 设.autoStart !== false && !process.env.DSH_CARD_NO_STUDIO
-  /* let：服务端遇到端口被占会自己换一个（日志「端口 7317 被别的程序占用了，换一个」），
-     宿主从子进程输出里学到真实端口后要能更新它 —— 否则会一直探 7317、永远探不到。 */
-  let 端口 = Number(设.port) || 7317
-  /* ============================================================
-   **配置里的工程要是没了，得自己兜住。**
-   ------------------------------------------------------------
-   用户报的：「ele打不开网页了，显示红了，没起来」
-
-   根因：配置里写的是 `"project": "tidewatch"`，而那个工程被删了。
-   服务端「名字不存在就停下」是对的（打错一个字不该静默开成别的卡），
-   于是它 exit(1)，插件这边就一个红的「工作台没起来」。
-
-   但**插件不该因此全废** —— 作者删掉一个工程是很正常的事，
-   而工作台是做卡的地方，它得照样能开。
-
-   所以这里挑一个**磁盘上真有的**：
-     配置里的还在 → 用它
-     不在         → projects/ 下第一个正经工程
-     一个都没有   → 不传 --project（服务端会建它自己的默认工程）
-   ============================================================ */
-  const 挑的 = 挑工程(cfg, log)
-  const 工程 = 挑的.用
-  const 上限 = Number(设.maxRestarts) || 3
-  /* ============================================================
-     要不要自动打开浏览器。**默认不要。**
-     ------------------------------------------------------------
-     一开始默认弹 —— 因为那时候没有别的入口，不弹的话
-     别人不知道 http://127.0.0.1:7317 这个地址。
-
-     现在侧边栏底部有个「做卡」图标了（点击 → 宿主打开浏览器），
-     那个入口更好用：**用户想开的时候才开，不想开就不烦他。**
-     每次启动都弹一个标签页，久了就是骚扰。
-
-     想要弹的话，在配置里写 "openBrowser": true，
-     或者去工作台的「外观」页勾一下。
-     ============================================================ */
+  const 配置上限 = 设.maxRestarts == null || 设.maxRestarts === '' ? NaN : Number(设.maxRestarts)
+  const 上限 = Number.isFinite(配置上限) ? Math.max(0, Math.floor(配置上限)) : 3
   const 弹浏览器 = 设.openBrowser === true
-
+  const 看门间隔 = Math.max(5000, Number(设.watchdogMs) || 15000)
+  const 结点 = 找node(cfg)
+  const 等 = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+  let 端口 = Number(设.port) || 7317
+  let 有效根 = ''
   let 子进程 = null
-  let 孩子的话 = ''      /* 子进程 stderr 的最后几行 —— 报红时要说出来 */
-  let 状态 = 'idle'        /* idle | starting | ready | external | failed | off */
+  let 子实例 = ''
+  let 子已报地址 = false
+  let 接管 = null
+  let 状态 = 'idle'
   let 说明 = ''
+  let 实例 = ''
+  let iframe握手 = false
   let 重启次数 = 0
   let 定时器 = null
   let 关掉了 = false
-  /* **我们自己的进程最后一次死掉是什么时候。** 用来区分
-     「端口上还有残留监听」和「真的别人在跑」—— 见 起() 里那段。 */
   let 上个孩子死掉 = 0
-  /* 端口上那个工作室是**我接管来的**（不是我 spawn 的）。
-     关插件时要顺手收掉，不然会攒孤儿进程。 */
-  let 接管来的 = false
-  /* 看门狗。
-     **这是「过一段时间就不能用了」那条的正面解法。**
-     不管它为什么掉（被更新器杀了、脚本崩了、谁手动关了），
-     只要是我们管的，就把它拉回来。 */
   let 看门 = null
   let 看门检查中 = false
   let 连续失联次数 = 0
   let 启动中Promise = null
-  const 看门间隔 = Math.max(5000, Number(设.watchdogMs) || 15000)
-  const 子进程还活着 = () => !!(子进程 && 子进程.exitCode === null && 子进程.signalCode === null && !子进程.killed)
+  let 资产连接环境 = {}
 
-  /* ============================================================
-     **有效根 / 自带的根：这里必须再算一份**（2026-10-16 修）
-     ------------------------------------------------------------
-     真事故：挑工程() 里声明了它们，可这一段在**另一个函数**里 ——
-     于是运行时报 `有效根 is not defined`，工作台模块整个加载失败 ✗，
-     侧边栏那个按钮就变成「做卡（起不来）」，点了只落回主页。
-     日志里那句话就是它：[注意] 工作台模块加载失败：有效根 is not defined
-
-     这里按同样的规则再算一份：配置里的 root 优先（且要有 server.mjs），
-     否则用插件自带的 工作室/（别人装插件也带得走）。
-     cfg 用 typeof 兜一下，免得这个作用域里根本没有它。
-     ============================================================ */
-  const 是临时解压目录 = (r) => {
-    const s = String(r || '').replace(/\//g, '\\')
-    if (!s) return false
-    return /\\AppData\\Local\\Temp\\/i.test(s)
-      || /360zip\$Temp|Rar\$|7zO[0-9A-Fa-f]+|WinRAR|Bandizip\\Temp|\\Temp\\pk\d+/i.test(s)
+  function 确认就绪(健康, 已接管) {
+    连续失联次数 = 0
+    重启次数 = 0
+    实例 = String(健康.实例 || (已接管 ? 接管.实例 : 子实例))
+    iframe握手 = 健康.iframe握手 === true
+    状态 = 已接管 ? 'external' : 'ready'
+    说明 = ''
   }
-  const 自带的根 = (function () {
-    try { return path.join(import.meta.dirname, '..', '工作室') } catch (e) { return '' }
-  })()
-  const 有效根 = (function () {
-    const 配置根 = (typeof cfg === 'object' && cfg && typeof cfg.root === 'string') ? cfg.root : ''
-    if (配置根 && 是临时解压目录(配置根) && 自带的根 && existsSync(path.join(自带的根, 'server.mjs'))) {
-      log('[工作台] 忽略临时/压缩预览目录 root（' + 配置根 + '），改用插件自带持久目录：' + 自带的根)
-      return 自带的根
-    }
-    if (配置根 && existsSync(path.join(配置根, 'server.mjs'))) return 配置根
-    if (自带的根 && existsSync(path.join(自带的根, 'server.mjs'))) return 自带的根
-    return 配置根
-  })()
-  const 脚本 = path.join(有效根, 'server.mjs')
-  const 能不能起 = () => !!(有效根 && existsSync(脚本))
-  /* 找到的那个真 node。找不到就退回 process.execPath ——
-     那样在 ElecKoi 里会被更新器按名字一起杀掉，所以宁可吵一句。 */
-  const 结点 = 找node(cfg)
 
-  async function 探一次() {
-    const 活 = await studioAlive(端口)
-    if (活) {
-      连续失联次数 = 0
-      状态 = 子进程还活着() ? 'ready' : 'external'
-      if (状态 === 'ready') 说明 = ''
-      return true
-    }
-    if (子进程还活着()) {
-      /* 进程仍在运行（如正在解包 200MB+ 大卡），不因单次探活超时误标 failed */
-      状态 = 'ready'
+  async function 探一次(最多等 = 4000) {
+    const 当前子 = 子进程
+    const 当前接管 = 接管
+    const 当前端口 = 端口
+    if (关掉了 || (!当前子 && !当前接管) || 当前子?.killed) return false
+    const 健康 = await 探工作台(当前端口, 最多等)
+    if (!健康 || 关掉了 || 当前子 !== 子进程 || 当前接管 !== 接管 || 当前端口 !== 端口 || 当前子?.killed) {
       return false
     }
-    状态 = 'idle'
-    return false
+    if (当前子 && (健康.进程号 ? Number(健康.进程号) !== 当前子.pid : !子已报地址)) return false
+    if (当前接管 && ((健康.实例 && 健康.实例 !== 当前接管.实例) ||
+        (健康.进程号 && Number(健康.进程号) !== 当前接管.进程号))) return false
+    确认就绪(健康, !!当前接管)
+    return true
   }
 
-  let 资产连接环境 = {}
+  function 失败后重试(原因) {
+    if (关掉了) return
+    log('[工作台] ✗ ' + 原因)
+    if (定时器) return
+    if (重启次数 >= 上限) {
+      状态 = 'failed'
+      说明 = 原因 + '。可点重试重新检查。'
+      return
+    }
+    重启次数++
+    状态 = 'starting'
+    说明 = '工作台将在 3 秒后重试（' + 重启次数 + '/' + 上限 + '）…'
+    log('[工作台] ' + 说明)
+    定时器 = setTimeout(async () => {
+      定时器 = null
+      if (启动中Promise) await 启动中Promise
+      if (!关掉了 && !子进程 && !接管 && !定时器) 起()
+    }, 3000)
+    定时器.unref?.()
+  }
+
   function 起(连接环境) {
     if (连接环境) 资产连接环境 = 连接环境
     if (启动中Promise) return 启动中Promise
-    启动中Promise = 起本体().finally(() => { 启动中Promise = null })
+    if (定时器) { clearTimeout(定时器); 定时器 = null }
+    启动中Promise = 起本体().catch((e) => {
+      失败后重试('起不来：' + e.message)
+    }).finally(() => { 启动中Promise = null })
     return 启动中Promise
   }
+
   async function 起本体() {
+    if (关掉了) return
     if (!开) {
       状态 = 'off'
       说明 = process.env.DSH_CARD_NO_STUDIO ? '（测试环境，不自动启动）' : '自动启动被配置关掉了'
       return
     }
-    if (关掉了) return
-    if (子进程还活着() && await studioAlive(端口)) {
-      连续失联次数 = 0
-      状态 = 'ready'
-      说明 = ''
-      开看门狗()
-      return
-    }
-    /* ============================================================
-       **这里原来有个误判，是「要重启 ElecKoi 才好」的直接原因。**
-       ------------------------------------------------------------
-       孩子刚死的时候端口不一定马上空（Windows 释放监听要一会儿）。
-       原来的逻辑是「端口有人 → 不是我起的 → 我不动它」，
-       于是在那个空窗期它判定成「别人的工作室」，子进程保持 null ——
-       **然后残留监听消失，就再也没人管了。**
-
-       日志里这一串就是这个：
-         ✗ 进程退出了（代码 4294967295）
-         1/3 秒后重试
-         已经有工作室在跑了（不是我起的，我不动它）   ← 永久放弃
-
-       现在：**刚死过孩子就多等一会儿**，等端口真空了再起自己的。
-       ============================================================ */
-    if (await studioAlive(端口) && 上个孩子死掉 && !子进程) {
-      for (let i = 0; i < 12; i++) {
-        await new Promise((r) => setTimeout(r, 500))
-        if (关掉了) return
-        if (!(await studioAlive(端口))) break
-      }
-    }
-    /* **端口上有东西 —— 先问清楚它是哪个版本。**
-       这一步是「改了代码却不生效」的正解：
-       凡是端口上那个自报的指纹对不上磁盘这份，就当它是旧的，收掉重起。
-       （老得没有 /api/version 的更得收 —— 那种十有八九是本月初的代码。） */
-    if (await studioAlive(端口)) {
-      const 该是 = 能不能起() ? 磁盘上的指纹(有效根) : ''
-      const 身份 = await 端口身份(端口)
-      const 期望资产桥 = String(资产连接环境.ELECKOI_STUDIO_ASSET_BRIDGE || '')
-      const 实际资产桥 = String((身份 && 身份.资产桥) || '')
-      const 桥匹配 = !期望资产桥 || !实际资产桥 || 实际资产桥 === 期望资产桥
-      /* 同根同指纹即视为当前工作台（用户在工作台内新建/切换/诊断副本工程属于正常操作，绝不能因此拒用并换端口！） */
-      const 可复用 = !!(身份 && 身份.根 && 同工程路径(身份.根, 有效根) && 身份.指纹 === 该是 && 桥匹配)
-      if (!可复用) {
-        if (身份 && 身份.根 && 同工程路径(身份.根, 有效根) && !桥匹配) {
-          log('[工作台] 端口 ' + 端口 + ' 上的旧工作台仍绑定过期宿主桥，先回收再重启')
-          try { 杀端口的占用者(端口, 有效根, log) } catch {}
-          for (let w = 0; w < 8; w++) {
-            await new Promise((r) => setTimeout(r, 400))
-            if (!(await studioAlive(端口, 1000))) break
-          }
-        }
-        if (await studioAlive(端口, 1500)) {
-          log('[工作台] 端口 ' + 端口 + ' 上的实例不可复用（身份/根/指纹不匹配）—— 不接管，改用空闲端口')
-          let 新端口 = 端口 + 1
-          while (新端口 < 端口 + 20 && await studioAlive(新端口, 1500)) 新端口 += 1
-          if (新端口 >= 端口 + 20) {
-            状态 = 'failed'; 说明 = '附近端口都被占用，无法启动当前工程的工作台'; return
-          }
-          端口 = 新端口
-        }
-      }
-    }
-
-    if (await studioAlive(端口)) {
-      /* 已经在跑 —— 可能是上次没关干净，也可能是你自己起的。
-         **两种都不能再起一个**，否则会抢端口。 */
-      状态 = 子进程 ? 'ready' : 'external'
-      /* **接管来的也要管。** 上一个 ElecKoi 被强杀时，如果当时的工作室
-         是真 node 起的，它会活下来变成孤儿占着端口 —— 那其实是好事
-         （更新完页面还活着）。我们接管它，并在关插件时收掉。 */
-      接管来的 = !子进程
-
-      说明 = 子进程 ? '' : '接管了一个已经在跑的工作室（上次留下的）'
-      /* 地址**必须写在日志里** —— 默认不弹浏览器了，
-         日志就是"工作台在哪"的唯一线索。 */
-      log('[工作台] ' + (说明 || '工作室在跑') + ' · http://127.0.0.1:' + 端口 +
-        (弹浏览器 ? ' · 按配置打开浏览器' : ' · 要打开点 ElecKoi 侧边栏底部的「做卡」'))
-      /* **接管来的也必须开看门狗。**
-         （这正是用户那个场景：更新把 ElecKoi 按名字杀了，工作室
-           活下来成了孤儿；新 ElecKoi 接管它 —— 然后它哪天自己退了，
-           没有任何人管。实测过一次，看门狗确实没起。） */
-      开看门狗()
-      /* **配置要传下去。** 不传的话 `studio.browser` 那个键就是死的 ——
-         用户在配置里点名叫了浏览器，插件当作没看见（这个洞真有过）。 */
-      if (弹浏览器) 开浏览器('http://127.0.0.1:' + 端口 + '/', log, { 配置: cfg })
-      return
-    }
-    if (!能不能起()) {
-      状态 = 'failed'
-      说明 = '找不到 server.mjs —— 检查配置里的 root'
-      log('[工作台] ✗ ' + 说明)
-      return
-    }
+    if (子进程 || 接管) return
     状态 = 'starting'
-     /* **把子进程最后那几行留个底。**
-        原来报的是「进程退出了（代码 1）」—— 那种红完全没法查，
-        而服务端其实已经把人话写在 stderr 里了。 */
-     孩子的话 = ''
     说明 = ''
+    实例 = ''
+
+    有效根 = 工作台根(cfg, log)
+    const 脚本 = 有效根 && path.join(有效根, 'server.mjs')
+    const 该是 = 脚本 && existsSync(脚本) ? 磁盘上的指纹(有效根) : ''
+    const 期望桥 = String(资产连接环境.ELECKOI_STUDIO_ASSET_BRIDGE || '')
+    if (上个孩子死掉 && Date.now() - 上个孩子死掉 < 5000 && await portBusy(端口)) await 等(500)
+
+    const 起始端口 = 端口
+    let 可用端口 = 0
+    for (let 候选 = 起始端口; 候选 < 起始端口 + 20 && 候选 <= 65535; 候选++) {
+      if (关掉了) return
+      if (!(await portBusy(候选))) {
+        可用端口 = 候选
+        break
+      }
+      const 健康 = await 探工作台(候选, 1000)
+      if (!健康 || !该是) continue
+      const 身份 = await 端口身份(候选, 1500)
+      if (关掉了) return
+      if (!身份 || !同工程路径(身份.根, 有效根)) continue
+      if ((健康.实例 && 健康.实例 !== 身份.实例) ||
+          (健康.进程号 && Number(健康.进程号) !== Number(身份.进程号))) continue
+      const 进程号 = Number(健康.进程号)
+      const 可核对进程号 = 健康.实例 && Number.isSafeInteger(进程号) && 进程号 > 0 ? 进程号 : 0
+      const 实际桥 = String(身份.资产桥 || '')
+      const 桥匹配 = !期望桥 || 实际桥 === 期望桥
+      if (身份.指纹 === 该是 && 桥匹配) {
+        端口 = 候选
+        接管 = { 实例: String(身份.实例 || randomUUID()), 进程号: 可核对进程号 }
+        确认就绪(健康, true)
+        log('[工作台] 复用 http://127.0.0.1:' + 端口)
+        开看门狗()
+        if (弹浏览器) 开浏览器('http://127.0.0.1:' + 端口 + '/', log, { 配置: cfg })
+        return
+      }
+      // 回收只针对已确认身份且所属宿主已退出的插件子进程。
+      if (可核对进程号 && 杀端口的占用者(候选, 有效根, log, { 接管进程号: 可核对进程号 })) {
+        for (let i = 0; i < 8; i++) {
+          await 等(400)
+          if (关掉了) return
+          if (!(await portBusy(候选))) {
+            可用端口 = 候选
+            break
+          }
+        }
+        if (可用端口) break
+      }
+    }
+    if (关掉了) return
+    if (!脚本 || !existsSync(脚本)) { 失败后重试('找不到 server.mjs —— 检查配置里的 root'); return }
+    if (!可用端口) { 失败后重试('附近端口都被占用，无法启动工作台'); return }
+    端口 = 可用端口
+
+    const 挑的 = 挑工程(cfg, log, 有效根)
+    const 工程 = 挑的.用
     const 用哪个 = 结点 ? 结点.路 : process.execPath
-    const 前缀 = (结点 && Array.isArray(结点.前缀)) ? 结点.前缀 : []
-    const 参数 = [...前缀, 'server.mjs']
+    const 前缀 = Array.isArray(结点?.前缀) ? 结点.前缀 : []
+    const 参数 = [...前缀, 脚本, 'eleckoi-studio-owner=' + process.pid]
     if (!弹浏览器) 参数.push('--no-open')
     if (工程) 参数.push('--project', 工程)
     if (挑的.话) log('[工作台] ' + 挑的.话)
-    /* **用真 node，不用 process.execPath。**
-       在 ElecKoi 里 process.execPath 是 G:\Eleckoi\ElecKoi.exe ——
-       起出来的东西名字也叫 ElecKoi.exe，于是更新器一句
-       taskkill /IM ElecKoi.exe 就把工作室一起杀了（日志里的 -1 退出码）。
-       换成真 node 之后按名字杀 ElecKoi 杀不到它，**更新完不用重启。** */
-    log('[工作台] 启动：' + 用哪个 + ' ' + 参数.join(' ') +
-      (结点 ? '（node 来自' + 结点.来源 + (结点.绑定 ? ' —— ElecKoi 关它就关' : '') + '）'
-            : '（⚠ 没找到 node，退用 ElecKoi 自己 —— 更新时会被一起杀掉，建议装个 node 或在配置里写 studio.node）'))
-    try {
-      /* **跟着 ElecKoi 一起生、一起死。**（正常退出时）
-         它是子进程，插件卸载时我们主动 kill（见 停()）—— 不留僵尸。
-         （脱离父进程那套试过：那样任务管理器里会挂一个没人管的 node。
-           不过「被 taskkill 强杀」时它会活下来 —— 那正是我们要的：
-           更新完页面还开着；下次启动插件接管它，关插件时按端口收掉。） */
-      子进程 = spawn(用哪个, 参数, {
-        cwd: 有效根, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
-        /* 万一退回 ElecKoi.exe，这个变量让它当 node 用而不是开窗口。
-           **PORT 也要传。** 配置里的 studio.port 原来只用来做健康检查，
-           从来没告诉过服务 —— 也就是说改了端口的话，插件会一直去探
-           那个空端口、永远探不到，然后反复起一堆服务（都落在 7317）。 */
-        env: Object.assign({}, process.env, {
-          ELECTRON_RUN_AS_NODE: '1',
-          PORT: String(端口),
-          ELECKOI_STUDIO_NO_OPEN: !弹浏览器 ? '1' : '',
-          ...(工程 ? { ELECKOI_STUDIO_PROJECT: 工程 } : {}),
-          ...资产连接环境
-        })
+    log('[工作台] 启动：' + 用哪个 + ' ' + 参数.join(' '))
+    子进程 = spawn(用哪个, 参数, {
+      cwd: 有效根, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
+      env: Object.assign({}, process.env, 资产连接环境, {
+        ELECTRON_RUN_AS_NODE: '1',
+        PORT: String(端口),
+        ELECKOI_STUDIO_NO_OPEN: !弹浏览器 ? '1' : '',
+        ELECKOI_STUDIO_PROJECT: 工程
       })
-    } catch (e) {
-      状态 = 'failed'; 说明 = '起不来：' + e.message
-      log('[工作台] ✗ ' + 说明)
-      return
-    }
-    /* 脱离之后管道会断 —— 断了就算了，别刷一堆 EPIPE。
-       工作台自己会往它那个黑窗口（如果有的话）写。 */
-    try {
-      子进程.stdout.on('data', (b) => {
-        const s = String(b).trim()
-        if (!s) return
-        log('[工作台] ' + s.slice(0, 200))
-        /* **学到真实端口**：server.mjs 在 7317 被占时会换一个端口并打印地址。
-           不接这一步，宿主/页面会一直等 7317（真机事故：新工程跑到 7319，顶栏一直说『工作台还没起来』）。 */
-        const m = /http:\/\/127\.0\.0\.1:(\d+)/.exec(s)
-        if (m) {
-          const p = Number(m[1])
-          if (p && p !== 端口) { log('[工作台] 实际端口 ' + p + '（' + 端口 + ' 被占用，已跟着切）'); 端口 = p }
-        }
-      })
-       子进程.stderr.on('data', (b) => {
-         const s = String(b).trim()
-         if (!s) return
-         孩子的话 = (孩子的话 + ' ' + s).slice(-600)
-         log('[工作台] ! ' + s.slice(0, 200))
-       })
-      子进程.on('error', () => {})
-    } catch (e) {}
-    子进程.on('exit', (code) => {
-       /* **记下时刻。** 起() 靠它区分「端口残留」和「别人的工作室」。 */
+    })
+    const 本次子 = 子进程
+    子实例 = randomUUID()
+    子已报地址 = false
+    let 孩子的话 = ''
+    let 输出末尾 = ''
+    function 子结束(错误) {
+      if (本次子 !== 子进程) return
       上个孩子死掉 = Date.now()
       子进程 = null
-      if (关掉了) return
-      状态 = 'failed'
-       /* 服务端自己写的人话优先 —— 比如「没有这个工程：xxx」。 */
-       const 原因 = String(孩子的话 || '').replace(/\s+/g, ' ').trim()
-       说明 = 原因 ? ('起不来：' + 原因.slice(0, 160)) : ('进程退出了（代码 ' + code + '）')
-      log('[工作台] ✗ ' + 说明)
-      /* **重启有上限。** 端口被占、脚本报错这类问题会一直退，
-         不限次数就成了死循环 —— 那种情况比"没起来"更糟，
-         因为它会一直刷日志、一直吃 CPU。 */
-      if (重启次数 < 上限) {
-        重启次数++
-        log('[工作台] ' + 重启次数 + '/' + 上限 + ' 秒后重试')
-        定时器 = setTimeout(() => { 起() }, 3000)
-      } else {
-        说明 += '（已经重试 ' + 上限 + ' 次，不再试了）'
-        log('[工作台] ✗ ' + 说明)
+      const 末句 = 孩子的话.replace(/\s+/g, ' ').trim()
+      失败后重试(末句 ? '起不来：' + 末句.slice(0, 160) : 错误)
+    }
+    本次子.on('exit', (code, signal) => 子结束('进程退出了（' + (signal || '代码 ' + code) + '）'))
+    本次子.on('error', (e) => {
+      if (!本次子.pid) 子结束('起不来：' + e.message)
+      else log('[工作台] 进程操作失败：' + e.message)
+    })
+    本次子.stdout?.on('data', (b) => {
+      if (本次子 !== 子进程) return
+      const s = String(b)
+      if (s.trim()) log('[工作台] ' + s.trim().slice(0, 200))
+      const 合并 = 输出末尾 + s
+      const 地址 = [...合并.matchAll(/(?:地址：|这个工程(?:起在|已经在))\s*http:\/\/127\.0\.0\.1:(\d+)\/(?=\s|$)/g)].pop()
+      输出末尾 = 合并.slice(-240)
+      if (地址) {
+        端口 = Number(地址[1])
+        子已报地址 = true
       }
     })
-    /* 等它就绪 —— Windows 最多等 15 秒，安卓 / Linux / macOS 最多等 30 秒（兼顾手机与模拟器冷启动） */
-    const 最多轮 = process.platform === 'win32' ? 30 : 60
-    for (let i = 0; i < 最多轮; i++) {
-      await new Promise((r) => setTimeout(r, 500))
-      if (await studioAlive(端口)) {
-        重启次数 = 0
-        状态 = 'ready'
-        /* 现在这个是我自己起的了 —— 接管标记清掉，
-           不然 停() 会多按端口杀一次（虽然杀的是同一个，但语义不对）。 */
-        接管来的 = false
+    本次子.stderr?.on('data', (b) => {
+      if (本次子 !== 子进程) return
+      const s = String(b).trim()
+      孩子的话 = (孩子的话 + ' ' + s).slice(-600)
+      if (s) log('[工作台] ! ' + s.slice(0, 200))
+    })
+
+    开看门狗()
+    const 截止 = Date.now() + (process.platform === 'win32' ? 15000 : 30000)
+    while (!关掉了 && 本次子 === 子进程 && Date.now() < 截止) {
+      if (await 探一次(500)) {
         log('[工作台] 就绪：http://127.0.0.1:' + 端口)
-        开看门狗()
         return
       }
-      if (!子进程) return   /* 已经退了，exit 那边会处理 */
+      await 等(500)
     }
-    状态 = 'failed'
-    说明 = '起来了但一直没响应（等了 ' + Math.round(最多轮 / 2) + ' 秒）'
-    log('[工作台] ✗ ' + 说明)
+    // 冷启动较慢时保留真实子进程，交给看门狗继续等健康响应。
   }
 
-  /* ============================================================
-     看门狗
-     ------------------------------------------------------------
-     用户报的问题：「每次更新后还是一段时间后，需要重启 ElecKoi 才能
-                     继续用网页制卡，不然显示加载出错。」
-
-     **两个原因，这是第二个的正面解法。**
-       · 「更新后」→ 工作室被按名字一起杀了（用真 node 解决，见上面）
-       · 「一段时间后」→ 掉了以后**没有任何人去把它拉回来**
-
-     原来只有「进程 exit 事件」那一条路会重试，而且最多 3 次就永久放弃。
-     凡是没走到那条路的（被外部杀了但事件没到、端口被别人抢了、
-     接管来的那个孤儿自己退了……）都会静默躺在那里。
-
-     看门狗每 15 秒问一句「它还活着吗」，不活就重新起。
-     **不是靠猜原因，是直接看结果。**
-   ============================================================ */
   function 开看门狗() {
     if (看门 || 关掉了) return
     看门 = setInterval(async () => {
-      if (关掉了 || 看门检查中 || 启动中Promise) return
-      /* 只管我们自己起的 / 接管的。别人手动开的（external）不动 ——
-         那种情况用户自己知道怎么处理，我们插手反而添乱。 */
-      if (!子进程 && !接管来的) return
+      if (关掉了 || 看门检查中 || 启动中Promise || (!子进程 && !接管)) return
       看门检查中 = true
       try {
-        if (await studioAlive(端口)) {
-          连续失联次数 = 0
-          if (状态 !== 'ready' && 状态 !== 'external') {
-            状态 = 子进程还活着() ? 'ready' : 'external'
-            if (状态 === 'ready') 说明 = ''
-          }
-          return
+        if (await 探一次() || 关掉了 || (!子进程 && !接管) || 子进程?.killed) return
+        连续失联次数++
+        /* 子进程仍活着时（如安卓实机解包 200~350MB 超大卡需 40~60s），连续 5 次（~75s）未响应才提示暂未响应，避免正常读大卡中途误弹横幅 */
+        const 提示阈值 = 子进程 ? 5 : 2
+        if (连续失联次数 >= 提示阈值 && 实例) {
+          状态 = 'unreachable'
+          说明 = '工作台暂未响应，可重试。'
         }
-        连续失联次数 += 1
-        const 仍活 = 子进程还活着()
-        /* 进程仍活着时（如正在手机上解包 200~350MB 超大卡或切后台短暂冻结），
-           绝不因短暂探活超时就标 failed 或丢弃子进程 —— 需连续 8 次失联（~120s）才判定真卡死 */
-        const 容忍上限 = 仍活 ? 8 : 2
-        if (连续失联次数 < 容忍上限) {
-          log('[工作台] 看门狗探活暂未响应（' + 连续失联次数 + '/' + 容忍上限 + '，' + (仍活 ? '进程仍在运行，繁忙中暂不判定离线' : '等待复核') + '）')
-          return
-        }
+        const 容忍上限 = 子进程 ? 8 : 2
+        if (连续失联次数 < 容忍上限) return
         连续失联次数 = 0
-        重启次数 = 0
-        状态 = 'starting'
-        说明 = '工作台无响应，正在自动恢复…'
-        log('[工作台] 看门狗确认工作台连续失联，执行自动恢复')
-        if (仍活) {
-          try { 子进程.kill() } catch {}
-        }
-        子进程 = null
-        try { await 起() } catch (e) {
+        if (子进程) {
+          // 等当前句柄的退出事件再启动，确保旧进程不能覆盖或清除新进程。
+          try {
+            if (子进程.kill()) {
+              状态 = 'starting'
+              说明 = '工作台无响应，正在自动恢复…'
+              return
+            }
+          } catch {}
           状态 = 'failed'
-          说明 = '看门狗重启失败：' + (e && e.message)
-          log('[工作台] ' + 说明)
+          说明 = '工作台无响应，暂时无法结束当前进程'
+          return
         }
+        接管 = null
+        await 起()
       } finally {
         看门检查中 = false
       }
     }, 看门间隔)
-    /* **不许拖住进程退出。** interval 默认会让 Node 保持活着；
-       插件卸载时不 clearInterval 的话，宿主可能退不掉。 */
-    if (看门 && typeof 看门.unref === 'function') 看门.unref()
+    看门.unref?.()
   }
 
   async function 立即恢复() {
-    if (关掉了) return 状态行()
-    if (await studioAlive(端口, 4000)) {
-      连续失联次数 = 0
-      状态 = 子进程还活着() ? 'ready' : 'external'
-      if (状态 === 'ready') 说明 = ''
-      开看门狗()
-      return 状态行()
-    }
-    if (子进程还活着()) {
-      /* 子进程还在运行（如大卡解包中），再给一次探活机会而不强杀打断用户任务 */
-      await new Promise((r) => setTimeout(r, 1500))
-      if (await studioAlive(端口, 4000)) {
-        连续失联次数 = 0
-        状态 = 'ready'
-        说明 = ''
-        return 状态行()
-      }
-    }
-    连续失联次数 = 0
+    // 子进程退出会先发布失败，上一轮启动还可能在收尾。接住用户此时发出的重试。
+    if (状态 === 'failed' && !子进程 && 启动中Promise) await 启动中Promise
+    if (关掉了 || 状态 === 'idle' || 定时器 || 启动中Promise || 看门检查中) return 状态行()
+    if (await 探一次(2500)) return 状态行()
+    if (关掉了 || 启动中Promise || 看门检查中) return 状态行()
+    if (子进程) return 状态行()
+    接管 = null
     重启次数 = 0
-    try { await 起() } catch (e) {
-      状态 = 'failed'
-      说明 = '重试启动失败：' + (e && e.message)
-    }
+    起()
     return 状态行()
   }
 
   function 状态行() {
     const 址 = 'http://127.0.0.1:' + 端口
-    if (状态 === 'ready') return { 状态, 址, 话: '做卡工作台已就绪' }
-    if (状态 === 'external') return { 状态, 址, 话: '工作室在跑（上次留下的，插件接管了；掉了会自动拉回来）' }
-    if (状态 === 'starting') return { 状态, 址, 话: '正在启动工作台…' }
+    if (状态 === 'ready' || 状态 === 'external') return { 状态, 址, 实例, iframe握手, 话: '做卡工作台已就绪' }
+    if (状态 === 'starting') return { 状态, 址, 话: 说明 || '正在启动工作台…' }
+    if (状态 === 'unreachable') return { 状态, 址, 话: 说明 }
     if (状态 === 'failed') return { 状态, 址, 话: '工作台没起来：' + 说明 }
     if (状态 === 'off') return { 状态, 址, 话: 说明 }
     return { 状态, 址, 话: '工作台没在跑' }
@@ -1093,24 +944,12 @@ export function makeStudio(cfg, log) {
     if (定时器) { clearTimeout(定时器); 定时器 = null }
     if (看门) { clearInterval(看门); 看门 = null }
     if (子进程) {
-      log('[工作台] 关掉')
       try { 子进程.kill() } catch {}
       子进程 = null
-    } else if (接管来的) {
-      /* ============================================================
-         收掉接管的那个孤儿
-         ------------------------------------------------------------
-         场景：上一次 ElecKoi 被更新器强杀，工作室（真 node）活了下来。
-         这次启动我们接管了它。用户关 ElecKoi 时，如果不管它，
-         任务管理器里就会一直挂着一个没人管的 node ——
-         那正是当初不用 detached 的原因。
-
-         **按端口找，不按进程名。** ElecKoi 的进程名就叫 ElecKoi.exe，
-         taskkill /IM ElecKoi.exe 会把整个游戏一起关了。
-         ============================================================ */
-      log('[工作台] 关掉（接管的那个，按端口收）')
-      杀端口的占用者(端口, 有效根, log)
+    } else if (接管?.进程号) {
+      杀端口的占用者(端口, 有效根, log, { 接管进程号: 接管.进程号 })
     }
+    接管 = null
   }
 
   return { 起, 停, 状态行, 探一次, 立即恢复, get 状态() { return 状态 }, get 端口() { return 端口 } }

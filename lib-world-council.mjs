@@ -250,10 +250,11 @@ export function 创建事务任务仓(storeFile) {
     }
   }
 
-  function 新建任务({ 输入, 世界模式 = 'auto', 卡型 = 'auto', 档位 = 'standard', 开启深度评审 = true, 模型信息 = null }) {
+  function 新建任务({ 输入, 世界模式 = 'auto', 卡型 = 'auto', 档位 = 'standard', 开启深度评审 = true, 内置场景包 = '', 模型信息 = null }) {
     const 旧 = 读取()
     const generation = (旧 && Number.isInteger(旧.generation) ? 旧.generation : 0) + 1
-    const inputHash = 算输入指纹({ 输入, 世界模式, 卡型, 档位, 开启深度评审 })
+    const params = { 输入, 世界模式, 卡型, 档位, 开启深度评审, 内置场景包 }
+    const inputHash = 算输入指纹(params)
     const job = {
       jobId: 'mw_' + randomBytes(6).toString('hex'),
       generation,
@@ -261,7 +262,7 @@ export function 创建事务任务仓(storeFile) {
       status: 'running',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-      params: { 输入, 世界模式, 卡型, 档位, 开启深度评审 },
+      params,
       modelInfo: 模型信息,
       currentStep: 手机制卡步骤表[0].id,
       completedSteps: [],
@@ -277,7 +278,7 @@ export function 创建事务任务仓(storeFile) {
     return job
   }
 
-  function 提交步骤(jobId, generation, stepId, { status, output = undefined, error = null, councilNote = '' }) {
+  function 提交步骤(jobId, generation, stepId, { status, output = undefined, error = null, councilNote = '', 重置后续 = false }) {
     if (正在写) throw new Error('任务状态正被写入，请稍后重试')
     正在写 = true
     try {
@@ -294,12 +295,22 @@ export function 创建事务任务仓(storeFile) {
       if (councilNote) {
         cur.councilNotes = [...(cur.councilNotes || []), { stepId, 标题: st.标题, 摘要: councilNote, at: st.updatedAt }]
       }
+      if (status === 'error' && 重置后续) {
+        const 失效步骤 = 手机制卡步骤表.slice(st.序号 - 1).map(s => s.id)
+        st.output = null
+        for (const id of 失效步骤.slice(1)) {
+          Object.assign(cur.steps[id], { status: 'pending', error: null, output: null, updatedAt: null })
+        }
+        cur.councilNotes = (cur.councilNotes || []).filter(note => !失效步骤.includes(note.stepId))
+        cur.resultProject = null
+      }
       cur.completedSteps = 手机制卡步骤表.filter(s => cur.steps[s.id]?.status === 'done').map(s => s.id)
       if (status === 'error') {
         cur.status = 'error'
         cur.currentStep = stepId
         cur.error = { stepId, 序号: st.序号, 标题: st.标题, ...(typeof error === 'object' && error ? error : { message: String(error || '步骤执行失败') }) }
       } else if (status === 'done') {
+        if (stepId === 'commit_project') cur.resultProject = st.output
         cur.error = null
         const nextStep = 手机制卡步骤表.find(s => cur.steps[s.id]?.status !== 'done')
         if (nextStep) {
@@ -384,15 +395,19 @@ export function 构造效果原子速查文本() {
 }
 
 export function 构造步骤提示词(stepId, ctx) {
-  const { 输入, 世界模式, 卡型, 档位, 前置 = {} } = ctx
+  const { 输入, 世界模式, 卡型, 档位, 内置场景包 = '', 前置 = {} } = ctx
   const 底线 = 世界体量底线表[档位] || 世界体量底线表.standard
   const 原子表文 = 构造效果原子速查文本()
+  const 场景包偏好 = 内置场景包 && 内置场景包 !== 'none'
+    ? `用户选择了内置场景包「${内置场景包}」。原文地点照常保留，内置地图由工作台另行挂载。`
+    : ''
 
   if (stepId === 'world_decision') {
     return {
       system: '你是【世界总架构师·立项组】。根据用户的故事/设想，准确决策应当复用相似世界观扩展还是全新造一个世界，严格只输出一个 JSON 对象，不要附加任何解释。',
       prompt: [
         `用户偏好：世界模式=${世界模式}（auto 表示由你判断，expand_similar 表示强制相似世界观扩展，create_new_world 表示强制全新造世界），卡型偏好=${卡型}，体量档位=${底线.名}。`,
+        ...(场景包偏好 ? [场景包偏好] : []),
         `用户原文/想法：\n${输入.slice(0, 6000)}`,
         '',
         '请输出严格 JSON：',
@@ -415,6 +430,7 @@ export function 构造步骤提示词(stepId, ctx) {
       system: '你是【世界总架构师】。负责确立清晰、自洽、可运行的世界法则与 eleckoi.free-world 骨架。严格只输出合法 JSON。',
       prompt: [
         `立项决策：${JSON.stringify(决策)}`,
+        ...(场景包偏好 ? [场景包偏好] : []),
         `体量要求（${底线.名}）：职业 ≥ ${底线.职业}、状态 ≥ ${底线.状态}、地点 ≥ ${底线.地点}。`,
         `用户原文/想法：\n${输入.slice(0, 4000)}`,
         '',
@@ -444,21 +460,35 @@ export function 构造步骤提示词(stepId, ctx) {
 
   if (stepId === 'combat_designer') {
     const 架构 = 前置.world_architect || {}
+    const 实际卡型 = 前置.world_decision?.cardType || 卡型
+    const 修仙 = 实际卡型 === 'cultivation'
     return {
       system: '你是【战斗与数值设计师】。你设计的每一条招式、功法、装备、道具都必须使用引擎真实效果原子与正确落点，严禁编造白名单外效果！严格只输出合法 JSON。',
       prompt: [
         `世界骨架摘要：${JSON.stringify({ 名: 架构.世界定义?.名, 元素们: 架构.世界定义?.元素们, 属性们: (架构.世界定义?.属性们 || []).map(x => x.名), 状态们: (架构.世界定义?.状态们 || []).map(x => x.名), 天气们: (架构.世界定义?.天气们 || []).map(x => x.名), 场地们: (架构.世界定义?.场地们 || []).map(x => x.名), 职业表: 架构.世界定义?.职业表 })}`,
         `体量底线（${底线.名}）：招式 ≥ ${底线.招式}（其中特殊规则类招式 ≥ ${底线.特殊规则招式}）、功法 ≥ ${底线.功法}、装备 ≥ ${底线.装备}、道具 ≥ ${底线.道具}。`,
+        `本卡类型：${实际卡型}。Galgame、纯剧情和宝可梦的招式们、功法们、装备们、道具们全部输出空数组，以上战斗体量底线只用于通用战斗和修仙。`,
+        ...(修仙 ? [
+          `用户原文和设想：\n${输入.slice(0, 3000)}`,
+          '修仙招式的正式元素为金、木、水、火、土。招式顶层「谁」填写获授该招式的具名战斗人物，名称与「战斗人物们」中的「名」完全一致；职业只能写在「所属职业」。只有作者明确要求所有角色共享该招式时可填「全体」。',
+          '修仙输出「战斗人物们」，以原文角色与作品设定为准，列出需要注册的具名人物。示例姓名请按作品替换。效果对象的「目标」按具体效果填写（如负面状态填「敌方」），它与决定谁会使用招式的顶层「谁」无关。',
+        ] : []),
         原子表文,
         '关键硬规则：',
         '1. 每条伤害型招式的 效果 数组中，若含 { "类型": "伤害" }，必须带 "标签"（物攻/特攻/物攻破法/特攻破体/真伤之一）与 "威力"、"命中"；',
         '2. 特殊规则招式用 禁疗/清空回复/无视增幅/无视免疫/护盾/防御/反伤/自伤/吸血/连击/固定追加/百分比伤害/换人/天气/场地 组合；',
         '3. 瞬移/加速/阵法/保命/护盾系数/属性加/属性乘/增伤/减伤/每回合回复/福缘 只能绑在 功法们 或 装备们（外物落点）上，绝不能放在 招式们 里；',
         '4. 附加状态 只能引用上面 世界骨架摘要 里已定义的 状态名。',
+        '5. 通用战斗的世界若未登记灵力，用 0 消耗。复合招式在效果支持「目标」参数时填明「自身」或「敌方」。',
+        '6. 修仙功法给出正式品阶、满层和「满层被动」对象，含名与说明。修仙武器给出武器种类。',
+        '7. 物品可使用引擎的正式能力字段，例如 {"能力":"消耗回血","参":{"口径":"固定","点":30}}。',
         '',
         '输出严格 JSON：',
         '{',
-        '  "招式们": [{"id":"mv_1","名":"...","所属职业":"...","元素":"...","品阶":"普通","消耗":10,"说明":"...","效果":[{"类型":"伤害","威力":65,"标签":"物攻","命中":100}]}],',
+        ...(修仙 ? [
+          '  "战斗人物们": [{"名":"林遥"}],',
+          '  "招式们": [{"id":"mv_1","名":"回风剑","谁":"林遥","所属职业":"剑修","元素":"金","品阶":"普通","消耗":0,"说明":"...","效果":[{"类型":"伤害","威力":65,"标签":"物攻","命中":100},{"类型":"附加状态","状态":"流血","概率":0.3,"目标":"敌方"}]}],',
+        ] : ['  "招式们": [{"id":"mv_1","名":"...","所属职业":"...","元素":"...","品阶":"普通","消耗":0,"说明":"...","效果":[{"类型":"伤害","威力":65,"标签":"物攻","命中":100}]}],']),
         '  "功法们": [{"id":"art_1","名":"...","品阶":"精良","说明":"...","效果":[{"类型":"属性加","目标":"力量","点":8}]}],',
         '  "装备们": [{"id":"eq_1","名":"...","部位":"武器"|"防具"|"饰品","品阶":"精良","说明":"...","效果":[{"类型":"增伤","比例":0.15}]}],',
         '  "道具们": [{"id":"it_1","名":"...","类型":"恢复"|"战术"|"成长","说明":"...","效果":[{"类型":"恢复灵力","点":50,"比":0}]}]',
@@ -478,6 +508,7 @@ export function 构造步骤提示词(stepId, ctx) {
         `世界总纲：${架构.summary || ''}`,
         `地点清单：${JSON.stringify(架构.地点们 || [])}`,
         `已有流派/代表招式参考：${JSON.stringify((战斗.招式们 || []).slice(0, 8).map(m => m.名))}`,
+        ...(决策.cardType === 'cultivation' ? [`已具名的战斗人物：${JSON.stringify(战斗.战斗人物们 || [])}。在「人物们」中逐一登记其确切姓名；若其中一人是已明确具名的玩家角色，可用「玩家名」登记。`] : []),
         `体量底线：核心人物/队友/对手 ≥ ${底线.人物}，可玩事件 ≥ ${底线.事件}。`,
         `用户原始素材：\n${输入.slice(0, 3500)}`,
         '',
@@ -485,6 +516,7 @@ export function 构造步骤提示词(stepId, ctx) {
         '{',
         '  "简介": "吸引玩家的一段简介（80~180字）",',
         '  "玩家身份": "开局玩家扮演谁、身处何地、手头有什么",',
+        ...(决策.cardType === 'cultivation' ? ['  "玩家名": "按作品明确给出的玩家角色姓名，未具名时留空",'] : []),
         '  "开场白": "默认主开场（350~650字，建立地点/人物/当下变化，最后留给玩家自由决定，末行附 @@O 行动一｜行动二｜行动三@@）",',
         '  "开场白列表": [{"标题":"主开场标题","正文":"同上完整第一屏沉浸开场（350~650字）"}],',
         '  "// 开场白数量原则": "按玩家需求与题材自然决定 1~3 条：单主角/明确单线精写 1 条即可；若玩家提到多种身份/路线/阵营、或属同人改编（如原著主角线+转校生线）/多线 Galgame / 开放世界 RPG，再设 2~3 条视角或切入点真正不同的开场白，绝不强凑同质化开场；建角页会在 >=2 条时自动展示开场选择器。",',
@@ -519,7 +551,10 @@ export function 构造步骤提示词(stepId, ctx) {
         `程序硬体检结果：${JSON.stringify(硬检)}`,
         `架构师摘要：${架构.summary || ''}`,
         `人物概览：${JSON.stringify((叙事.人物们 || []).map(c => ({ 名: c.名, 定位: c.定位, 常驻地点: c.常驻地点 })))}`,
-        `招式样本：${JSON.stringify((战斗.招式们 || []).slice(0, 12))}`,
+        ...(决策.cardType === 'cultivation' ? [
+          `修仙招式：${JSON.stringify(战斗.招式们 || [])}`,
+          `修仙玩家姓名：${叙事.玩家名 || '未具名'}。按上方叙事人物和玩家姓名核对每条招式的顶层「谁」。fixedMoves 只给需要修正的完整招式条目，保留原 id 和其他未修改字段，不擅自改为「全体」。`,
+        ] : [`招式样本：${JSON.stringify((战斗.招式们 || []).slice(0, 12))}`]),
         `开场白前 300 字：${String(叙事.开场白 || '').slice(0, 300)}`,
         原子表文,
         '',

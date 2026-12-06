@@ -10,7 +10,7 @@
    绝不暴露 /native-update-*，绝不覆盖原角色卡！
    ============================================================ */
 
-import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
@@ -25,11 +25,9 @@ function sha256File(filePath) {
   })
 }
 import {
-  效果原子表,
   世界体量底线表,
   手机制卡步骤表,
   校验世界与招式契约,
-  校验单条效果,
   创建事务任务仓,
   算输入指纹,
   提取JSON,
@@ -37,6 +35,39 @@ import {
   构造步骤提示词,
 } from './lib-world-council.mjs'
 import { 评估注意力与Token体检, 手机端无损瘦身 } from './lib-token-budget.mjs'
+import { buildMobileCombatPatch, buildMobileGeneratedCombat } from './lib-mobile-combat.mjs'
+
+const 改卡文件 = ['card.json', 'openings.json', 'variables.json', '世界定义.json', 'world-council-pack.json']
+
+function 读可选原文(路径) {
+  try { return readFileSync(路径, 'utf8') }
+  catch (err) { if (err.code !== 'ENOENT') throw err; return null }
+}
+
+function 写原文(路径, 原文) {
+  if (原文 === null) {
+    try { unlinkSync(路径) } catch (err) { if (err.code !== 'ENOENT') throw err }
+    return
+  }
+  const 临时 = 路径 + '.' + randomUUID() + '.tmp'
+  try {
+    writeFileSync(临时, 原文, 'utf8')
+    renameSync(临时, 路径)
+  } finally {
+    if (existsSync(临时)) unlinkSync(临时)
+  }
+}
+
+function 写JSON(路径, 对象) {
+  写原文(路径, JSON.stringify(对象, null, 2) + '\n')
+}
+
+function 变量初值(v) {
+  for (const 键 of ['initialValue', 'defaultValue', 'initial', 'default_value', 'initial_value', '初值']) {
+    if (Object.hasOwn(v, 键)) return v[键]
+  }
+  return undefined
+}
 
 function 规范思考档(v) {
   if (v == null) return ''
@@ -137,6 +168,10 @@ export function 创建手机工作台路由(deps) {
     getProjectContext,
     loadCardData,
     saveCardData,
+    captureMobileEntries,
+    restoreMobileEntries,
+    getProjectRevision,
+    verifyMobileImport,
     createAndSwitchProject,
     importCardIntoNewProject,
     exportCurrentProjectAsNativeZip,
@@ -147,7 +182,177 @@ export function 创建手机工作台路由(deps) {
 
   const prefsPath = join(HERE, 'mobile-ai-prefs.json')
   const jobStore = 创建事务任务仓(join(HERE, 'mobile-world-job.json'))
-  let activeRunPromise = null
+  let activeRun = null
+  let loadingCharacter = false
+  const busyProjects = new Set()
+
+  function 当前匹配项目(名称, 原工程 = null, 实例 = 原工程?.projectInstance) {
+    const ctx = getProjectContext()
+    if (typeof 名称 !== 'string' || !名称 || 名称 !== ctx.PROJ_NAME || 实例 !== ctx.projectInstance || !existsSync(ctx.VAULT)
+      || (原工程 && (ctx.VAULT !== 原工程.VAULT || ctx.generation !== 原工程.generation))) {
+      const err = new Error('当前工程已切换，请重新载入目标工程')
+      err.httpStatus = 409
+      throw err
+    }
+    return ctx
+  }
+
+  function 工程忙() {
+    const err = new Error('该工程正在改卡、撤销或另存，请稍后重试')
+    err.httpStatus = 409
+    throw err
+  }
+
+  function 捕获改卡原文(ctx) {
+    return {
+      files: Object.fromEntries(改卡文件.map(名称 => [名称, 读可选原文(join(ctx.VAULT, 名称))])),
+      entries: captureMobileEntries(ctx.VAULT),
+    }
+  }
+
+  function 恢复改卡原文(ctx, 原文, internalRollback = false) {
+    if (!Array.isArray(原文?.entries) || !改卡文件.every(名称 => 原文?.files?.[名称] === null || typeof 原文?.files?.[名称] === 'string')) {
+      throw new Error('撤销原文记录缺失或不完整')
+    }
+    for (const 名称 of 改卡文件) {
+      const 路径 = join(ctx.VAULT, 名称)
+      if (读可选原文(路径) !== 原文.files[名称]) 写原文(路径, 原文.files[名称])
+    }
+    restoreMobileEntries(ctx.VAULT, 原文.entries, internalRollback)
+  }
+
+  function 改卡指纹(原文) {
+    return createHash('sha256').update(JSON.stringify(原文)).digest('hex')
+  }
+
+  function 工程指纹(ctx) {
+    return getProjectRevision?.(ctx) ?? 改卡指纹(捕获改卡原文(ctx))
+  }
+
+  function 检查工程未改(ctx, 指纹) {
+    当前匹配项目(ctx.PROJ_NAME, ctx)
+    if (工程指纹(ctx) !== 指纹) {
+      const err = new Error('工程内容在等待期间已变更，请核对当前内容后重试')
+      err.httpStatus = 409
+      throw err
+    }
+  }
+
+  function 撤销路径(ctx) {
+    return join(ctx.PROJECT, 'backups', 'mobile-last-undo.json')
+  }
+
+  function 可撤销(ctx) {
+    const 原文 = 读可选原文(撤销路径(ctx))
+    if (原文 === null) return false
+    let snap
+    try { snap = JSON.parse(原文) } catch { return false }
+    return snap?.version === 2 && snap.afterHash === 改卡指纹(捕获改卡原文(ctx))
+  }
+
+  function 拟改正文(data, patch, entryIndex) {
+    const changes = []
+    const warnings = []
+    const update = {}
+    // 节选只支持原文唯一匹配的局部替换。不得把节选误当整段正文写回。
+    function 改文(原文, 新文, 已展示, 局部, 标题) {
+      if (局部 != null) {
+        const { from, to } = 局部
+        if (typeof from === 'string' && from && typeof to === 'string' && 已展示?.includes(from)
+          && 原文.indexOf(from) === 原文.lastIndexOf(from)) return 原文.replace(from, () => to)
+        warnings.push(标题 + '的替换片段无法唯一定位，已保留原文。')
+        return null
+      }
+      if (typeof 新文 !== 'string') return null
+      if (原文 && 原文 !== 已展示) {
+        warnings.push(标题 + '仅提供了节选，已阻止整段覆盖。请指定需要替换的原句。')
+        return null
+      }
+      return 新文
+    }
+    const card = { ...data.card }
+    for (const [键, 标签] of [['name', '角色名称'], ['description', '角色简介']]) {
+      const value = 键 === 'description'
+        ? 改文(String(card.description || ''), patch.cardPatch?.description, String(card.description || '').slice(0, 1400), patch.descriptionReplace, 标签)
+        : patch.cardPatch?.[键]
+      if (typeof value !== 'string' || (键 === 'name' && !value.trim()) || value.trim() === (card[键] || '')) continue
+      card[键] = value.trim()
+      update.card = card
+      changes.push('更新' + 标签)
+    }
+
+    const openings = Array.isArray(data.openings) ? data.openings.slice() : []
+    const content = typeof patch.openingContent === 'string' ? patch.openingContent.trim() : ''
+    if (content || patch.openingReplace) {
+      const byId = typeof patch.openingId === 'string' && patch.openingId ? openings.findIndex(o => o.id === patch.openingId) : null
+      const byIndex = patch.openingIndex ?? null
+      const index = byId ?? byIndex ?? (openings.length === 1 ? 0 : -1)
+      if (!openings.length && content && byId === null && (byIndex === null || byIndex === 0)) {
+        update.openings = [{ id: 'opening-main', title: '默认开场', content, isDefault: true }]
+        changes.push('新增默认开场白')
+      } else if (!Number.isInteger(index) || !openings[index] || (byId !== null && byIndex !== null && byId !== byIndex)) {
+        warnings.push('开场目标不明确或已不存在，请明确开场名称后重试。')
+      } else {
+        const old = String(openings[index].content || '')
+        const next = 改文(old, content, old.slice(0, 1400), patch.openingReplace, '开场白')
+        if (next?.trim() && next !== old) {
+          openings[index] = { ...openings[index], content: next }
+          update.openings = openings
+          changes.push('更新开场白「' + (openings[index].title || index + 1) + '」')
+        }
+      }
+    }
+
+    if (patch.newOpening && typeof patch.newOpening === 'object') {
+      const title = typeof patch.newOpening.title === 'string' ? patch.newOpening.title.trim() : ''
+      const content = typeof patch.newOpening.content === 'string' ? patch.newOpening.content.trim() : ''
+      if (title && content && !openings.some(o => o.title === title)) {
+        const items = update.openings || openings
+        update.openings = [...items, { id: 'opening-' + randomUUID(), title, content, ...(!items.length ? { isDefault: true } : {}) }]
+        changes.push(`新增开场白「${title}」`)
+      } else {
+        warnings.push('新增开场白需要不同的标题和有效正文。')
+      }
+    }
+
+    const originals = data.entries || []
+    const changedEntries = []
+    const touched = new Set()
+    for (const item of Array.isArray(patch.upsertEntries) ? patch.upsertEntries : []) {
+      if (!item || typeof item !== 'object') continue
+      const title = typeof item.title === 'string' ? item.title.trim() : ''
+      const content = typeof item.content === 'string' ? item.content : null
+      const id = typeof item.id === 'string' ? item.id.trim() : ''
+      const matches = originals.filter(e => id ? (e.id === id || e._raw?.id === id) : e.title === title)
+      if (matches.length > 1 || (id && !matches.length)) {
+        warnings.push(`设定条目「${title || id}」的目标不存在或不唯一。`)
+        continue
+      }
+      const previous = matches[0]
+      const key = previous?.file || previous?.short || title
+      if (touched.has(key)) {
+        warnings.push(`设定条目「${title || id}」有重复改动，已保留第一项。`)
+        continue
+      }
+      if (!previous && (!title || !content?.trim())) continue
+      const updated = previous ? { id: previous.id, short: previous.short, file: previous.file, title: previous.title } : { title }
+      if (title) updated.title = title
+      const next = previous ? 改文(previous.content, content,
+        entryIndex.find(e => e.id === previous.id)?.excerpt, item.replace, '条目「' + previous.title + '」') : content
+      if (next !== null) updated.content = next
+      if (['constant', 'ondemand'].includes(item.mode)) updated.mode = item.mode
+      if (Array.isArray(item.keywords) && item.keywords.every(k => typeof k === 'string')) updated.keywords = item.keywords
+      if (!previous && typeof item.category === 'string') updated.category = item.category
+      if (previous && updated.title === previous.title && (next === null || next === previous.content)
+        && (updated.mode === undefined || updated.mode === previous.mode)
+        && (updated.keywords === undefined || JSON.stringify(updated.keywords) === JSON.stringify(previous.keywords))) continue
+      changedEntries.push(updated)
+      touched.add(key)
+      changes.push(`${previous ? '更新' : '新增'}设定条目「${updated.title}」`)
+    }
+    if (changedEntries.length) update.entries = changedEntries
+    return { update, changes, warnings }
+  }
 
   function 读偏好() {
     try {
@@ -163,7 +368,7 @@ export function 创建手机工作台路由(deps) {
     }
   }
 
-  function 写偏好(patch) {
+  function 合并偏好(patch) {
     const cur = 读偏好()
     const modelChanged = (patch.provider !== undefined && String(patch.provider || '').trim() !== cur.provider)
       || (patch.model !== undefined && String(patch.model || '').trim() !== cur.model)
@@ -173,18 +378,21 @@ export function 创建手机工作台路由(deps) {
       model: patch.model !== undefined ? String(patch.model || '').trim() : cur.model,
       thinking: rawThink !== undefined ? 规范思考档(rawThink) : (modelChanged ? '' : cur.thinking),
     }
-    writeFileSync(prefsPath, JSON.stringify(next, null, 2) + '\n', 'utf8')
     return next
   }
 
-  async function 拉取可用模型清单() {
+  async function 拉取可用模型清单(pref = 读偏好()) {
     const hostList = []
     let hostOk = false
     let hostError = ''
+    let hostDefault = null
+    let unavailableProviders = []
     try {
       const r = await 读原生助手目录()
+      unavailableProviders = Array.isArray(r?.unavailableProviders) ? r.unavailableProviders : []
       if (r && r.ok && Array.isArray(r.models)) {
         hostOk = true
+        hostDefault = r.default
         for (const m of r.models) {
           const opts = 规范思考选项列表(m.thinkingOptions)
           const supportsThinking = !!m.supportsThinking && opts.length > 0
@@ -218,7 +426,6 @@ export function 创建手机工作台路由(deps) {
           if (!c.baseURL || !c.key) continue
           const models = (Array.isArray(c.模型) && c.模型.length ? c.模型 : (c.默认模型 ? [c.默认模型] : []))
           for (const mid of models) {
-            if (hostList.some(x => (x.provider === c.名 && x.model === mid) || (hostOk && x.model === mid))) continue
             const caps = 判直连兜底思考能力()
             directList.push({
               provider: c.名,
@@ -237,19 +444,18 @@ export function 创建手机工作台路由(deps) {
     } catch {}
 
     const all = [...hostList, ...directList]
-    const pref = 读偏好()
-    /* 宿主原生目录可用时优先命中宿主通道（防止曾因偶发超时记住旧 direct provider 而持续停留在兼容直连模式） */
-    let selected = hostList.find(x => x.provider === pref.provider && x.model === pref.model)
-      || (hostOk && pref.model ? hostList.find(x => x.model === pref.model) : null)
-      || all.find(x => x.provider === pref.provider && x.model === pref.model)
-      || all[0]
-      || null
+    const visibleModels = [...hostList, ...directList.filter(item =>
+      !hostList.some(host => host.provider === item.provider && host.model === item.model))]
+    const selected = pref.provider || pref.model
+      ? all.find(item => item.provider === pref.provider && item.model === pref.model)
+      : hostList.find(item => item.provider === hostDefault?.provider && item.model === hostDefault?.model) || all[0]
     const matched = 匹配模型思考档(selected, pref.thinking)
     return {
       ok: true,
       hostOk,
       hostError,
-      models: all.map(({ key, baseURL, 要会话头, ...pub }) => pub),
+      unavailableProviders,
+      models: visibleModels.map(({ key, baseURL, 要会话头, ...pub }) => pub),
       _rawModels: all,
       selected: selected ? {
         provider: selected.provider,
@@ -267,19 +473,27 @@ export function 创建手机工作台路由(deps) {
     }
   }
 
-  async function 调用已选模型({ system, prompt, sessionId, override = null, maxTokens = 8000, timeoutMs = 180000 }) {
-    const cat = await 拉取可用模型清单()
+  async function 调用已选模型({ system, prompt, sessionId, override = null, maxTokens = 8000, timeoutMs = 180000, signal }) {
+    signal?.throwIfAborted()
     const pref = 读偏好()
+    if (Boolean(override?.provider) !== Boolean(override?.model)) {
+      throw new Error('选择模型需要同时指定提供方和模型')
+    }
+    const cat = await 拉取可用模型清单(pref)
+    signal?.throwIfAborted()
     const wantProvider = override?.provider || pref.provider || cat.selected?.provider
     const wantModel = override?.model || pref.model || cat.selected?.model
     const wantThinking = 规范思考档(override?.reasoningEffort ?? override?.thinking ?? pref.thinking)
-
-    const target = cat._rawModels.find(x => x.provider === wantProvider && x.model === wantModel && x.channel === 'host')
-      || (cat.hostOk && wantModel ? cat._rawModels.find(x => x.model === wantModel && x.channel === 'host') : null)
-      || cat._rawModels.find(x => x.provider === wantProvider && x.model === wantModel)
-      || (!override?.provider && !override?.model ? cat._rawModels[0] : null)
+    const target = cat._rawModels.find(item =>
+      item.provider === wantProvider && item.model === wantModel
+      && (!override?.channel || item.channel === override.channel))
     if (!target) {
-      throw new Error('未找到已选模型，请先在 ElecKoi「模型」页配置并启用至少一个可用模型')
+      if (cat.unavailableProviders.includes(wantProvider) || (!cat.hostOk && cat.hostError && wantProvider)) {
+        throw new Error('所选提供方的宿主模型目录暂不可用，请稍后重试')
+      }
+      throw new Error(wantProvider || wantModel
+        ? '所选模型暂不可用，请确认该提供方仍启用此模型，或手动另选'
+        : '未找到可用模型，请先在 ElecKoi「模型」页配置并启用模型')
     }
     const { appliedThinking: effectiveThinking } = 匹配模型思考档(target, wantThinking)
     const isHeavyThinking = /^(medium|high|max|xhigh)$/i.test(effectiveThinking)
@@ -288,6 +502,7 @@ export function 创建手机工作台路由(deps) {
     if (target.channel === 'host') {
       let lastErr = null
       for (let attempt = 1; attempt <= 2; attempt++) {
+        signal?.throwIfAborted()
         try {
           const resp = await 调角色资产桥('/assistant-generate', {
             provider: target.provider,
@@ -297,7 +512,8 @@ export function 创建手机工作台路由(deps) {
             thinking: effectiveThinking,
             reasoningEffort: effectiveThinking,
             sessionId: sessionId || ('eleckoi-mobile:' + Date.now()),
-          }, effectiveTimeoutMs)
+          }, effectiveTimeoutMs, signal)
+          signal?.throwIfAborted()
           if (!resp || resp.ok !== true || !String(resp.text || '').trim()) {
             throw new Error(String(resp?.error || '宿主模型调用失败或返回空内容'))
           }
@@ -305,17 +521,21 @@ export function 创建手机工作台路由(deps) {
             text: String(resp.text),
             provider: target.provider,
             model: target.model,
-            appliedThinking: resp.appliedThinking || effectiveThinking,
+            requestedThinking: wantThinking,
+            appliedThinking: resp.appliedThinking ?? '',
             channel: 'host',
           }
         } catch (err) {
+          signal?.throwIfAborted()
           const rawMsg = String(err?.message || err || '')
-          const isTimeout = err?.name === 'TimeoutError' || /aborted due to timeout|timed?\s*out|超时/i.test(rawMsg)
+          const catalogUnavailable = err?.code === 'ASSISTANT_CATALOG_UNAVAILABLE'
+          const isTimeout = !catalogUnavailable && (err?.name === 'TimeoutError' || /aborted due to timeout|timed?\s*out|超时/i.test(rawMsg))
           if (isTimeout) {
-            throw new Error(`模型响应超时（已等待 ${Math.round(effectiveTimeoutMs / 1000)} 秒，思考等级：${effectiveThinking || '默认'}）。建议将思考等级调至「默认」或「Low/High」后重试。`)
+            throw new Error(`模型响应超时（已等待 ${Math.round(effectiveTimeoutMs / 1000)} 秒，思考等级：${effectiveThinking || '默认'}）。建议选择「默认」或更低的思考档位后重试。`)
           }
           lastErr = err
-          const retryable = attempt === 1 && !/401|403|400|invalid|token|key|不在宿主允许目录|仅输出了思考过程/i.test(rawMsg)
+          const retryable = attempt === 1 && (catalogUnavailable
+            || !/401|403|400|invalid|token|key|不在宿主允许目录|仅输出了思考过程/i.test(rawMsg))
           if (retryable) {
             await new Promise(r => setTimeout(r, 1200))
             continue
@@ -326,7 +546,6 @@ export function 创建手机工作台路由(deps) {
       throw lastErr || new Error('宿主模型调用失败')
     }
 
-    // Fallback direct channel (never silently switches to a different provider)
     const msgs = system
       ? [{ role: 'system', content: String(system) }, { role: 'user', content: String(prompt) }]
       : [{ role: 'user', content: String(prompt) }]
@@ -337,14 +556,16 @@ export function 创建手机工作台路由(deps) {
       要会话头: target.要会话头,
       精确模型: true,
       thinking: effectiveThinking,
-    }, msgs, 0.3, maxTokens, effectiveTimeoutMs)
+    }, msgs, 0.3, maxTokens, effectiveTimeoutMs, signal)
+    signal?.throwIfAborted()
     const text = String(out?.文本 || out?.text || '').trim()
     if (!text) throw new Error('模型返回空内容')
     return {
       text,
       provider: target.provider,
       model: target.model,
-      appliedThinking: effectiveThinking,
+      requestedThinking: wantThinking,
+      appliedThinking: out.appliedThinking ?? '',
       channel: 'direct',
     }
   }
@@ -358,7 +579,7 @@ export function 创建手机工作台路由(deps) {
 
     let 招式们 = Array.isArray(战斗.招式们) ? 战斗.招式们.slice() : []
     if (Array.isArray(评审.fixedMoves) && 评审.fixedMoves.length) {
-      const byId = new Map(招式们.map(m => [m.id || m.名, m]))
+      const byId = new Map(招式们.filter(Boolean).map(m => [m.id || m.名, m]))
       for (const fm of 评审.fixedMoves) {
         if (fm && (fm.id || fm.名)) byId.set(fm.id || fm.名, fm)
       }
@@ -366,22 +587,16 @@ export function 创建手机工作台路由(deps) {
     }
 
     const workName = String(决策.workName || 架构.世界定义?.名 || '新建世界卡').replace(/[\\/:*?"<>|]/g, '_').trim().slice(0, 40) || '新建世界卡'
-    const projInfo = createAndSwitchProject(workName, {
+    const 卡片 = {
       cardType: 决策.cardType || 'generic',
       name: workName,
-      summary: 叙事.简介 || 决策.tagline || 架构.summary || '',
-    })
-
-    const ctx = getProjectContext()
-    const data = loadCardData(ctx.VAULT)
-    data.card = Object.assign({}, data.card, {
-      name: workName,
-      description: 叙事.简介 || 决策.tagline || '',
+      description: 叙事.简介 || 决策.tagline || 架构.summary || '',
       tagline: 决策.tagline || '',
       worldMode: 决策.mode || 'create_new_world',
       baseArchetype: 决策.baseArchetype || '',
       每轮剧情候选: 决策.cardType !== 'pokemon',
-    })
+    }
+    const data = { card: 卡片 }
 
     const openingListRaw = Array.isArray(叙事.开场白列表) ? 叙事.开场白列表 : []
     const openingItems = []
@@ -394,10 +609,10 @@ export function 创建手机工作台路由(deps) {
       if (seenOpTitle.has(title)) continue
       seenOpTitle.add(title)
       openingItems.push({
-        id: i === 0 ? 'opening-main' : `opening-alt-${i + 1}`,
+        id: !openingItems.length ? 'opening-main' : `opening-alt-${openingItems.length + 1}`,
         title,
         content,
-        isDefault: i === 0,
+        isDefault: !openingItems.length,
         ...(it?.初始变量 && typeof it.初始变量 === 'object' ? { vars: it.初始变量 } : {}),
       })
     }
@@ -408,6 +623,8 @@ export function 创建手机工作台路由(deps) {
       data.openings = openingItems
     } else if (fixedOpening || fallbackOpening) {
       data.openings = [{ id: 'opening-main', title: '默认开场', content: fixedOpening || fallbackOpening, isDefault: true }]
+    } else {
+      throw Object.assign(new Error('引擎契约校验失败：世界作品缺少有效开场白'), { retryStep: 'narrative_writer' })
     }
 
     const entries = []
@@ -479,16 +696,12 @@ export function 创建手机工作台路由(deps) {
       description: v.说明 || v.description || '',
     }))
 
-    saveCardData(ctx.VAULT, data)
-
-    // Persist world definition & combat catalog as engine data (never pollutes constant lorebook)
-    const worldDef = Object.assign({}, 架构.世界定义 || {}, {
+    const 世界 = Object.assign({}, 架构.世界定义 || {}, {
       格式: 'eleckoi.free-world',
       版本: 1,
       技能们: 招式们,
     })
-    writeFileSync(join(ctx.VAULT, '世界定义.json'), JSON.stringify(worldDef, null, 2) + '\n', 'utf8')
-    writeFileSync(join(ctx.VAULT, 'world-council-pack.json'), JSON.stringify({
+    const 评审包 = {
       模式: 决策.mode,
       基座: 决策.baseArchetype,
       招式们,
@@ -497,19 +710,57 @@ export function 创建手机工作台路由(deps) {
       道具们: 战斗.道具们 || [],
       地点们: 架构.地点们 || [],
       评审意见: 评审.councilDiscussion || [],
-    }, null, 2) + '\n', 'utf8')
+    }
 
-    const 校验 = 校验世界与招式契约({
-      模式: 决策.mode,
-      世界定义: worldDef,
-      招式们,
-      功法们: 战斗.功法们 || [],
-      装备们: 战斗.装备们 || [],
-      道具们: 战斗.道具们 || [],
+    const 叙事数据 = {
       人物们: 叙事.人物们 || [],
       地点们: 架构.地点们 || [],
       事件们: 叙事.事件们 || [],
-    }, { 档位: 请求档位 || 决策.targetTier || 'standard' })
+    }
+    const 战斗玩法 = ['generic', 'cultivation'].includes(卡片.cardType)
+    const 档位选项 = { 档位: 请求档位 || 决策.targetTier || 'standard' }
+    function 带原子(条目) {
+      return Array.isArray(条目) ? 条目.filter(Boolean).map(item => ({
+        ...item,
+        效果: Array.isArray(item.效果) ? item.效果.filter(effect => !effect?.能力) : [],
+      })) : []
+    }
+    if (战斗玩法) {
+      const 草稿硬检 = 校验世界与招式契约({
+        世界定义: 世界,
+        招式们,
+        功法们: 战斗.功法们 || [],
+        装备们: 带原子(战斗.装备们),
+        道具们: 带原子(战斗.道具们),
+      }, 档位选项)
+      if (!草稿硬检.ok) {
+        throw Object.assign(new Error('引擎契约校验失败：' + 草稿硬检.严重错.slice(0, 6).join('；')), { retryStep: 'combat_designer' })
+      }
+    }
+    let generated
+    try {
+      generated = buildMobileGeneratedCombat({ card: 卡片, worldDef: 世界, pack: 评审包, characters: 叙事.人物们, playerName: 叙事.玩家名 })
+    } catch (err) {
+      throw Object.assign(new Error('引擎契约校验失败：' + err.message), { retryStep: 'world_architect' })
+    }
+    const { card, worldDef, pack, validationWarnings } = generated
+    if (战斗玩法 && 招式们.length && !pack?.招式们?.length) {
+      const detail = validationWarnings.slice(0, 4).join('；')
+      throw Object.assign(new Error('引擎契约校验失败：计划中的招式均未登记' + (detail ? '。' + detail : '')), { retryStep: 'combat_designer' })
+    }
+    const 校验 = 校验世界与招式契约({
+      模式: 战斗玩法 ? 决策.mode : undefined,
+      世界定义: 战斗玩法 ? worldDef : {},
+      招式们: pack?.招式们,
+      功法们: pack?.功法们,
+      装备们: 带原子(pack?.装备们),
+      道具们: 带原子(pack?.道具们),
+      ...叙事数据,
+    }, 档位选项)
+    if (!校验.ok) {
+      throw Object.assign(new Error('引擎契约校验失败：' + 校验.严重错.slice(0, 6).join('；')), { retryStep: 'combat_designer' })
+    }
+    data.card = card
 
     const tokenAudit = 评估注意力与Token体检({
       条目们: entries,
@@ -517,7 +768,17 @@ export function 创建手机工作台路由(deps) {
       档位: 请求档位 || 决策.targetTier || 'standard',
     })
 
-    // 若一键制卡启用了高自由度内置四季自由场景包（且当前处于含离线图库的 PC/完整版工作台），自动无损挂载
+    const projInfo = createAndSwitchProject(workName, {
+      cardType: card.cardType,
+      name: workName,
+      summary: card.description,
+    }, ({ vaultDir }) => {
+      saveCardData(vaultDir, data)
+      if (战斗玩法 && worldDef != null) 写JSON(join(vaultDir, '世界定义.json'), worldDef)
+      if (pack != null) 写JSON(join(vaultDir, 'world-council-pack.json'), pack)
+    })
+
+    // 若一键制卡启用了内置场景包，挂载到刚提交的工程。
     let builtinScenes = null
     const 场景包预设 = String(请求场景包 || '').trim()
     if (场景包预设 && 场景包预设 !== 'none' && typeof mountBuiltinSeasonalPack === 'function') {
@@ -536,14 +797,14 @@ export function 创建手机工作台路由(deps) {
     }
 
     return {
-      projectName: projInfo.projectName,
+      projectName: projInfo.projectName, projectInstance: projInfo.projectInstance,
       workName,
       mode: 决策.mode,
       baseArchetype: 决策.baseArchetype,
       stats: 校验.统计,
       contractOk: 校验.ok,
       contractErrors: 校验.严重错,
-      contractWarnings: 校验.提醒,
+      contractWarnings: [...校验.提醒, ...validationWarnings],
       ...(builtinScenes ? { builtinScenes } : {}),
       tokenAudit: {
         统计: tokenAudit.统计,
@@ -553,7 +814,43 @@ export function 创建手机工作台路由(deps) {
     }
   }
 
-  async function 跑世界构筑流水线(jobId, generation) {
+  function 读取可见任务() {
+    const job = jobStore.读取()
+    if (!activeRun && job?.status === 'running') {
+      const stepId = job.currentStep || 手机制卡步骤表.find(step => job.steps?.[step.id]?.status !== 'done')?.id
+      if (stepId) {
+        return jobStore.提交步骤(job.jobId, job.generation, stepId, {
+          status: 'error',
+          error: { code: 'INTERRUPTED', category: '制卡任务已中断', message: '工作台重启或任务已停止，已完成的步骤可继续使用。', hint: '点「重试当前步骤」继续。' },
+        }).job || job
+      }
+    }
+    if (job?.status === 'done') {
+      const result = job.resultProject || job.steps?.commit_project?.output
+      if (result?.contractOk === false) {
+        return jobStore.提交步骤(job.jobId, job.generation, 'combat_designer', {
+          status: 'error',
+          error: 分类错因(new Error('引擎契约校验失败：' + (result.contractErrors || []).slice(0, 6).join('；'))),
+          重置后续: true,
+        }).job || job
+      }
+      if (!job.resultProject && result?.projectName) {
+        return jobStore.标记交付结果(job.jobId, job.generation, { resultProject: result }) || job
+      }
+    }
+    return job
+  }
+
+  function 开始运行(job, run) {
+    activeRun = run
+    void 跑世界构筑流水线(job.jobId, job.generation, run).catch(err => {
+      console.error('[手机制卡] 流水线状态写入失败：', err.message)
+    }).finally(() => {
+      if (activeRun === run) activeRun = null
+    })
+  }
+
+  async function 跑世界构筑流水线(jobId, generation, run) {
     const job0 = jobStore.读取()
     if (!job0 || job0.jobId !== jobId || job0.generation !== generation) return
     const { 输入, 世界模式, 卡型, 档位, 开启深度评审, 内置场景包 } = job0.params
@@ -561,7 +858,7 @@ export function 创建手机工作台路由(deps) {
     const 前置 = {}
     for (const s of 手机制卡步骤表) {
       const cur = jobStore.读取()
-      if (!cur || cur.jobId !== jobId || cur.generation !== generation) return
+      if (activeRun !== run || !cur || cur.jobId !== jobId || cur.generation !== generation) return
       if (cur.steps[s.id]?.status === 'done' && cur.steps[s.id]?.output != null) {
         前置[s.id] = cur.steps[s.id].output
         continue
@@ -581,7 +878,6 @@ export function 创建手机工作台路由(deps) {
             output: out,
             councilNote: `已写入工程「${out.projectName}」：职业 ${out.stats.职业} · 招式 ${out.stats.招式}（特殊规则 ${out.stats.特殊规则招式}）· 功法 ${out.stats.功法} · 装备 ${out.stats.装备} · 道具 ${out.stats.道具} · 人物 ${out.stats.人物}${sceneNote}`,
           })
-          jobStore.标记交付结果(jobId, generation, { resultProject: out })
           continue
         }
 
@@ -603,14 +899,19 @@ export function 创建手机工作台路由(deps) {
           continue
         }
 
-        const { system, prompt } = 构造步骤提示词(s.id, { 输入, 世界模式, 卡型, 档位, 前置 })
+        const { system, prompt } = 构造步骤提示词(s.id, { 输入, 世界模式, 卡型, 档位, 内置场景包, 前置 })
+        const model = job0.modelInfo
+        const 上轮失败 = job0.error?.stepId === s.id && job0.error?.code === 'CONTRACT' ? job0.error.message : ''
         const res = await 调用已选模型({
           system,
-          prompt,
+          prompt: 上轮失败 ? prompt + '\n上一轮程序契约拒绝：' + 上轮失败 + '\n请按当前步骤职责修正。' : prompt,
+          override: model ? { provider: model.provider, model: model.model, reasoningEffort: model.requestedThinking ?? model.appliedThinking, channel: model.channel } : null,
+          signal: run.controller.signal,
           sessionId: `mobile-world:${jobId}:g${generation}:${s.id}`,
           maxTokens: s.id === 'combat_designer' ? 12000 : 8000,
           timeoutMs: 240000,
         })
+        if (activeRun !== run) return
         const parsed = 提取JSON(res.text)
         前置[s.id] = parsed
 
@@ -630,7 +931,11 @@ export function 创建手机工作台路由(deps) {
         const done = jobStore.提交步骤(jobId, generation, s.id, { status: 'done', output: parsed, councilNote: note })
         if (!done.accepted) return
       } catch (err) {
-        jobStore.提交步骤(jobId, generation, s.id, { status: 'error', error: 分类错因(err) })
+        jobStore.提交步骤(jobId, generation, err.retryStep || s.id, {
+          status: 'error',
+          error: 分类错因(err),
+          重置后续: Boolean(err.retryStep),
+        })
         return
       }
     }
@@ -645,8 +950,9 @@ export function 创建手机工作台路由(deps) {
     const name = String(data.card?.name || '').trim()
     if (!name) critical.push({ id: 'hard-no-name', title: '缺少角色/作品名称', detail: '角色卡尚未填写名称。', fixPrompt: '请根据现有设定为这张卡起一个贴合题材的作品/角色名称。' })
     const openings = Array.isArray(data.openings) ? data.openings : []
-    if (!openings.length || !String(openings[0]?.content || '').trim()) {
-      critical.push({ id: 'hard-no-opening', title: '缺少有效开场白', detail: '开场白为空，玩家进入聊天会直接空白。', fixPrompt: '请结合已有角色与世界设定，写一段 400 字左右有画面感、带当下变化与末行 @@O 三选一建议的沉浸式第一屏开场白。' })
+    const defaultOpening = openings.find(o => o.id === data.defaultOpeningId) || openings.find(o => o.isDefault) || openings[0]
+    if (data.openingsEnabled !== false && !String(defaultOpening?.content || '').trim()) {
+      critical.push({ id: 'hard-no-opening', title: '缺少有效默认开场白', detail: '当前默认开场正文为空。', fixPrompt: '请给当前默认开场补一段约 400 字的正文，保留其他开场。' })
     }
     const entries = Array.isArray(data.entries) ? data.entries : []
     const constChars = entries.filter(e => e.mode === 'constant').reduce((sum, e) => sum + String(e.content || '').length, 0)
@@ -667,9 +973,10 @@ export function 创建手机工作台路由(deps) {
       enhancements.push({ id: 'hard-thin-world', title: '世界观与人物条目偏单薄', detail: `当前仅有 ${entries.length} 条设定。可以补充世界法则、队友/对手与可玩事件。`, fixPrompt: '请基于这张卡的题材，扩展 4 位有血有肉的队友/对手人物条目、2 个可探索地点与 3 个可玩支线事件。' })
     }
 
-    const arch = String(data.card?.baseArchetype || '').toLowerCase()
+    const arch = String(data.card?.cardType || data.card?.制作区?.卡型 || data.card?.baseArchetype || '').toLowerCase()
     const varsArr = Array.isArray(data.variables) ? data.variables : []
-    const isGalOrStory = arch === 'galgame' || arch === 'story' || arch === 'pure-story'
+    const isGalOrStory = ['galgame', 'story', 'plain', 'normal', 'pure-story', 'pokemon'].includes(arch)
+      || ['pokemon', '宝可梦'].includes(data.card?.战斗模组?.模式)
       || varsArr.some(v => /好感度_|心墙_|外壳_|破壁_|Gal关系/.test(String(v?.title || v?.name || '')))
       || entries.some(e => /Gal关系|好感阶梯|心防五态|攻略角色|开场分流/.test(String(e?.title || '') + String(e?.content || '').slice(0, 200)))
 
@@ -693,7 +1000,7 @@ export function 创建手机工作台路由(deps) {
       } catch (e) {
         critical.push({ id: 'hard-world-json', title: '世界定义 JSON 损坏', detail: e.message, fixPrompt: '请按 eleckoi.free-world 格式重建合法的世界定义 JSON。' })
       }
-    } else if (!isGalOrStory) {
+    } else if (!isGalOrStory && !data.card?.战斗模组?.包) {
       enhancements.push({ id: 'hard-add-world', title: '可为其扩展专属招式/装备/世界体系', detail: '当前卡未附带独立战斗世界定义，可按需一键扩充招式、功法、装备与特殊规则机制。', fixPrompt: '请保持原角色设定不变，为其扩展一套贴合世界观的职业、12 个招式（含 3 个特殊规则类招式）、6 件装备与 6 种道具。' })
     }
 
@@ -725,26 +1032,33 @@ export function 创建手机工作台路由(deps) {
       }
 
       if (path === '/api/mobile/models/select' && req.method === 'POST') {
-        const next = 写偏好({
+        const next = 合并偏好({
           provider: body?.provider,
           model: body?.model,
           thinking: body?.thinking,
           reasoningEffort: body?.reasoningEffort,
         })
-        const cat = await 拉取可用模型清单()
+        const cat = await 拉取可用模型清单(next)
+        if (!cat.selected) {
+          const unavailable = cat.unavailableProviders.includes(next.provider) || !cat.hostOk
+          json(res, unavailable ? 503 : 400, { ok: false, error: unavailable
+            ? '提供方暂时无法返回模型目录，请稍后重试' : '所选模型不在该提供方目录中，请重新选择' })
+          return true
+        }
+        写JSON(prefsPath, next)
         const { _rawModels, ...pub } = cat
         json(res, 200, { ...pub, saved: next })
         return true
       }
 
       if (path === '/api/mobile/world-job' && req.method === 'GET') {
-        const job = jobStore.读取()
+        const job = 读取可见任务()
         json(res, 200, {
           ok: true,
           job,
           stepsMeta: 手机制卡步骤表,
           tiersMeta: 世界体量底线表,
-          running: !!activeRunPromise,
+          running: !!activeRun,
         })
         return true
       }
@@ -752,12 +1066,14 @@ export function 创建手机工作台路由(deps) {
       if (path === '/api/mobile/world-job/reset' && req.method === 'POST') {
         const job = jobStore.新建任务({ 输入: '', 世界模式: 'auto', 卡型: 'auto', 档位: 'standard', 开启深度评审: true })
         jobStore.标记交付结果(job.jobId, job.generation, { status: 'idle', currentStep: null })
+        activeRun?.controller.abort()
+        activeRun = null
         json(res, 200, { ok: true, job: jobStore.读取() })
         return true
       }
 
       if (path === '/api/mobile/world-job/start' && req.method === 'POST') {
-        if (activeRunPromise) {
+        if (activeRun) {
           json(res, 409, { ok: false, error: '当前已有制卡任务在运行中，请等待当前步骤完成' })
           return true
         }
@@ -773,23 +1089,34 @@ export function 创建手机工作台路由(deps) {
         const 内置场景包 = ['campus_town_seasons', 'campus', 'town', 'nature_seasons', 'none', ''].includes(String(body?.builtinScenePack || ''))
           ? String(body?.builtinScenePack || '')
           : ''
-        const cat = await 拉取可用模型清单()
-        if (!cat.selected) {
-          json(res, 503, { ok: false, error: '未检测到可用 AI 模型，请先在手机 ElecKoi 底部「模型」页配置模型' })
+        const run = { controller: new AbortController() }
+        activeRun = run
+        try {
+          const cat = await 拉取可用模型清单()
+          if (activeRun !== run) {
+            json(res, 409, { ok: false, error: '制卡任务已重置，请重新开始' })
+            return true
+          }
+          if (!cat.selected) {
+            json(res, 503, { ok: false, error: '未检测到可用 AI 模型，请先在手机 ElecKoi 底部「模型」页配置模型' })
+            return true
+          }
+          const job = jobStore.新建任务({ 输入, 世界模式, 卡型, 档位, 开启深度评审, 内置场景包, 模型信息: cat.selected })
+          开始运行(job, run)
+          run.started = true
+          json(res, 200, { ok: true, job })
           return true
+        } finally {
+          if (!run.started && activeRun === run) activeRun = null
         }
-        const job = jobStore.新建任务({ 输入, 世界模式, 卡型, 档位, 开启深度评审, 内置场景包, 模型信息: cat.selected })
-        activeRunPromise = 跑世界构筑流水线(job.jobId, job.generation).finally(() => { activeRunPromise = null })
-        json(res, 200, { ok: true, job })
-        return true
       }
 
       if (path === '/api/mobile/world-job/retry' && req.method === 'POST') {
-        if (activeRunPromise) {
+        if (activeRun) {
           json(res, 409, { ok: false, error: '当前任务正在运行中，请稍候' })
           return true
         }
-        const cur = jobStore.读取()
+        const cur = 读取可见任务()
         if (!cur || !cur.params?.输入) {
           json(res, 400, { ok: false, error: '没有可重试的任务，请先输入想法开始制卡' })
           return true
@@ -799,7 +1126,11 @@ export function 创建手机工作台路由(deps) {
           json(res, 409, { ok: false, error: '任务输入参数已变更，请点「全部重来」启动新代次' })
           return true
         }
-        activeRunPromise = 跑世界构筑流水线(cur.jobId, cur.generation).finally(() => { activeRunPromise = null })
+        if (cur.status !== 'error') {
+          json(res, 409, { ok: false, error: '当前制卡任务没有失败的步骤可重试' })
+          return true
+        }
+        开始运行(cur, { controller: new AbortController() })
         json(res, 200, { ok: true, job: jobStore.读取() })
         return true
       }
@@ -828,75 +1159,82 @@ export function 创建手机工作台路由(deps) {
           json(res, 400, { ok: false, error: '角色编号无效' })
           return true
         }
-        const dir = await 调角色资产桥('/characters', {}, 15000)
-        const target = (dir?.items || []).find(x => x.id === characterId)
-        const rb = await 调角色资产桥('/native-readback', { characterId, asFile: true }, 180000)
-        if (!rb || rb.ok !== true || (!rb.zipPath && !rb.base64)) {
-          json(res, 502, { ok: false, error: rb?.error || '读回角色卡包失败' })
-          return true
-        }
-        let sourceSha256 = ''
-        let imported = null
-        if (rb.zipPath) {
-          try {
-            sourceSha256 = await sha256File(rb.zipPath)
-            imported = await importCardIntoNewProject(rb.zipPath, {
+        if (loadingCharacter) 工程忙()
+        loadingCharacter = true
+        try {
+          const rb = await 调角色资产桥('/native-readback', { characterId, asFile: true, includePortraitRefs: false }, 180000)
+          if (!rb || rb.ok !== true || (!rb.zipPath && !rb.base64)) {
+            json(res, 502, { ok: false, error: rb?.error || '读回角色卡包失败' })
+            return true
+          }
+          let sourceSha256 = ''
+          let imported = null
+          if (rb.zipPath) {
+            try {
+              sourceSha256 = await sha256File(rb.zipPath)
+              imported = await importCardIntoNewProject(rb.zipPath, {
+                sourceCharacterId: characterId,
+                sourceName: rb.name,
+              })
+              // Keep untouched original ZIP backup & origin receipt for non-destructive proof (zero-buffer copy)
+              const backupDir = join(imported.projectDir, 'backups')
+              mkdirSync(backupDir, { recursive: true })
+              copyFileSync(rb.zipPath, join(backupDir, 'original-source.zip'))
+            } finally {
+              try { unlinkSync(rb.zipPath) } catch {}
+            }
+          } else {
+            const zipBuf = Buffer.from(rb.base64, 'base64')
+            sourceSha256 = createHash('sha256').update(zipBuf).digest('hex')
+            imported = await importCardIntoNewProject(zipBuf, {
               sourceCharacterId: characterId,
-              sourceName: target?.name || '角色卡',
+              sourceName: rb.name,
             })
-            // Keep untouched original ZIP backup & origin receipt for non-destructive proof (zero-buffer copy)
             const backupDir = join(imported.projectDir, 'backups')
             mkdirSync(backupDir, { recursive: true })
-            copyFileSync(rb.zipPath, join(backupDir, 'original-source.zip'))
-          } finally {
-            try { unlinkSync(rb.zipPath) } catch {}
+            writeFileSync(join(backupDir, 'original-source.zip'), zipBuf)
           }
-        } else {
-          const zipBuf = Buffer.from(rb.base64, 'base64')
-          sourceSha256 = createHash('sha256').update(zipBuf).digest('hex')
-          imported = await importCardIntoNewProject(zipBuf, {
+          writeFileSync(join(imported.vaultDir, 'source-origin.json'), JSON.stringify({
             sourceCharacterId: characterId,
-            sourceName: target?.name || '角色卡',
-          })
-          const backupDir = join(imported.projectDir, 'backups')
-          mkdirSync(backupDir, { recursive: true })
-          writeFileSync(join(backupDir, 'original-source.zip'), zipBuf)
-        }
-        writeFileSync(join(imported.vaultDir, 'source-origin.json'), JSON.stringify({
-          sourceCharacterId: characterId,
-          sourceName: target?.name || imported.cardName,
-          sourceSha256,
-          loadedAt: new Date().toISOString(),
-          nonDestructive: true,
-        }, null, 2) + '\n', 'utf8')
+            sourceName: rb.name || imported.cardName,
+            sourceSha256,
+            loadedAt: new Date().toISOString(),
+            nonDestructive: true,
+          }, null, 2) + '\n', 'utf8')
 
-        const hardCheck = 本地角色硬体检(imported.vaultDir)
-        json(res, 200, {
-          ok: true,
-          projectName: imported.projectName,
-          sourceCharacterId: characterId,
-          sourceName: target?.name || imported.cardName,
-          sourceSha256,
-          hardCheck,
-        })
-        return true
+          const hardCheck = 本地角色硬体检(imported.vaultDir)
+          json(res, 200, {
+            ok: true,
+            projectName: imported.projectName, projectInstance: imported.projectInstance,
+            sourceCharacterId: characterId,
+            sourceName: rb.name || imported.cardName,
+            sourceSha256,
+            hardCheck,
+            undoAvailable: false,
+          })
+          return true
+        } finally { loadingCharacter = false }
       }
 
       if (path === '/api/mobile/characters/diagnose' && req.method === 'POST') {
-        const ctx = getProjectContext()
+        const ctx = 当前匹配项目(body?.projectName, null, body?.projectInstance)
+        const revision = 工程指纹(ctx)
         const hardCheck = 本地角色硬体检(ctx.VAULT)
         const data = loadCardData(ctx.VAULT)
         let aiDiag = null
         let aiError = ''
+        let model = null
         if (body?.useAI !== false) {
           try {
             const allOpenings = Array.isArray(data.openings) ? data.openings : []
+            const defaultOpening = allOpenings.find(o => o.id === data.defaultOpeningId) || allOpenings.find(o => o.isDefault) || allOpenings[0]
             const openingsSummary = allOpenings.map((o, idx) => ({
               index: idx,
               id: o?.id || `open_${idx + 1}`,
               title: String(o?.title || (idx === 0 ? '默认开场' : `备选开场 ${idx + 1}`)),
-              isDefault: Boolean(o?.isDefault || idx === 0),
-              hasVarVersion: Boolean(o?.variableVersionId || (o?.vars && Object.keys(o.vars).length)),
+              isDefault: o === defaultOpening,
+              hasVarVersion: Boolean(o?.variableVersionId),
+              initialOverview: o?.initialOverview,
               fullLength: String(o?.content || '').length,
               excerpt: String(o?.content || '').slice(0, 260),
             }))
@@ -912,7 +1250,7 @@ export function 创建手机工作台路由(deps) {
             const varsSummary = sortedVars.slice(0, 48).map(v => ({
               name: String(v?.title || v?.name || ''),
               type: String(v?.type || ''),
-              defaultValue: v?.defaultValue !== undefined ? v.defaultValue : (v?.initialValue !== undefined ? v.initialValue : ''),
+              defaultValue: v && typeof v === 'object' ? 变量初值(v) : undefined,
               desc: String(v?.description || '').slice(0, 48),
             }))
             const remainingVarNames = sortedVars.slice(48).map(v => String(v?.title || v?.name || '')).filter(Boolean)
@@ -939,13 +1277,14 @@ export function 创建手机工作台路由(deps) {
                 '你是【ElecKoi 角色卡资深诊断官】。结合程序硬体检与卡内容，输出简洁、可执行、直击痛点的诊断报告 JSON。严格只输出一个 JSON 对象。',
                 '【诊断铁律——严禁误报】：',
                 '1. 下面提供给你的所有 excerpt 字段仅为诊断工具为节省上下文自动截取的前 180~260 字片段（真实完整长度见 fullLength），原卡正文并没有被截断！严禁以「excerpt/preview 被截断或结尾不完整」作为问题报错！',
-                '2. 必须通读「全部开场白总览」（注意该卡可能已有多个开场，如转校生线/穿越线/原著主角线，且各自绑定 hasVarVersion 独立初始变量版本）与「作者变量总览」；严禁只看第 0 个开场就误报「唯一开场冲突」或「未初始化玩家身份变量」！',
+                '2. 通读全部开场白总览与作者变量总览，区分默认开场、变量版本与每个开场的初值。initialOverview 只展示摘选的初值，未展示某项不能据此判定变量缺失。若作者禁用独立开场，请尊重设置。',
                 '3. 若是校园恋爱 Galgame 或纯剧情卡，不要强行建议添加战斗招式、功法、装备数值系统。',
                 '4. 若卡片本身结构严谨、无真实致命冲突，critical 数组可以为空 []，绝不为凑数而编造严重缺陷！',
               ].join('\n'),
               prompt: [
                 `角色名：${data.card?.name || '未命名'}`,
-                `卡型标记：${data.card?.baseArchetype || '未显式标注'}`,
+                `卡型标记：${data.card?.cardType || data.card?.制作区?.卡型 || data.card?.baseArchetype || '未显式标注'}`,
+                `开场是否启用：${data.openingsEnabled !== false}`,
                 `简介：${String(data.card?.description || '').slice(0, 400)}`,
                 `全部开场白总览（共 ${allOpenings.length} 个；excerpt 为工具节选，非原卡截断）：${JSON.stringify(openingsSummary)}`,
                 `作者变量总览（共 ${allVars.length} 个，已展示核心前 ${varsSummary.length} 个）：${JSON.stringify(varsSummary)}`,
@@ -968,12 +1307,22 @@ export function 创建手机工作台路由(deps) {
               timeoutMs: 240000,
             })
             aiDiag = 提取JSON(resp.text)
+            model = {
+              provider: resp.provider,
+              model: resp.model,
+              channel: resp.channel,
+              requestedThinking: resp.requestedThinking,
+              appliedThinking: resp.appliedThinking,
+            }
           } catch (e) {
             aiError = e.message || 'AI 深度诊断暂不可用，已展示程序硬体检结果'
           }
         }
+        检查工程未改(ctx, revision)
         json(res, 200, {
           ok: true,
+          projectName: ctx.PROJ_NAME, projectInstance: ctx.projectInstance,
+          undoAvailable: 可撤销(ctx),
           hardCheck,
           diagnosis: {
             summary: aiDiag?.summary || `已完成程序体检：严重项 ${hardCheck.critical.length} · 建议 ${hardCheck.warnings.length} · 可扩展 ${hardCheck.enhancements.length}`,
@@ -983,6 +1332,7 @@ export function 创建手机工作台路由(deps) {
             enhancements: [...hardCheck.enhancements, ...(Array.isArray(aiDiag?.enhancements) ? aiDiag.enhancements : [])],
           },
           aiError,
+          model,
         })
         return true
       }
@@ -993,226 +1343,273 @@ export function 创建手机工作台路由(deps) {
           json(res, 400, { ok: false, error: '请输入你想修改或扩充的内容' })
           return true
         }
-        const ctx = getProjectContext()
-        const data = loadCardData(ctx.VAULT)
+        const ctx = 当前匹配项目(body?.projectName, null, body?.projectInstance)
+        if (busyProjects.has(ctx.VAULT)) 工程忙()
+        busyProjects.add(ctx.VAULT)
+        try {
+          const data = loadCardData(ctx.VAULT)
+          const before = 捕获改卡原文(ctx)
+          const revision = 工程指纹(ctx)
+          const editOpeningsInfo = (data.openings || []).map((o, index) => ({
+            index, id: o.id, title: o.title,
+            isDefault: o.id === data.defaultOpeningId || (!data.defaultOpeningId && index === 0),
+            fullLength: String(o.content || '').length,
+            excerpt: String(o.content || '').slice(0, 1400),
+          }))
+          const mentioned = e => !!e.title && instruction.includes(e.title)
+          let budget = 12000
+          const entryIndex = [...(data.entries || [])].sort((a, b) => Number(mentioned(b)) - Number(mentioned(a)))
+            .slice(0, 120).map(e => {
+              const excerpt = e.content.slice(0, Math.min(budget, mentioned(e) ? 1400 : 160))
+              budget -= excerpt.length
+              return { id: e.id, title: e.title, mode: e.mode, fullLength: e.content.length, excerpt }
+            })
+          const resp = await 调用已选模型({
+            system: '你是 ElecKoi 角色卡精准改卡师。只修改本轮明确指定的内容，其他字段省略。多个开场时需要提供准确的 openingId 或 openingIndex。原文为工具节选时避免把未展示的正文覆盖掉。严格只输出一个 JSON 对象。',
+            prompt: [
+              '角色：' + (data.card?.name || '未命名') + '，简介：' + String(data.card?.description || '').slice(0, 1400),
+              '卡型与战斗模式：' + JSON.stringify([data.card?.cardType, data.card?.制作区?.卡型, data.card?.战斗模组?.模式]),
+              '现有条目名：' + JSON.stringify(entryIndex),
+              '现有开场（excerpt 为节选）：' + JSON.stringify(editOpeningsInfo),
+              构造效果原子速查文本(),
+              '复杂招式需给明确队员或全体。功法、道具和装备必须有当前战斗模式的正式落点，纯剧情、Galgame、宝可梦不附加通用战斗体系。',
+              '作者本轮要求：' + instruction,
+              '条目或开场 excerpt 短于 fullLength 时，只允许局部替换。开场用 openingReplace，条目用 upsertEntries 内的 replace，简介用 descriptionReplace，结构均为 {"from":"能唯一定位的原句","to":"替换文字"}。保留其余原文。',
+              '只输出这组键里实际要改的值。新增条目省略 id，更新现有条目精确引用 id，只在明确要求时改 mode 或 keywords。',
+              '{"cardPatch":{"name":null,"description":null},"openingId":null,"openingIndex":null,"openingContent":null,',
+              '"newOpening":{"title":"标题","content":"正文"},',
+              '"upsertEntries":[{"id":"已有条目ID","title":"标题","category":"人物/世界观/剧情事件","mode":"ondemand/constant","keywords":["关键词"],"content":"正文"}],',
+              '"addMoves":[],"addArts":[],"addGear":[],"addItems":[]}',
+            ].join('\n'),
+            sessionId: 'mobile-edit:' + ctx.PROJ_NAME + ':' + randomUUID(),
+            maxTokens: 8000,
+            timeoutMs: 240000,
+          })
 
-        // Automatic non-destructive undo snapshot
-        const snapDir = join(ctx.PROJECT, 'backups')
-        mkdirSync(snapDir, { recursive: true })
-        const worldFile = join(ctx.VAULT, '世界定义.json')
-        const packFile = join(ctx.VAULT, 'world-council-pack.json')
-        const snapshot = {
-          at: new Date().toISOString(),
-          data,
-          worldDef: existsSync(worldFile) ? readFileSync(worldFile, 'utf8') : null,
-          pack: existsSync(packFile) ? readFileSync(packFile, 'utf8') : null,
-        }
-        writeFileSync(join(snapDir, 'mobile-last-undo.json'), JSON.stringify(snapshot), 'utf8')
-
-        const editOpeningsInfo = (Array.isArray(data.openings) ? data.openings : []).map((o, i) => ({
-          index: i, id: o?.id || `open_${i + 1}`, title: o?.title || (i === 0 ? '默认开场' : `备选开场 ${i + 1}`),
-          fullLength: String(o?.content || '').length, excerpt: String(o?.content || '').slice(0, 220),
-        }))
-        const resp = await 调用已选模型({
-          system: '你是【ElecKoi 角色卡精准改卡师】。只修改用户要求改的部分，严禁删改无关字段！若用户要求加招式/功法/装备/道具，必须严格使用引擎 40 种效果原子白名单与正确落点。严格只输出一个 JSON 对象。',
-          prompt: [
-            `当前角色：${data.card?.name || '未命名'}`,
-            `现有条目名（共 ${(data.entries || []).length} 条）：${JSON.stringify((data.entries || []).slice(0, 40).map(e => ({ id: e.id, title: e.title, mode: e.mode })))}`,
-            `现有开场白列表（共 ${editOpeningsInfo.length} 个）：${JSON.stringify(editOpeningsInfo)}`,
-            构造效果原子速查文本(),
-            '',
-            `用户的修改要求：${instruction}`,
-            '',
-            '输出严格 JSON（不需要改的字段留 null 或空数组）：',
-            '{',
-            '  "reply": "用人话向玩家汇报改了什么（60~150字）",',
-            '  "changes": ["改动点1", "改动点2"],',
-            '  "cardPatch": { "name": null, "description": null },',
-            '  "openingIndex": 0,',
-            '  "openingContent": null,',
-            '  "upsertEntries": [{"id":"...","title":"...","category":"人物"|"世界观"|"剧情事件","mode":"ondemand"|"constant","keywords":["..."],"content":"..."}],',
-            '  "addMoves": [],',
-            '  "addArts": [],',
-            '  "addGear": [],',
-            '  "addItems": []',
-            '}',
-          ].join('\n'),
-          sessionId: `mobile-edit:${ctx.PROJ_NAME}:${Date.now()}`,
-          maxTokens: 8000,
-          timeoutMs: 240000,
-        })
-
-        const patch = 提取JSON(resp.text)
-        const changes = Array.isArray(patch.changes) ? patch.changes.slice() : []
-        const validationWarnings = []
-
-        if (patch.cardPatch && typeof patch.cardPatch === 'object') {
-          if (typeof patch.cardPatch.name === 'string' && patch.cardPatch.name.trim()) {
-            data.card.name = patch.cardPatch.name.trim()
-            changes.push('更新角色名称：' + data.card.name)
-          }
-          if (typeof patch.cardPatch.description === 'string' && patch.cardPatch.description.trim()) {
-            data.card.description = patch.cardPatch.description.trim()
-            changes.push('更新角色简介')
-          }
-        }
-        if (typeof patch.openingContent === 'string' && patch.openingContent.trim()) {
-          const targetIdx = Number.isInteger(patch.openingIndex) && patch.openingIndex >= 0 ? patch.openingIndex : 0
-          if (!Array.isArray(data.openings) || !data.openings.length) {
-            data.openings = [{ id: 'opening-main', title: '默认开场', content: patch.openingContent.trim(), isDefault: true }]
-          } else if (data.openings[targetIdx]) {
-            data.openings[targetIdx].content = patch.openingContent.trim()
-          } else {
-            data.openings.push({ id: `opening-alt-${data.openings.length + 1}`, title: `备选开场 ${data.openings.length + 1}`, content: patch.openingContent.trim() })
-          }
-          changes.push(`已更新第 ${targetIdx + 1} 个开场白`)
-        }
-        if (Array.isArray(patch.upsertEntries) && patch.upsertEntries.length) {
-          const list = Array.isArray(data.entries) ? data.entries.slice() : []
-          for (const ue of patch.upsertEntries) {
-            if (!ue || !ue.title || !ue.content) continue
-            const idx = list.findIndex(x => (ue.id && x.id === ue.id) || x.title === ue.title)
-            const item = {
-              id: ue.id || ('ai_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6)),
-              title: String(ue.title),
-              category: String(ue.category || '设定'),
-              mode: ue.mode === 'constant' ? 'constant' : 'ondemand',
-              keywords: Array.isArray(ue.keywords) ? ue.keywords.map(String) : [String(ue.title)],
-              content: String(ue.content),
+          检查工程未改(ctx, revision)
+          const patch = 提取JSON(resp.text)
+          const { update, changes, warnings: validationWarnings } = 拟改正文(data, patch, entryIndex)
+          let combat = null
+          if (['addMoves', 'addArts', 'addGear', 'addItems'].some(k => Array.isArray(patch[k]) && patch[k].length)) {
+            combat = buildMobileCombatPatch({
+              card: update.card || data.card,
+              worldDef: JSON.parse(before.files['世界定义.json']),
+              pack: JSON.parse(before.files['world-council-pack.json']),
+              patch,
+            })
+            validationWarnings.push(...combat.validationWarnings)
+            if (combat.changed) {
+              update.card = combat.card
+              changes.push(...combat.changes)
             }
-            if (idx >= 0) list[idx] = Object.assign({}, list[idx], item)
-            else list.push(item)
           }
-          data.entries = list
-          changes.push(`新增/更新 ${patch.upsertEntries.length} 条设定条目`)
-        }
-        saveCardData(ctx.VAULT, data)
 
-        // Validate & append any newly added moves/arts/gear/items into world-council-pack + 世界定义.json
-        const hasCombatAdds = ['addMoves', 'addArts', 'addGear', 'addItems'].some(k => Array.isArray(patch[k]) && patch[k].length)
-        if (hasCombatAdds) {
-          const worldDef = existsSync(worldFile) ? JSON.parse(readFileSync(worldFile, 'utf8')) : { 格式: 'eleckoi.free-world', 版本: 1, id: 'custom_expanded', 名: data.card?.name || '扩展世界', 技能们: [], 状态们: [] }
-          const pack = existsSync(packFile) ? JSON.parse(readFileSync(packFile, 'utf8')) : { 招式们: [], 功法们: [], 装备们: [], 道具们: [] }
-          const 状态集 = new Set((worldDef.状态们 || []).map(x => String(x?.名 || x?.id || '')))
-          const 天气集 = new Set((worldDef.天气们 || []).map(x => String(x?.名 || x?.id || x || '')))
-          const 场地集 = new Set((worldDef.场地们 || []).map(x => String(x?.名 || x?.id || x || '')))
-          const 上下文 = { 状态集, 天气集, 场地集 }
-
-          const filterValid = (arr, 落点, label) => {
-            const ok = []
-            for (const item of (Array.isArray(arr) ? arr : [])) {
-              const errs = []
-              for (const ef of (Array.isArray(item?.效果) ? item.效果 : [])) {
-                errs.push(...校验单条效果(ef, 落点, 上下文))
+          if (Object.keys(update).length) {
+            mkdirSync(join(ctx.PROJECT, 'backups'), { recursive: true })
+            try {
+              saveCardData(ctx.VAULT, update)
+              if (combat?.changed) {
+                if (combat.worldDef != null) 写JSON(join(ctx.VAULT, '世界定义.json'), combat.worldDef)
+                if (combat.pack != null) 写JSON(join(ctx.VAULT, 'world-council-pack.json'), combat.pack)
               }
-              if (errs.length) validationWarnings.push(`${label}「${item?.名 || '未命名'}」被契约拦截：${errs[0]}`)
-              else ok.push(item)
+              const afterHash = 改卡指纹(捕获改卡原文(ctx))
+              if (afterHash !== 改卡指纹(before)) {
+                写JSON(撤销路径(ctx), { version: 2, at: new Date().toISOString(), before, afterHash })
+              } else {
+                changes.length = 0
+              }
+            } catch (err) {
+              恢复改卡原文(ctx, before)
+              throw err
             }
-            return ok
           }
-          const validMoves = filterValid(patch.addMoves, '招式', '招式')
-          const validArts = filterValid(patch.addArts, '外物', '功法')
-          const validGear = filterValid(patch.addGear, '外物', '装备')
-          const validItems = filterValid(patch.addItems, '使用', '道具')
-
-          worldDef.技能们 = [...(worldDef.技能们 || []), ...validMoves]
-          pack.招式们 = [...(pack.招式们 || []), ...validMoves]
-          pack.功法们 = [...(pack.功法们 || []), ...validArts]
-          pack.装备们 = [...(pack.装备们 || []), ...validGear]
-          pack.道具们 = [...(pack.道具们 || []), ...validItems]
-          writeFileSync(worldFile, JSON.stringify(worldDef, null, 2) + '\n', 'utf8')
-          writeFileSync(packFile, JSON.stringify(pack, null, 2) + '\n', 'utf8')
-          if (validMoves.length || validArts.length || validGear.length || validItems.length) {
-            changes.push(`新增引擎校验通过项：招式 +${validMoves.length}、功法 +${validArts.length}、装备 +${validGear.length}、道具 +${validItems.length}`)
-          }
+          json(res, 200, {
+            ok: true,
+            projectName: ctx.PROJ_NAME, projectInstance: ctx.projectInstance,
+            reply: changes.length ? '已将以下改动保存到当前工程。' : '本轮没有保存任何改动。',
+            changes,
+            validationWarnings,
+            undoAvailable: 可撤销(ctx),
+          })
+          return true
+        } finally {
+          busyProjects.delete(ctx.VAULT)
         }
-
-        json(res, 200, {
-          ok: true,
-          reply: String(patch.reply || '已按你的要求完成修改。'),
-          changes,
-          validationWarnings,
-          undoAvailable: true,
-        })
-        return true
       }
 
       if (path === '/api/mobile/characters/undo' && req.method === 'POST') {
-        const ctx = getProjectContext()
-        const undoFile = join(ctx.PROJECT, 'backups', 'mobile-last-undo.json')
-        if (!existsSync(undoFile)) {
+        const ctx = 当前匹配项目(body?.projectName, null, body?.projectInstance)
+        if (busyProjects.has(ctx.VAULT)) 工程忙()
+        const undoFile = 撤销路径(ctx)
+        const undoText = 读可选原文(undoFile)
+        if (undoText === null) {
           json(res, 404, { ok: false, error: '没有可撤销的上一轮改动' })
           return true
         }
-        const snap = JSON.parse(readFileSync(undoFile, 'utf8'))
-        saveCardData(ctx.VAULT, snap.data)
-        if (snap.worldDef != null) writeFileSync(join(ctx.VAULT, '世界定义.json'), snap.worldDef, 'utf8')
-        if (snap.pack != null) writeFileSync(join(ctx.VAULT, 'world-council-pack.json'), snap.pack, 'utf8')
-        json(res, 200, { ok: true, restoredAt: snap.at })
+        const snap = JSON.parse(undoText)
+        const current = 捕获改卡原文(ctx)
+        if (snap?.version !== 2 || snap.afterHash !== 改卡指纹(current)) {
+          json(res, 409, { ok: false, error: '此撤销记录已过期。请核对当前工程内容。' })
+          return true
+        }
+        try {
+          恢复改卡原文(ctx, snap.before)
+        } catch (err) {
+          恢复改卡原文(ctx, current, true)
+          throw err
+        }
+        // 恢复已提交。快照清理失败时，afterHash 仍会阻止二次撤销。
+        try { unlinkSync(undoFile) } catch (err) { console.warn('[手机撤销] 旧快照待清理', err.code) }
+        json(res, 200, { ok: true, projectName: ctx.PROJ_NAME, projectInstance: ctx.projectInstance, undoAvailable: false, restoredAt: snap.at })
         return true
       }
 
       if (path === '/api/mobile/characters/import-new' && req.method === 'POST') {
-        // STRICTLY non-destructive: NEVER calls /native-update-*, ONLY calls /native-import and verifies brand-new characterId!
-        const ctx = getProjectContext()
-        const dir = await 调角色资产桥('/characters', {}, 10000)
-        if (!Array.isArray(dir?.items)) {
-          json(res, 503, { ok: false, error: '无法读取手机 ElecKoi 角色目录，请确认插件已连接' })
-          return true
-        }
-        const baselineIds = new Set(dir.items.map(x => x.id))
-        const originFile = join(ctx.VAULT, 'source-origin.json')
-        const origin = existsSync(originFile) ? JSON.parse(readFileSync(originFile, 'utf8')) : null
-
-        const bundle = await exportCurrentProjectAsNativeZip()
-        const rawWantedName = String(body?.customName || '').trim()
-        const baseName = rawWantedName || (origin ? `${bundle.card.character.name || origin.sourceName}（改）` : (bundle.card.character.name || '新角色卡'))
-        const finalName = 副本名(baseName, dir.items)
-        bundle.card.character.name = finalName
-        const finalZip = writeCharacterBundle(bundle.card)
-        const displayName = finalName.replace(/[\\/\u0000-\u001f]/g, '_').trim().slice(0, 180) + '.zip'
-        const tempZip = join(tmpdir(), `eleckoi-bridge-imp-${randomUUID()}.zip`)
-        writeFileSync(tempZip, finalZip)
-        let result
+        const ctx = 当前匹配项目(body?.projectName, null, body?.projectInstance)
+        if (busyProjects.has(ctx.VAULT)) 工程忙()
+        busyProjects.add(ctx.VAULT)
         try {
-          result = await 调角色资产桥('/native-import', {
-            displayName,
-            zipPath: tempZip,
-          }, 180000)
-        } finally {
-          try { unlinkSync(tempZip) } catch {}
-        }
+          const revision = 工程指纹(ctx)
+          const receiptDir = join(ctx.PROJECT, 'backups')
+          const receiptPath = join(receiptDir, 'mobile-last-import.json')
+          const receiptRaw = 读可选原文(receiptPath)
+          const previous = JSON.parse(receiptRaw)
+          const requestedName = String(body?.customName || '').trim()
+          const directory = await 调角色资产桥('/characters', {}, 10000)
+          当前匹配项目(body.projectName, ctx)
+          if (!Array.isArray(directory?.items)) {
+            json(res, 503, { ok: false, error: '无法读取 ElecKoi 角色目录，请确认插件已连接' })
+            return true
+          }
 
-        if (!result || result.ok !== true || !result.characterId) {
-          json(res, 502, { ok: false, error: result?.error || '导入新角色失败，原角色未受影响' })
-          return true
+          function 回已确认(result) {
+            const curJob = jobStore.读取()
+            if (curJob?.resultProject?.projectName === ctx.PROJ_NAME && curJob.resultProject.projectInstance === ctx.projectInstance) {
+              jobStore.标记交付结果(curJob.jobId, curJob.generation, {
+                importedCharacter: { characterId: result.characterId, name: result.name, at: result.at, verifiedNew: true },
+              })
+            }
+            json(res, 200, {
+              ok: true,
+              status: 'verified',
+              projectName: ctx.PROJ_NAME, projectInstance: ctx.projectInstance,
+              characterId: result.characterId,
+              name: result.name,
+              warnings: result.warnings || [],
+              verifiedNew: true,
+              originalUntouched: true,
+            })
+            return true
+          }
+
+          function 回待核对(result) {
+            json(res, 409, {
+              ok: false,
+              status: result.status === 'committed' ? 'committed' : 'uncertain',
+              pending: true,
+              projectName: ctx.PROJ_NAME, projectInstance: ctx.projectInstance,
+              characterId: result.characterId || undefined,
+              name: result.name,
+              error: result.error || '上次导入的宿主回执尚未确认，请核对 ElecKoi 角色目录。',
+            })
+            return true
+          }
+
+          if (previous && ['sending', 'committed', 'uncertain'].includes(previous.status)) {
+            const baseline = new Set(previous.baseline || [])
+            const candidate = directory.items.find(item => !baseline.has(item.id) && (
+              previous.characterId ? item.id === previous.characterId : item.name === previous.name
+            ))
+            const verified = candidate && await verifyMobileImport?.(candidate.id, previous.operationId).catch(() => false)
+            当前匹配项目(body.projectName, ctx)
+            if (verified) {
+              const result = { ...previous, characterId: candidate.id, name: candidate.name, status: 'verified', error: undefined }
+              写JSON(receiptPath, result)
+              return 回已确认(result)
+            }
+            if (body?.clearPendingImport === true) {
+              unlinkSync(receiptPath)
+              json(res, 200, { ok: true, status: 'cleared', projectName: ctx.PROJ_NAME, projectInstance: ctx.projectInstance })
+              return true
+            }
+            return 回待核对(previous)
+          }
+          if (body?.clearPendingImport === true) {
+            json(res, 200, { ok: true, status: 'cleared', projectName: ctx.PROJ_NAME, projectInstance: ctx.projectInstance })
+            return true
+          }
+
+          检查工程未改(ctx, revision)
+          if (previous?.status === 'verified' && previous.revision === revision
+            && previous.requestedName === requestedName && directory.items.some(item => item.id === previous.characterId)) {
+            return 回已确认(previous)
+          }
+
+          const operationId = randomUUID()
+          const source = JSON.parse(读可选原文(join(ctx.VAULT, 'source-origin.json')))
+          const bundle = await exportCurrentProjectAsNativeZip(ctx.PROJ_NAME, operationId)
+          检查工程未改(ctx, revision)
+          const baseName = requestedName || (source
+            ? (bundle.card.character.name || source.sourceName || '角色卡') + '（改）'
+            : (bundle.card.character.name || '新角色卡'))
+          const name = 副本名(baseName, directory.items)
+          bundle.card.character.name = name
+          const displayName = name.replace(/[\\/\u0000-\u001f]/g, '_').trim().slice(0, 180) + '.zip'
+          const tempZip = join(tmpdir(), 'eleckoi-bridge-imp-' + operationId + '.zip')
+          const receipt = {
+            operationId,
+            revision,
+            requestedName,
+            name,
+            baseline: directory.items.map(item => item.id),
+            at: new Date().toISOString(),
+            status: 'sending',
+          }
+          mkdirSync(receiptDir, { recursive: true })
+          let result
+          try {
+            writeFileSync(tempZip, writeCharacterBundle(bundle.card))
+            写JSON(receiptPath, receipt)
+            try {
+              result = await 调角色资产桥('/native-import', { displayName, zipPath: tempZip, operationId }, 180000)
+            } catch {
+              result = { status: 'uncertain', error: '未收到宿主导入回执，请先核对角色目录。' }
+            }
+          } finally {
+            try { unlinkSync(tempZip) } catch {}
+          }
+
+          if (result?.status === 'rejected' || result?.status === 'busy') {
+            写原文(receiptPath, receiptRaw)
+            当前匹配项目(body.projectName, ctx)
+            json(res, result.status === 'busy' ? 409 : 422, {
+              ok: false, status: result.status, error: result.error || '宿主未接受这个角色包',
+            })
+            return true
+          }
+
+          const isNew = typeof result?.characterId === 'string' && !!result.characterId && !receipt.baseline.includes(result.characterId)
+          const confirmed = isNew && result?.status === 'verified'
+          const attempted = {
+            ...receipt,
+            status: confirmed ? 'verified' : isNew && result?.status === 'committed' ? 'committed' : 'uncertain',
+            characterId: isNew ? result.characterId : undefined,
+            name: result?.name || name,
+            warnings: Array.isArray(result?.warnings) ? result.warnings : [],
+            error: confirmed ? undefined : result?.error || '宿主尚未确认新增角色，请核对角色目录。',
+          }
+          写JSON(receiptPath, attempted)
+          当前匹配项目(body.projectName, ctx)
+          return confirmed ? 回已确认(attempted) : 回待核对(attempted)
+        } finally {
+          busyProjects.delete(ctx.VAULT)
         }
-        const verifiedNew = !baselineIds.has(result.characterId)
-        if (!verifiedNew) {
-          json(res, 409, { ok: false, error: '宿主返回了已存在的角色编号，已标记异常供核对', characterId: result.characterId })
-          return true
-        }
-        const curJob = jobStore.读取()
-        if (curJob && curJob.resultProject?.projectName === ctx.PROJ_NAME) {
-          jobStore.标记交付结果(curJob.jobId, curJob.generation, {
-            importedCharacter: { characterId: result.characterId, name: result.name || finalName, at: new Date().toISOString() },
-          })
-        }
-        json(res, 200, {
-          ok: true,
-          characterId: result.characterId,
-          name: result.name || finalName,
-          warnings: result.warnings || [],
-          verifiedNew: true,
-          originalUntouched: true,
-        })
-        return true
       }
 
       json(res, 404, { ok: false, error: '未知手机工作台接口：' + path })
       return true
     } catch (err) {
-      json(res, 500, { ok: false, error: err?.message || String(err), detail: 分类错因(err) })
+      json(res, err?.httpStatus || 500, { ok: false, error: err?.message || String(err), detail: 分类错因(err) })
       return true
     }
   }

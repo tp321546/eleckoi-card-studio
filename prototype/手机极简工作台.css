@@ -371,9 +371,24 @@ body[data-mobile-simple="1"] #mobile-simple-shell {
 
 .ms-btn-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin-top: 10px;
+}
+
+.ms-btn-secondary:disabled,
+.ms-btn-danger:disabled,
+.ms-btn-ghost:disabled,
+.ms-think-btn:disabled,
+.ms-fix-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ms-result-detail {
+  margin-top: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* 进度条与步骤时间轴 */

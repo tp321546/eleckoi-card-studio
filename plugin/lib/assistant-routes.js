@@ -72,6 +72,34 @@ export function createAssistantRoutes({
     return null
   }
 
+  function directoryUnavailable() {
+    return {
+      ok: false,
+      code: 'ASSISTANT_CATALOG_UNAVAILABLE',
+      error: '宿主模型目录暂不可用，请稍后重试',
+    }
+  }
+
+  async function readWithTimeout(read, timeoutMs) {
+    let timer
+    try {
+      return await Promise.race([
+        Promise.resolve().then(read),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(fail(503, directoryUnavailable().error)), timeoutMs)
+        }),
+      ])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  async function readDirectory(read, key, timeoutMs) {
+    const entries = listOf(await readWithTimeout(read, timeoutMs), key)
+    if (!entries) throw fail(503, directoryUnavailable().error)
+    return entries
+  }
+
   function normalizeEffortId(value) {
     if (value == null) return ''
     const v = String(value).trim()
@@ -136,8 +164,7 @@ export function createAssistantRoutes({
       throw fail(503, '当前宿主未提供模型服务')
     }
 
-    const providers = listOf(await bound.listProviders(), 'providers')
-    if (!providers) throw fail(502, '宿主模型目录格式无效')
+    const providers = await readDirectory(() => bound.listProviders(), 'providers', 4000)
 
     const seen = new Set()
     const rawEntries = []
@@ -149,17 +176,19 @@ export function createAssistantRoutes({
 
     const fetched = await Promise.all(providerPairs.map(async ({ provider, providerId }) => {
       try {
-        const models = listOf(await Promise.race([
-          Promise.resolve(bound.listModels(providerId)),
-          new Promise((_, rej) => setTimeout(() => rej(new Error('listModels timeout')), 4000)),
-        ]), 'models')
-        return { provider, providerId, models: models || [] }
+        const models = await readDirectory(() => bound.listModels(providerId), 'models', 4000)
+        return { provider, providerId, models }
       } catch {
-        return { provider, providerId, models: [] }
+        return { provider, providerId, models: null }
       }
     }))
 
+    const unavailableProviders = []
     for (const { provider, providerId, models } of fetched) {
+      if (!models) {
+        unavailableProviders.push(providerId)
+        continue
+      }
       for (const model of models) {
         const modelId = idOf(model, 'model')
         if (!modelId) continue
@@ -185,10 +214,7 @@ export function createAssistantRoutes({
         const slice = rawEntries.slice(start, start + batchSize)
         const batch = await Promise.all(slice.map(async ({ providerId, modelId }) => {
           try {
-            return await Promise.race([
-              Promise.resolve(bound.resolveModelInfo(providerId, modelId)),
-              new Promise(resolve => setTimeout(() => resolve(null), perTimeout)),
-            ])
+            return await readWithTimeout(() => bound.resolveModelInfo(providerId, modelId), perTimeout)
           } catch {
             return null
           }
@@ -217,7 +243,7 @@ export function createAssistantRoutes({
       })
     }
 
-    return result
+    return { models: result, unavailableProviders }
   }
 
   function hasAttachment(value, depth = 0) {
@@ -311,10 +337,10 @@ export function createAssistantRoutes({
     }
 
     try {
-      return send(200, { ok: true, models: await listCatalog(bound) })
+      return send(200, { ok: true, ...await listCatalog(bound) })
     } catch (error) {
       const { status, message } = publicFailure(error, '读取宿主模型目录失败')
-      return send(status, { ok: false, error: message })
+      return send(status, { ...directoryUnavailable(), error: message })
     }
   }
 
@@ -345,59 +371,55 @@ export function createAssistantRoutes({
       }
 
       const { prompt, system } = getPrompt(input)
-      /* 单模型快速校验与能力解析（不再每次生成都重扫全部 200+ 模型！） */
-      let selected = null
-      try {
-        const providers = listOf(await bound.listProviders(), 'providers') || []
-        const pObj = providers.find(p => idOf(p, 'provider') === input.provider)
-        if (pObj) {
-          const models = listOf(await Promise.race([
-            Promise.resolve(bound.listModels(input.provider)),
-            new Promise((_, rej) => setTimeout(() => rej(new Error('listModels timeout')), 5000)),
-          ]), 'models') || []
-          const mObj = models.find(m => idOf(m, 'model') === input.model)
-          if (mObj) {
-            let info = null
-            if (typeof bound.resolveModelInfo === 'function') {
-              try {
-                info = await Promise.race([
-                  Promise.resolve(bound.resolveModelInfo(input.provider, input.model)),
-                  new Promise(resolve => setTimeout(() => resolve(null), 1800)),
-                ])
-              } catch {}
-            }
-            const caps = info && typeof info === 'object'
-              ? formatThinkingMeta(info.reasoning)
-              : detectFallbackThinking(mObj)
-            selected = {
-              provider: input.provider,
-              model: input.model,
-              label: (info && typeof info.name === 'string' && info.name) || labelOf(mObj, input.model),
-              providerLabel: labelOf(pObj, input.provider),
-              source: sourceOf(pObj, mObj),
-              supportsThinking: caps.supportsThinking,
-              defaultThinking: caps.defaultThinking,
-              thinkingOptions: caps.thinkingOptions,
-              reasoning: caps.reasoning,
-            }
-          }
-        }
-      } catch {}
+      controller = new AbortController()
+      request.once('aborted', abort)
+      response.once('close', abort)
+      if (response.destroyed) abort()
+      controller.signal.throwIfAborted()
 
-      if (!selected) {
+      let provider
+      let model
+      try {
+        const providers = await readDirectory(() => bound.listProviders(), 'providers', 4000)
+        provider = providers.find(p => idOf(p, 'provider') === input.provider)
+        if (provider) {
+          const models = await readDirectory(() => bound.listModels(input.provider), 'models', 5000)
+          model = models.find(m => idOf(m, 'model') === input.model)
+        }
+      } catch {
+        if (controller.signal.aborted) return
+        return send(503, directoryUnavailable())
+      }
+
+      controller.signal.throwIfAborted()
+      if (!model) {
         return send(400, { ok: false, error: '所选模型不在宿主允许目录中' })
       }
 
+      let info = null
+      if (typeof bound.resolveModelInfo === 'function') {
+        try {
+          info = await readWithTimeout(() => bound.resolveModelInfo(input.provider, input.model), 1800)
+        } catch {}
+      }
+      const caps = info && typeof info === 'object'
+        ? formatThinkingMeta(info.reasoning)
+        : detectFallbackThinking(model)
+      const selected = {
+        provider: input.provider,
+        model: input.model,
+        label: (info && typeof info.name === 'string' && info.name) || labelOf(model, input.model),
+        source: sourceOf(provider, model),
+        ...caps,
+      }
+
+      controller.signal.throwIfAborted()
       const native = getNative()
       if (!native
         || typeof native.createUserMessages !== 'function'
         || typeof native.readText !== 'function') {
         return send(503, { ok: false, error: '当前宿主未提供文本生成适配器' })
       }
-
-      controller = new AbortController()
-      request.once('aborted', abort)
-      response.once('close', abort)
 
       const reqThinking = normalizeEffortId(input.reasoningEffort !== undefined ? input.reasoningEffort : input.thinking)
       const allowedIds = new Set((selected.thinkingOptions || []).map(x => typeof x === 'string' ? x : x.id))
@@ -444,6 +466,7 @@ export function createAssistantRoutes({
         ? call.config.reasoningEffort
         : effectiveEffort
 
+      controller.signal.throwIfAborted()
       const stream = call.stream(streamOpts)
 
       const text = await native.readText(stream, controller.signal)

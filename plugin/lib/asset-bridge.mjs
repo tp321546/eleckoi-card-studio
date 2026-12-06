@@ -1,9 +1,8 @@
 import { createServer } from 'node:http'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
-import { readFile, writeFile } from 'node:fs/promises'
+import { lstat, open, unlink } from 'node:fs/promises'
 import { hostname, tmpdir } from 'node:os'
-import { join, resolve, sep } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { 可更新原生前端, 更新原生前端 } from './native-frontends.mjs'
 import { 可更新原生配置, 更新原生配置 } from './native-config.mjs'
 import { 可更新原生素材, 更新原生素材 } from './native-assets.mjs'
@@ -13,14 +12,35 @@ import { 头像槽引用, 更新原生头像 } from './native-portraits.mjs'
 const maxArchiveBytes = 512 * 1024 * 1024
 const maxBase64BodyBytes = Math.ceil(maxArchiveBytes / 3) * 4 + 8 * 1024 * 1024
 const bridgeTempPrefix = 'eleckoi-bridge-'
+const readbackTempLifetimeMs = 10 * 60 * 1000
+const directoryWaitMs = 5000
+const nativeMutations = new Set([
+  '/native-update-frontend', '/native-update-config', '/native-update-assets',
+  '/native-update-profile', '/native-import',
+])
 
-function isSafeBridgeTempZip(p) {
-  if (typeof p !== 'string' || !p.trim()) return false
+function importTempPath(p) {
+  if (!p.trim()) return null
   const root = resolve(tmpdir())
   const full = resolve(p)
   const norm = s => (process.platform === 'win32' ? s.toLowerCase() : s)
-  if (!norm(full).startsWith(norm(root + sep))) return false
-  return full.toLowerCase().endsWith('.zip') && existsSync(full)
+  if (norm(dirname(full)) !== norm(root) ||
+      !/^eleckoi-bridge-imp-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.zip$/i.test(basename(full))) return null
+  return full
+}
+
+async function findCharacter(characters, characterId) {
+  let timer
+  try {
+    const listing = Promise.resolve().then(() => characters.list?.())
+    const deadline = new Promise(resolve => { timer = setTimeout(resolve, directoryWaitMs) })
+    const collection = await Promise.race([listing, deadline])
+    return collection?.items?.find(item => item.id === characterId)
+  } catch {
+    return undefined
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 function supportsNativeImport(characters, product) {
@@ -75,7 +95,7 @@ async function updateNativeProfile(characters, input) {
   return { status:'applied', characterId }
 }
 
-async function importNativeArchive(characters, input, product) {
+async function importNativeArchive(characters, input, product, connected) {
   const rejected = error => ({ status: 'rejected', error })
   if (!supportsNativeImport(characters, product)) return rejected('当前宿主未提供完整的角色卡导入接口')
   const { displayName, base64, zipPath } = input ?? {}
@@ -85,8 +105,26 @@ async function importNativeArchive(characters, input, product) {
   let bytes
   let b64 = base64
   if (typeof zipPath === 'string' && zipPath) {
-    if (!isSafeBridgeTempZip(zipPath)) return rejected('本地角色卡临时包路径无效或不存在')
-    bytes = await readFile(zipPath)
+    const path = importTempPath(zipPath)
+    if (!path) return rejected('本地角色卡临时包路径无效或不存在')
+    try {
+      const before = await lstat(path)
+      if (!before.isFile() || before.size < 4 || before.size > maxArchiveBytes) {
+        return rejected('本地角色卡临时包无效或超过 512 MB 上限')
+      }
+      const file = await open(path, 'r')
+      try {
+        const current = await file.stat()
+        if (!current.isFile() || current.dev !== before.dev || current.ino !== before.ino || current.size !== before.size) {
+          return rejected('本地角色卡临时包已变化，请重新生成')
+        }
+        bytes = await file.readFile()
+      } finally {
+        await file.close()
+      }
+    } catch {
+      return rejected('本地角色卡临时包无法读取')
+    }
     if (bytes.length < 4 || bytes.length > maxArchiveBytes || bytes.readUInt32LE() !== 0x04034b50) {
       return rejected(`角色卡 ZIP 无效或超过上限（${(bytes.length / 1024 / 1024).toFixed(1)} MB / 上限 ${Math.round(maxArchiveBytes / 1024 / 1024)} MB）`)
     }
@@ -101,6 +139,7 @@ async function importNativeArchive(characters, input, product) {
     }
   }
 
+  if (!connected()) return rejected('工作台连接已结束，未提交角色导入')
   let token
   let preview
   const productData = product || characters?.productData
@@ -137,6 +176,10 @@ async function importNativeArchive(characters, input, product) {
     return rejected(reason)
   }
 
+  if (!connected()) {
+    try { await characters.discardImport(token) } catch {}
+    return rejected('工作台连接已结束，未提交角色导入')
+  }
   let result
   try {
     result = await characters.commitImport(token)
@@ -150,14 +193,13 @@ async function importNativeArchive(characters, input, product) {
   const characterId = ids[0]
   const warnings = Array.isArray(item.warnings) ? item.warnings : []
   const failedMessages = result?.failedMessages
-  try {
-    const collection = await characters.list()
-    const character = collection?.items?.find(entry => entry.id === characterId)
-    if (character && Array.isArray(failedMessages) && !failedMessages.length) {
-      return { status: 'verified', characterId, name: character.name, warnings }
-    }
-  } catch {}
-  return { status: 'committed', characterId, warnings, error: '已收到角色编号，尚未核实角色目录' }
+  const character = await findCharacter(characters, characterId)
+  if (character && Array.isArray(failedMessages) && !failedMessages.length) {
+    return { status: 'verified', characterId, name: character.name, warnings }
+  }
+  const failures = Array.isArray(failedMessages) ? failedMessages.map(item => item?.message || String(item)).filter(Boolean) : []
+  return { status: 'committed', characterId, name: character?.name, warnings,
+    error: failures.join('；') || '已收到角色编号，尚未完整核实宿主导入结果' }
 }
 
 import { createAssistantRoutes } from './assistant-routes.js'
@@ -181,9 +223,17 @@ export function createAssetBridge({ assistantNative = null } = {}) {
     sessionId: 'eleckoi-studio:workbench:assistant',
   })
   const uploads = new Map()
-  let importing = false
+  const readbackTemps = new Map()
+  function discardReadback(zipPath) {
+    clearTimeout(readbackTemps.get(zipPath))
+    readbackTemps.delete(zipPath)
+    return unlink(zipPath).catch(() => {})
+  }
+  let nativeBusy = false
+  let videoRequests = 0
   const server = createServer(async (request, response) => {
     const send = (code, value) => {
+      if (response.destroyed) return
       response.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' })
       response.end(JSON.stringify(value))
     }
@@ -201,6 +251,8 @@ export function createAssetBridge({ assistantNative = null } = {}) {
     }
     const active = services
     if (!active) return send(503, { ok: false, error: '当前宿主未提供角色资产库' })
+    let holdsNativeLock = false
+    let holdsVideoPermit = false
     try {
       const chunks = []
       let size = 0
@@ -210,8 +262,9 @@ export function createAssetBridge({ assistantNative = null } = {}) {
         chunks.push(chunk)
       }
       const input = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+      if (response.destroyed) return
       if (request.url === '/native-import-status') {
-        return send(200, { ok: true, available: supportsNativeImport(active.characters),
+        return send(200, { ok: true, available: supportsNativeImport(active.characters, product),
           readbackAvailable: typeof active.characters?.export === 'function',
           profileUpdateAvailable: typeof active.characters?.update === 'function',
           openingUpdateAvailable: 可更新原生配置(configuration, 'openings'),
@@ -224,6 +277,20 @@ export function createAssetBridge({ assistantNative = null } = {}) {
           frontendUpdateAvailable: 可更新原生前端(frontends),
           frontendRendererUpdateAvailable: typeof frontends?.setMessageRenderer === 'function',
           selectAvailable: typeof active.characters?.select === 'function', targetName: hostname() })
+      }
+      const isMutation = nativeMutations.has(request.url)
+      const isExclusive = isMutation || request.url === '/native-readback' || request.url === '/native-select'
+      if (isExclusive || request.url === '/video') {
+        if (nativeBusy || (isExclusive && videoRequests)) {
+          return send(isMutation ? 200 : 409, { ok: isMutation, status: 'busy', error: '宿主正在读取或写入角色，请稍后重试' })
+        }
+        if (isExclusive) {
+          nativeBusy = true
+          holdsNativeLock = true
+        } else {
+          videoRequests += 1
+          holdsVideoPermit = true
+        }
       }
       if (request.url === '/native-select') {
         const { characterId } = input ?? {}
@@ -240,94 +307,88 @@ export function createAssetBridge({ assistantNative = null } = {}) {
         return send(200, { ok:true, characterId })
       }
       if (request.url === '/native-update-frontend') {
-        if (importing) return send(200, {ok:true,status:'busy',error:'宿主正在处理另一次交付'})
-        importing = true
-        try {
-          return send(200, {ok:true,...await 更新原生前端(frontends,input)})
-        } finally { importing = false }
+        return send(200, { ok: true, ...await 更新原生前端(frontends, input) })
       }
       if (request.url === '/native-update-config') {
-        if (importing) return send(200, { ok:true, status:'busy', error:'宿主正在处理另一次交付' })
-        importing = true
-        try {
-          return send(200, { ok:true, ...await 更新原生配置(configuration, input, product) })
-        } finally { importing = false }
+        return send(200, { ok: true, ...await 更新原生配置(configuration, input, product) })
       }
       if (request.url === '/native-update-assets') {
-        if (importing) return send(200, {ok:true,status:'busy',error:'宿主正在处理另一次交付'})
-        importing = true
-        try {
-          const {characterId,portraits,catalog} = input ?? {}
-          if (catalog) {
-            const result = 更新原生素材(active.assets,product,characterId,catalog)
-            if (result.status!=='applied') return send(200,{ok:true,...result})
-          }
-          const result = portraits ? await 更新原生头像(active.characters,{...portraits,characterId}) :
-            catalog ? {status:'applied',characterId} : {status:'rejected',error:'没有要更新的素材'}
-          return send(200,{ok:true,...result})
-        } finally { importing = false }
+        const { characterId, portraits, catalog } = input ?? {}
+        if (catalog) {
+          const result = 更新原生素材(active.assets, product, characterId, catalog)
+          if (result.status !== 'applied') return send(200, { ok: true, ...result })
+        }
+        const result = portraits ? await 更新原生头像(active.characters, { ...portraits, characterId }) :
+          catalog ? { status: 'applied', characterId } : { status: 'rejected', error: '没有要更新的素材' }
+        return send(200, { ok: true, ...result })
       }
       if (request.url === '/native-update-profile') {
-        if (importing) return send(200, { ok: true, status:'busy', error:'宿主正在处理另一次交付' })
-        importing = true
-        try {
-          return send(200, { ok:true, ...await updateNativeProfile(active.characters, input) })
-        } finally { importing = false }
+        return send(200, { ok: true, ...await updateNativeProfile(active.characters, input) })
       }
       if (request.url === '/native-readback') {
-        const { characterId, asFile } = input ?? {}
+        const { characterId, asFile, includePortraitRefs = true } = input ?? {}
         if (typeof characterId !== 'string' || !/^[\w-]{1,200}$/u.test(characterId)) {
           return send(400, { ok: false, error: '角色编号无效' })
         }
         if (typeof active.characters?.export !== 'function') {
           return send(501, { ok: false, error: '当前宿主未提供原生角色配置读回' })
         }
-        const [bundle,portraitRefs] = await Promise.all([
-          active.characters.export(characterId, 'zip'),
-          (async () => {
-            try {
-              const entry = (await active.characters.list?.())?.items?.find(item=>item.id===characterId)
-              return entry && 头像槽引用(entry)
-            } catch {}
-          })(),
-        ])
+        const bundle = await active.characters.export(characterId, 'zip')
+        if (response.destroyed) return
         const mime = String(bundle?.mimeType || '')
         const okMime = mime === 'application/zip' || mime === 'application/x-zip-compressed' || mime === 'application/octet-stream' || !mime
         const rawBytes = Buffer.isBuffer(bundle?.bytes)
           ? bundle.bytes
           : (bundle?.bytes instanceof Uint8Array ? Buffer.from(bundle.bytes.buffer, bundle.bytes.byteOffset, bundle.bytes.byteLength) : null)
         const b64 = typeof bundle?.base64 === 'string' ? bundle.base64 : ''
-        const approxBytes = rawBytes ? rawBytes.length : Math.floor(b64.length * 3 / 4)
+        const padding = b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0
+        const approxBytes = rawBytes ? rawBytes.length : Math.floor(b64.length * 3 / 4) - padding
         if (!okMime || (!rawBytes && !b64) || approxBytes > maxArchiveBytes) {
           const mb = (approxBytes / 1024 / 1024).toFixed(1)
           const capMb = Math.round(maxArchiveBytes / 1024 / 1024)
           return send(422, { ok: false, error: `宿主返回的角色配置包不符合要求（类型：${mime || '空'}，大小：${mb} MB，上限：${capMb} MB）` })
         }
-        if (asFile === true) {
-          await new Promise(r => setImmediate(r))
-          const buf = rawBytes || Buffer.from(b64, 'base64')
-          if (buf.length < 4 || buf.readUInt32LE() !== 0x04034b50) {
-            return send(422, { ok: false, error: '宿主返回的不是有效 ZIP 角色包' })
-          }
-          const zipPath = join(tmpdir(), `${bridgeTempPrefix}rb-${randomUUID()}.zip`)
-          await writeFile(zipPath, buf)
-          return send(200, { ok: true, zipPath, size: buf.length, portraitRefs })
+        const entry = await findCharacter(active.characters, characterId)
+        if (response.destroyed) return
+        const metadata = { characterId, name: entry?.name,
+          portraitRefs: entry && includePortraitRefs !== false ? 头像槽引用(entry) : undefined }
+        if (!rawBytes) {
+          await new Promise(resolve => setImmediate(resolve))
+          if (response.destroyed) return
         }
-        return send(200, { ok: true, base64: b64 || rawBytes.toString('base64'), portraitRefs })
+        const bytes = rawBytes || Buffer.from(b64, 'base64')
+        if (bytes.length < 4 || bytes.length > maxArchiveBytes || bytes.readUInt32LE() !== 0x04034b50) {
+          return send(422, { ok: false, error: '宿主返回的不是有效 ZIP 角色包' })
+        }
+        if (asFile === true) {
+          const zipPath = join(tmpdir(), `${bridgeTempPrefix}rb-${randomUUID()}.zip`)
+          const discard = () => discardReadback(zipPath)
+          const file = await open(zipPath, 'wx', 0o600)
+          let offered = false
+          try {
+            try { await file.writeFile(bytes) } finally { await file.close() }
+            if (response.destroyed) return
+            response.once('close', () => { if (!response.writableFinished) void discard() })
+            // 回传路径后若工作台退出，仍需收走未被消费的归档。
+            readbackTemps.set(zipPath, setTimeout(discard, readbackTempLifetimeMs).unref())
+            send(200, { ok: true, zipPath, size: bytes.length, ...metadata })
+            offered = true
+          } finally {
+            if (!offered) await discard()
+          }
+          return
+        }
+        return send(200, { ok: true, base64: bytes.toString('base64'), ...metadata })
       }
       if (request.url === '/native-import') {
-        if (importing) return send(200, { ok: true, status: 'busy', error: '另一个角色包正在导入' })
-        importing = true
-        try {
-          const result = await importNativeArchive(active.characters, input, product)
-          return send(200, { ok: true, ...result })
-        } finally { importing = false }
+        const result = await importNativeArchive(active.characters, input, product, () => !response.destroyed)
+        return send(200, { ok: true, ...result })
       }
+      if (request.url !== '/characters' && request.url !== '/video') return send(404, { ok: false, error: '未知资产接口' })
       const characters = (await active.characters.list()).items
       if (request.url === '/characters') {
         return send(200, { ok: true, items: characters.map(({ id, name }) => ({ id, name })) })
       }
-      if (request.url !== '/video') return send(404, { ok: false, error: '未知资产接口' })
       const character = characters.find(item => item.id === input.characterId)
       if (!character || character.name !== input.expectedName) throw new Error('角色已变化，请重新选择')
       const bytes = Buffer.from(input.data, 'base64')
@@ -364,7 +425,12 @@ export function createAssetBridge({ assistantNative = null } = {}) {
       }
       const asset = await pending
       return send(200, { ok: true, asset, reference: 'asset://' + asset.id })
-    } catch (error) { send(400, { ok: false, error: error.message }) }
+    } catch (error) {
+      send(400, { ok: false, error: error.message })
+    } finally {
+      if (holdsNativeLock) nativeBusy = false
+      if (holdsVideoPermit) videoRequests -= 1
+    }
   })
   server.requestTimeout = 480000
   server.headersTimeout = 60000
@@ -386,6 +452,10 @@ export function createAssetBridge({ assistantNative = null } = {}) {
         })
       })
     },
-    stop() { server.close() },
+    stop() {
+      server.close()
+      server.closeAllConnections()
+      for (const zipPath of readbackTemps.keys()) void discardReadback(zipPath)
+    },
   }
 }
