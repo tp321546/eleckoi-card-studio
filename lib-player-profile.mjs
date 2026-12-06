@@ -9,10 +9,28 @@ export function 写入玩家角色说明库(卡, 建词条) {
   return 写入会话提示词条(卡, 建词条, { 前缀, 签名, 标题: '玩家角色说明', 模板 })
 }
 
+function 不重名根标题(entries, 基) {
+  const 占 = new Set()
+  for (const e of entries || []) {
+    if (!e || e.kind !== 'normal' || String(e.group_id || '') !== '') continue
+    占.add(String(e.title || '').trim().toLocaleLowerCase())
+  }
+  if (!占.has(String(基 || '').trim().toLocaleLowerCase())) return 基
+  for (let i = 2; ; i++) {
+    const 候 = 基 + '（' + i + '）'
+    if (!占.has(候.trim().toLocaleLowerCase())) return 候
+  }
+}
+
 export function 写入会话提示词条(卡, 建词条, { 前缀, 签名, 标题, 模板, 原生EJS = false }) {
   const 库 = JSON.parse(卡.setting_library)
   const 版本们 = 库.versions || []
-  const 自有 = 项 => typeof 项?.id === 'string' && 项.id.startsWith(前缀) && 项.agent_selection_hint === 签名
+  const 自有 = 项 => Boolean(项 && 项.agent_selection_hint === 签名 && (
+    (typeof 项.id === 'string' && 项.id.startsWith(前缀)) ||
+    项.title === 标题 ||
+    (typeof 项.title === 'string' && 项.title.startsWith(标题 + '（')) ||
+    (typeof 项.content === 'string' && 项.content.includes('【' + 前缀))
+  ))
   const 旧规则 = new Set()
   const 占用 = new Set()
   for (const 版本 of 版本们) {
@@ -21,7 +39,9 @@ export function 写入会话提示词条(卡, 建词条, { 前缀, 签名, 标�
       else 占用.add(项.id)
     }
   }
-  const 正则 = 卡.regex_rules.filter(项 => !(旧规则.has(项.id) && 项.name === 签名))
+  const 正则 = 卡.regex_rules.filter(项 => !(项.name === 签名 && (
+    旧规则.has(项.id) || (typeof 项.pattern === 'string' && 项.pattern.includes('【' + 前缀))
+  )))
   for (const 项 of 正则) if (项.id?.endsWith('-prompt')) 占用.add(项.id.slice(0, -7))
   if (!模板) {
     for (const 版本 of 版本们) 版本.entries = (版本.entries || []).filter(项 => !自有(项))
@@ -34,7 +54,8 @@ export function 写入会话提示词条(卡, 建词条, { 前缀, 签名, 标�
   const 标记 = '【' + id + '】'
   for (const 版本 of 版本们) {
     const 条目 = (版本.entries || []).filter(项 => !自有(项))
-    const 项 = 建词条({ id, title: 标题, body: 原生EJS ? 模板 : 标记, board: 'concept', sub: 'rule' }, 条目.length + 1, '')
+    const 题 = 不重名根标题(条目, 标题)
+    const 项 = 建词条({ id, title: 题, body: 原生EJS ? 模板 : 标记, board: 'concept', sub: 'rule' }, 条目.length + 1, '')
     条目.push({ ...项, agent_selection_hint: 签名, agent_read_strategy: 'normal',
       trigger_mode: 'always', position: 'instructions', insert_role: 'system', ...(原生EJS ? { kind: 'normal', content_mode: 'ejs' } : {}) })
     版本.entries = 条目

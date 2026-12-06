@@ -5296,7 +5296,7 @@ function settingLibrarySnapshot(characterId, 来源, op, 模组, 阶段启用 = 
       const 已占 = new Set(条目列表.map(项 => 项.id))
       let id = 'studio-gal-public-format'
       for (let i = 2; 已占.has(id); i++) id = 'studio-gal-public-format-' + i
-      return entryToCard({ id, title: '输出格式规定', board: 'concept', sub: 'rule', body: 正文, flags: ['always'], enabled: true },
+      return entryToCard({ id, title: 让重名标题(条目列表, '输出格式规定', ''), board: 'concept', sub: 'rule', body: 正文, flags: ['always'], enabled: true },
         条目列表.length + 1, '')
     }, 有换装)
   }

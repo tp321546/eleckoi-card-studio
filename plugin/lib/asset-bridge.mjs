@@ -187,17 +187,20 @@ async function importNativeArchive(characters, input, product, connected) {
     return { status: 'uncertain', error: error.message || '未收到角色导入回执' }
   }
   const ids = result?.importedCharacterIds
+  const failedMessages = result?.failedMessages
+  const failures = Array.isArray(failedMessages) ? failedMessages.map(item => item?.message || String(item)).filter(Boolean) : []
   if (!Array.isArray(ids) || ids.length !== 1 || typeof ids[0] !== 'string' || !ids[0]) {
-    return { status: 'uncertain', error: '宿主未返回唯一的已导入角色编号' }
+    if ((!Array.isArray(ids) || ids.length === 0) && failures.length) {
+      return rejected(failures.join('；'))
+    }
+    return { status: 'uncertain', error: failures.join('；') || '宿主未返回唯一的已导入角色编号' }
   }
   const characterId = ids[0]
   const warnings = Array.isArray(item.warnings) ? item.warnings : []
-  const failedMessages = result?.failedMessages
   const character = await findCharacter(characters, characterId)
   if (character && Array.isArray(failedMessages) && !failedMessages.length) {
     return { status: 'verified', characterId, name: character.name, warnings }
   }
-  const failures = Array.isArray(failedMessages) ? failedMessages.map(item => item?.message || String(item)).filter(Boolean) : []
   return { status: 'committed', characterId, name: character?.name, warnings,
     error: failures.join('；') || '已收到角色编号，尚未完整核实宿主导入结果' }
 }

@@ -60,13 +60,40 @@ export function 生效回复偏好(author = {}, player = {}) {
   }
 }
 
-function 载体数据(entry) {
-  if (entry?.title !== 载体标题 || entry.enabled !== false ||
-    !(entry.id === 载体前缀 || entry.id?.startsWith(载体前缀 + '-'))) return null
+function 载体头数据(entry) {
+  const raw = String(entry?.content ?? entry?.body ?? '').replace(/^\uFEFF/, '').trimStart()
+  const match = raw.match(/^<%# ([^\r\n]*?) %>/)
+  if (!match) return null
   try {
-    const data = JSON.parse(String(entry.content).match(/^<%# ([^\r\n]*?) %>/)?.[1] || '')
-    return data?.format === 载体前缀 ? 验证回复偏好(data) : null
+    const data = JSON.parse(match[1])
+    return data?.format === 载体前缀 ? data : null
   } catch { return null }
+}
+
+function 载体数据(entry) {
+  if (!entry || entry.enabled !== false) return null
+  const data = 载体头数据(entry)
+  if (!data) return null
+  try { return 验证回复偏好(data) } catch { return null }
+}
+
+function 是回复偏好载体(entry) {
+  if (!entry || typeof entry !== 'object') return false
+  if (载体头数据(entry)) return true
+  return entry.id === 载体前缀 || (typeof entry.id === 'string' && entry.id.startsWith(载体前缀 + '-'))
+}
+
+function 不重名载体标题(entries, baseTitle) {
+  const used = new Set()
+  for (const e of entries || []) {
+    if (!e || e.kind !== 'normal' || String(e.group_id || '') !== '') continue
+    used.add(String(e.title || '').trim().toLocaleLowerCase())
+  }
+  if (!used.has(baseTitle.trim().toLocaleLowerCase())) return baseTitle
+  for (let i = 2; ; i++) {
+    const candidate = baseTitle + '（' + i + '）'
+    if (!used.has(candidate.trim().toLocaleLowerCase())) return candidate
+  }
 }
 
 function 回复偏好载体(library) {
@@ -91,13 +118,14 @@ export function 读取代言EJS(library) {
 export function 写入回复偏好库(serialized, preferences, makeEntry, 训练家姓名 = false) {
   const library = JSON.parse(serialized)
   const versions = library.versions || []
-  const ids = new Set(versions.flatMap(version => version.entries.filter(entry => !载体数据(entry)).map(entry => entry.id)))
+  const ids = new Set(versions.flatMap(version => (version.entries || []).filter(entry => !是回复偏好载体(entry)).map(entry => entry.id)))
   let id = 载体前缀
   for (let i = 2; ids.has(id); i++) id = 载体前缀 + '-' + i
   for (const version of versions) {
-    version.entries = version.entries.filter(entry => !载体数据(entry))
+    version.entries = (version.entries || []).filter(entry => !是回复偏好载体(entry))
+    const title = 不重名载体标题(version.entries, 载体标题)
     version.entries.push(makeEntry({
-      id, title: 载体标题, board: 'concept', sub: 'rule', enabled: false,
+      id, title, board: 'concept', sub: 'rule', enabled: false,
       body: '<%# ' + JSON.stringify({ format: 载体前缀, ...preferences }) + ' %>\n' + 代言规则EJS(preferences[代言键], 训练家姓名),
       content: { mode: 'ejs', role: 'standard' },
     }, version.entries.length + 1, ''))

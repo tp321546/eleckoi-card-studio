@@ -3075,8 +3075,12 @@
       if (typeof api.settingLibrary?.current === 'function') {
         try {
           const library = await api.settingLibrary.current()
-          const carrier = library?.entries?.find(entry => entry.enabled === false &&
-            entry.title === '卡片回复偏好' && /^studio-reply-preferences-v1(?:-|$)/.test(entry.id))
+          const carrier = library?.entries?.find(entry => {
+            if (!entry || entry.enabled !== false) return false
+            const m = String(entry.content || '').match(/^<%# ([^\r\n]*?) %>/)
+            if (!m) return false
+            try { return JSON.parse(m[1])?.format === 'studio-reply-preferences-v1' } catch { return false }
+          })
           const data = JSON.parse(carrier?.content?.match(/^<%# ([^\r\n]*?) %>/)?.[1] || '{}')
           const range = data[字数键]
           作者字数 = 字数上下限(range?.最少, range?.最多)
