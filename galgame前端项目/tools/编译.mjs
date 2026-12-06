@@ -1410,15 +1410,24 @@ export function 剥离制卡期人物词条段(原文) {
     .replace(/\r?\n*### 人物词条与标签\r?\n[\s\S]*?【人物词条统一格式[\s\S]*?(?=\r?\n## |\r?\n### |$)/g, '')
     .trimEnd()
 }
-export function 整理Gal输出格式(原文) {
-  return 剥离制卡期人物词条段(原文).replace(/\n*<!-- gal:选项块:start -->\s*([\s\S]*?)\s*<!-- gal:选项块:end -->/g, (块, 段) => {
+export function 整理Gal输出格式(原文, 示例角色 = '', 含沈澄 = false) {
+  const 替换角 = String(示例角色 || '').trim() || '角色名'
+  let 文本 = 剥离制卡期人物词条段(原文)
+  if (!含沈澄) {
+    文本 = 文本
+      .replace(/<say\s+who="沈澄"/g, '<say who="' + 替换角 + '"')
+      .replace(/<narrate>沈澄摘下一侧耳机。<\/narrate>/g, '<narrate>' + 替换角 + '停下脚步，轻轻侧过头。</narrate>')
+      .replace(/【say\s+沈澄\s+/g, '【say ' + 替换角 + ' ')
+      .replace(/【narrate】沈澄摘下一侧耳机。【\/narrate】/g, '【narrate】' + 替换角 + '停下脚步，轻轻侧过头。【/narrate】')
+  }
+  return 文本.replace(/\n*<!-- gal:选项块:start -->\s*([\s\S]*?)\s*<!-- gal:选项块:end -->/g, (块, 段) => {
     if (段.startsWith('### 应用页 · galgame 选项块') && (段.includes('就把候选交给这块选项板') || 段.includes('正常 Gal 回复给三或四项本轮 AI 候选'))) return ''
     if (段.startsWith('正文末行写三或四个不同且当下可行的动作。') && 段.endsWith('@@O 行动一｜行动二｜行动三@@')) return ''
     return 块
   })
     .replace(/^(## 对话与立绘格式（say 协议 · 导图演出自动生成）\r?\n(?:\r?\n)*### 台词怎么写（每轮都照这个来）\r?\n)((?:(?:· [^\r\n]*| {2}【say[^\r\n]*|### 立绘怎么切)(?:\r?\n|$))+)/gm,
       (原, 小标题, 旧段) => 旧段.includes('格式：【say 角色 心情】')
-        ? 小标题 + globalThis.演出素材.台词怎么写行().join('\n') + '\n'
+        ? 小标题 + globalThis.演出素材.台词怎么写行(替换角).join('\n') + '\n'
         : 原)
     .replace(/^.*?。每条完整剧情回复在正文末行单独写（若用角色外层标签，写在其闭合标签之前） `@@O [^\r\n]*?(?=\r?$)/gm,
       行 => 行.slice(0, 行.indexOf('。每条完整剧情回复') + 1))
@@ -2355,8 +2364,20 @@ export function 编译(工程目录, 选项) {
     (故事图 || 图)?.普通剧情桥?.启用 === true)
   const 候选正文 = 候选.提示 + (图.模式 === 'galgame' && 信号提示 ? '\n' + Gal事件阅读提示('事件信号') : '')
   if (图.模式 === 'galgame') {
+    const 候选人物 = []
+    for (const 项 of 原始媒体?.条目 || []) {
+      if (项?.类别 === '立绘' && String(项.角色 || '').trim()) 候选人物.push(String(项.角色).trim())
+    }
+    for (const 项 of 词典 || []) {
+      if (项?.类别 === '立绘' && String(项.角色 || '').trim()) 候选人物.push(String(项.角色).trim())
+    }
+    for (const 节点 of 图?.节点 || []) {
+      for (const 人 of 节点?.人物 || []) if (String(人 || '').trim()) 候选人物.push(String(人).trim())
+    }
+    const 含沈澄 = 候选人物.includes('沈澄') || 条目们.some(t => String(t?.title || '').trim() === '沈澄')
+    const 示例角 = 候选人物[0] || ''
     for (const 词条 of 条目们) {
-      if (词条?.title === '输出格式规定' && 词条.content_mode === 'plain_text') 词条.content = 整理Gal输出格式(词条.content)
+      if (词条?.title === '输出格式规定' && 词条.content_mode === 'plain_text') 词条.content = 整理Gal输出格式(词条.content, 示例角, 含沈澄)
     }
   }
   if ((图.模式 === 'galgame' || 卡信息.每轮剧情候选 === true) &&

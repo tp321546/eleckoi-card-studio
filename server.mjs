@@ -5046,7 +5046,18 @@ function settingLibrarySnapshot(characterId, 来源, op, 模组, 阶段启用 = 
           .replace(/\r?\n*### 人物词条与标签\r?\n[\s\S]*?【人物词条统一格式[\s\S]*?(?=\r?\n## |\r?\n### |$)/g, '')
           .trimEnd()
         if (是Gal) {
-          entry.content = 整理Gal输出格式(entry.content)
+          const 登记人物 = []
+          for (const 项 of 工程媒体清单?.条目 || []) {
+            if (项?.类别 === '立绘' && String(项.角色 || '').trim()) 登记人物.push(String(项.角色).trim())
+          }
+          for (const 条 of 工程条目 || []) {
+            if (条?.board === 'entity' && ['person_main', 'person_minor'].includes(条.sub) && String(条.title || '').trim()) {
+              登记人物.push(String(条.title).trim().split(/[·・（(]/)[0].trim())
+            }
+          }
+          const 含沈澄 = 登记人物.includes('沈澄')
+          const 示例角 = 登记人物.find(Boolean) || ''
+          entry.content = 整理Gal输出格式(entry.content, 示例角, 含沈澄)
         }
         entry.content = entry.content
           .replace(/；选项【choice】…【\/choice】≤4 个、每个 ≤20 字。/g, '。')
