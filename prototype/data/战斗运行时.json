@@ -1,16 +1,16 @@
 {
- "指纹": "48d6d901ee88",
- "程序版本": "c72ad67c18a1a72ace7f55ff5b7753fd7bc2ace09722776426c8d64fffedffb6",
+ "指纹": "bd2df240f845",
+ "程序版本": "6a76dd4f9cd22762598e7e40471bd5c9c923809963495370db4172da827676ad",
  "程序依赖": [
   {
    "路径": "prototype/战斗页.js",
-   "sha256": "485aafd8cbc2063928b853d8291346a04da9b1d4febd282299a06d369fac4452"
+   "sha256": "586ac4a5b95ab2fcf96faebaa90678e486b68f0121d82723f5470cbca62593ef"
   }
  ],
  "文件": [
   {
    "路径": "prototype/战斗程序版本.js",
-   "哈希": "4bfb2aff8efb"
+   "哈希": "fa957e854f5a"
   },
   {
    "路径": "prototype/战斗模组判据.js",
@@ -102,7 +102,7 @@
   },
   {
    "路径": "prototype/战斗移动布局.js",
-   "哈希": "f97914cedab8"
+   "哈希": "a3689143f13f"
   },
   {
    "路径": "prototype/普通剧情桥.js",
@@ -138,7 +138,7 @@
   },
   {
    "路径": "prototype/宝可梦开局配置.js",
-   "哈希": "1dc378a68361"
+   "哈希": "8fde800905c2"
   },
   {
    "路径": "prototype/宝可梦称呼.js",
@@ -234,7 +234,7 @@
   },
   {
    "路径": "prototype/宝可梦-御三家.js",
-   "哈希": "03a9fb8baeae"
+   "哈希": "6c52775c7a0a"
   },
   {
    "路径": "prototype/回合计.js",
@@ -366,7 +366,11 @@
   },
   {
    "路径": "prototype/道馆战.js",
-   "哈希": "3f82793c6b64"
+   "哈希": "f0301ba8b46b"
+  },
+  {
+   "路径": "prototype/宝可梦赛事.js",
+   "哈希": "dae7539f5de8"
   },
   {
    "路径": "prototype/宝可梦图鉴进度.js",
@@ -454,23 +458,23 @@
   },
   {
    "路径": "prototype/原著地区.js",
-   "哈希": "49eaa35ba365"
+   "哈希": "7ef81c088e4b"
   },
   {
    "路径": "prototype/原著地区2.js",
-   "哈希": "4fccdfbe3817"
+   "哈希": "390482a4bb63"
   },
   {
    "路径": "prototype/原著地区3.js",
-   "哈希": "626bdea37c72"
+   "哈希": "526d7dede521"
   },
   {
    "路径": "prototype/原著人物.js",
-   "哈希": "d5965c27df8e"
+   "哈希": "ad465ce05195"
   },
   {
    "路径": "prototype/NPC档案.js",
-   "哈希": "1df065ecbc4a"
+   "哈希": "5adeb8dff98e"
   },
   {
    "路径": "prototype/实力档.js",
@@ -534,7 +538,7 @@
   },
   {
    "路径": "prototype/宝可梦卡.js",
-   "哈希": "dc766efbf068"
+   "哈希": "e38a35552ceb"
   },
   {
    "路径": "prototype/战斗包.js",

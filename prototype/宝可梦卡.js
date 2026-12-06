@@ -1975,7 +1975,7 @@
 
     /* `战利` = 剧情里拿到/丢掉的东西（`战利_档`）。只给**我方** ——
        敌人的存档和玩家的不是一份，硬塞会变成「敌人也用你的剑」。 */
-    var 开战Mod = o.Mod || (根.CARDINFO && 根.CARDINFO.战斗模组 && 根.CARDINFO.战斗模组.mod) || {};
+    var 开战Mod = o.Mod || o.mod || (根.CARDINFO && 根.CARDINFO.战斗模组 && 根.CARDINFO.战斗模组.mod) || {};
     var 原我队=o.队伍 || (o.卡 && o.卡.队伍) || [],原敌队=o.敌方队 || (o.敌 ? [o.敌] : []);
     var 亲密玩法=玩法;
     if(亲密玩法==='pokemon')try{var 亲密设=o.亲密预设!=null?o.亲密预设:根.CARDINFO && 根.CARDINFO.战斗模组 && 根.CARDINFO.战斗模组.亲密预设;原我队=初始化个体亲密(原我队,亲密设);原敌队=初始化个体亲密(原敌队,亲密设);}catch(e){return {错:'伙伴亲密初始化失败：'+e.message};}
@@ -2116,7 +2116,7 @@
         Object.assign(建选项,(显式果 && 显式果.选项) || {});
       }
       // 当次调用的显式参数仍有效；旧卡上缓存的选项不能反向开启已关闭Mod。
-      ['血量倍','经验倍','敌伤倍'].forEach(function(k){if(Object.prototype.hasOwnProperty.call(o,k))建选项[k]=o[k];});
+      ['血量倍','经验倍','敌伤倍','神兽越限','招式上限'].forEach(function(k){if(Object.prototype.hasOwnProperty.call(o,k))建选项[k]=o[k];});
     }
     // 包适配器只负责上述单位/招式/规则翻译；引擎实际消费规则包，不能再携带整份冗余查表适配器。
     delete 建选项.包;

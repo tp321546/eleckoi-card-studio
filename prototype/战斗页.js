@@ -5021,9 +5021,28 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       const n = Number(草稿.训练家等级 || 项?.规则?.默认训练家等级 || 1);
       return Number.isInteger(n) && n >= 1 && n <= 8 ? n : 1;
     };
+    const 能力表 = D.配置?.出生能力表 || [
+      { 值: '无', 名: '普通人（无特殊异能）', 简: '凭战术与羁绊一步步成长' },
+      { 值: '波导', 名: '波导之力', 简: '共鸣波导，全队防御与特防基础 +1 阶' },
+      { 值: '超能', 名: '超能力者', 简: '精神念力感通，全队特攻与特防基础 +1 阶' },
+      { 值: '常磐', 名: '常磐之力', 简: '森林亲和治愈，全队攻击与特攻基础 +1 阶' }
+    ];
+    const 可选Mod表 = D.配置?.玩家可选Mod表 || [];
+    function 确保Mod草稿() {
+      if (!草稿.Mod || typeof 草稿.Mod !== 'object') {
+        const 初 = D.配置?.默认玩家Mod ? D.配置.默认玩家Mod(D.卡Mod) : { 开启: {}, 参数: {} };
+        草稿.Mod = Object.assign({}, 初.开启 || {});
+        草稿.Mod参数 = JSON.parse(JSON.stringify(初.参数 || {}));
+      }
+      if (!草稿.Mod参数 || typeof 草稿.Mod参数 !== 'object') 草稿.Mod参数 = {};
+    }
     const 当前难度名 = 项 => {
       const s = String(草稿.难度 || 项?.规则?.默认难度 || '普通').trim();
       return 难度表.some(d => d.名 === s) ? s : '普通';
+    };
+    const 当前出生能力 = () => {
+      const s = String(草稿.出生能力 || '无').trim();
+      return 能力表.some(a => a.值 === s) ? s : '无';
     };
     const 原始相同 = (账, 项) => !!项 && Object.keys(项.初值).every(k =>
       配置键.has(k) || JSON.stringify(账[k]) === JSON.stringify(项.初值[k])
@@ -5078,8 +5097,8 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       盒.innerHTML = 画搭档检验(项);
       const 级提 = 面板.querySelector('#pk-rank-preview');
       if (级提) {
-        const 联 = 联动物(当前训练家级(项));
-        级提.textContent = '训练家：' + 联.境界 + '（Lv.' + 联.等级 + '） · 初始伙伴：Lv.' + 联.初始伙伴等级 + ' · 可命令上限：Lv.' + 联.可命令等级;
+        const 联 = 联动物(当前训练家级(项)), 选能 = 当前出生能力();
+        级提.textContent = '训练家：' + 联.境界 + '（Lv.' + 联.等级 + '） · 初始伙伴：Lv.' + 联.初始伙伴等级 + ' · 可命令上限：Lv.' + 联.可命令等级 + ' · 天赋：' + (选能 === '无' ? '普通人' : (选能 + '之力'));
       }
     }
     function 渲染() {
@@ -5141,25 +5160,47 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
           const 必填 = 设置.方式 === '必填';
           return '<label class="' + 跨列 + '"><span>' + 标题 + (必填 ? '（必填）' : '') + '</span>' + 控件 + '</label>';
         }).join('') + '</div></div>';
-        // 3. 训练家等级与境界
+        确保Mod草稿();
+        // 3. 训练家等级、境界与天赋
         const 序号三 = 是自选 ? '三' : '二';
         if (项.规则?.允许训练家等级 !== false) {
-          内容 += '<div class="pk-open-sec"><div class="pk-open-sec-t"><span>' + 序号三 + '、训练家初始等级 / 境界</span><small>决定初始身份与伙伴起跑等级</small></div>' +
-            '<select data-pk-start-field="训练家等级">' + 境界表.map(t =>
+          const 选能 = 当前出生能力();
+          内容 += '<div class="pk-open-sec"><div class="pk-open-sec-t"><span>' + 序号三 + '、训练家初始境界与特殊天赋</span><small>决定起跑身份、可命令上限与天赋能力</small></div>' +
+            '<div class="pk-open-grid2"><label><span>初始境界 / 等级</span><select data-pk-start-field="训练家等级">' + 境界表.map(t =>
               '<option value="' + t.等级 + '"' + (t.等级 === 联.等级 ? ' selected' : '') + '>Lv.' + t.等级 + ' · ' + D.逃(t.境界) +
-              '训练家（初始伙伴 Lv.' + t.初始伙伴等级 + ' · 可命令 Lv.' + t.可命令等级 + '）</option>'
-            ).join('') + '</select>' +
-            '<div id="pk-rank-preview" class="pk-rank-preview">训练家：' + D.逃(联.境界) + '（Lv.' + 联.等级 + '） · 初始伙伴：Lv.' + 联.初始伙伴等级 + ' · 可命令上限：Lv.' + 联.可命令等级 + '</div></div>';
+              '（伙伴 Lv.' + t.初始伙伴等级 + ' · 可命令 Lv.' + t.可命令等级 + '）</option>'
+            ).join('') + '</select></label>' +
+            '<label><span>训练家天赋能力</span><select data-pk-start-field="出生能力">' + 能力表.map(a =>
+              '<option value="' + D.逃(a.值) + '"' + (a.值 === 选能 ? ' selected' : '') + '>' + D.逃(a.名) + '</option>'
+            ).join('') + '</select></label></div>' +
+            '<div id="pk-rank-preview" class="pk-rank-preview">训练家：' + D.逃(联.境界) + '（Lv.' + 联.等级 + '） · 初始伙伴：Lv.' + 联.初始伙伴等级 + ' · 可命令上限：Lv.' + 联.可命令等级 + ' · 天赋：' + D.逃(选能 === '无' ? '普通人' : (选能 + '之力')) + '</div></div>';
         }
         // 4. 难度选择
         if (项.规则?.允许难度 !== false) {
           const 序四 = 项.规则?.允许训练家等级 !== false ? (是自选 ? '四' : '三') : 序号三;
           const 选难 = 当前难度名(项);
-          内容 += '<div class="pk-open-sec"><div class="pk-open-sec-t"><span>' + 序四 + '、旅途难度（实时影响后续敌人）</span><small>调整敌方等级、血量、攻击与经验</small></div>' +
+          内容 += '<div class="pk-open-sec"><div class="pk-open-sec-t"><span>' + 序四 + '、旅途难度（道馆/联盟固定阶梯 · 劲敌动态追赶）</span><small>1v1单打轮换 · 局内可随时调整</small></div>' +
             '<div class="pk-diff-grid">' + 难度表.map(d =>
               '<button type="button" class="pk-diff-card' + (选难 === d.名 ? ' on' : '') + '" data-pk-diff="' + D.逃(d.名) + '">' +
               '<b>' + D.逃(d.名) + '</b><small>' + D.逃(d.简) + '</small></button>'
             ).join('') + '</div></div>';
+        }
+        // 5. 附加玩法 Mod 自选
+        if (可选Mod表.length && 项.规则?.允许Mod !== false) {
+          const 序五 = 是自选 ? '五' : '四';
+          const 开数 = 可选Mod表.filter(m => 草稿.Mod[m.id] === true).length;
+          内容 += '<div class="pk-open-sec"><div class="pk-open-sec-t"><span>' + 序五 + '、附加玩法 Mod 自选（已启用 ' + 开数 + '/' + 可选Mod表.length + '）</span><small>开局与旅途中均可自由开关</small></div>' +
+            '<div class="pk-mod-grid">' + 可选Mod表.map(m => {
+              const 开 = 草稿.Mod[m.id] === true;
+              const 现参 = m.参数键 ? Number(草稿.Mod参数?.[m.id]?.[m.参数键] ?? m.默认参) : null;
+              const 档条 = (开 && m.参数键 && Array.isArray(m.档位)) ? ('<div class="pk-mod-pars"><span>' + D.逃(m.参数名) + '：</span>' + m.档位.map(v =>
+                '<button type="button" class="pk-mod-par' + (现参 === v ? ' on' : '') + '" data-pk-mod-par="' + D.逃(m.id) + ':' + D.逃(m.参数键) + ':' + v + '">' + (m.参数键 === '每级' ? ('+' + Math.round(v * 100) + '%') : ('×' + v)) + '</button>'
+              ).join('') + '</div>') : '';
+              return '<div class="pk-mod-card' + (开 ? ' on' : '') + '">' +
+                '<button type="button" class="pk-mod-toggle" data-pk-mod-toggle="' + D.逃(m.id) + '" aria-pressed="' + (开 ? 'true' : 'false') + '">' +
+                '<span class="pk-mod-head"><b>' + D.逃(m.名) + '</b><em class="pk-mod-pill">' + (开 ? '已开启' : '关闭') + '</em></span>' +
+                '<small>' + D.逃(m.简) + '</small></button>' + 档条 + '</div>';
+            }).join('') + '</div></div>';
         }
         内容 += '<button type="submit" class="bt-btn pk-open-go">' + (是自选 ? '确认登记 · 与伙伴踏上旅途' : '开始旅程') + '</button>';
       }
@@ -5180,6 +5221,11 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       if (!键) return;
       if (键 === '训练家等级') {
         草稿.训练家等级 = Number(ev.target.value) || 1;
+        刷搭档反馈();
+        return;
+      }
+      if (键 === '出生能力') {
+        草稿.出生能力 = String(ev.target.value || '无');
         刷搭档反馈();
         return;
       }
@@ -5285,12 +5331,17 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
           if ((项.规则?.队伍 === '空队' || 是自选) && (项.初值.队伍_档 !== '[]' || 项.初值.盒子_档 !== '[]')) {
             throw Error('此开局未配置正式初始空队，请联系作者');
           }
+          确保Mod草稿();
+          const 选能 = 当前出生能力();
           const 配置 = {
             开场ID: 项.id, 玩家,
             初始搭档: 选图 ? (选图.名 || 选图.原名) : '',
             训练家等级: 项.规则?.允许训练家等级 !== false ? 联.等级 : 0,
             训练家境界: 项.规则?.允许训练家等级 !== false ? 联.境界 : '',
-            难度: 选难
+            出生能力: 选能,
+            难度: 选难,
+            Mod: Object.assign({}, 草稿.Mod || {}),
+            Mod参数: JSON.parse(JSON.stringify(草稿.Mod参数 || {}))
           };
           if (D.声明.includes('玩家角色说明')) 补.玩家角色说明 = 玩家.自述;
           Object.assign(补, D.配置.补丁(配置, {会话ID: 号}));
@@ -5305,7 +5356,8 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
                 训账 = { 版本: 1, 域: (默认配 && 默认配.域) || 'pokemon-journey', 玩家: { id: 'player', 等级: 1, 能力: [], 境界: '新手' }, 人物: [] };
               }
               const 旧能 = Array.isArray(训账.玩家?.能力) ? 训账.玩家.能力.slice() : [];
-              训账.玩家 = { id: 'player', 等级: 联.等级, 能力: 旧能, 境界: 联.境界 };
+              const 新能 = (选能 && 选能 !== '无') ? Array.from(new Set([选能].concat(旧能))) : 旧能;
+              训账.玩家 = { id: 'player', 等级: 联.等级, 能力: 新能, 境界: 联.境界 };
               补.训练家_档 = JSON.stringify(训账);
             }
           }
@@ -5393,6 +5445,24 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       if (选难) {
         草稿.难度 = 选难.getAttribute('data-pk-diff') || '普通';
         面板.querySelectorAll('[data-pk-diff]').forEach(b => b.classList.toggle('on', b.getAttribute('data-pk-diff') === 草稿.难度));
+        return;
+      }
+      const 切Mod = ev.target.closest?.('[data-pk-mod-toggle]');
+      if (切Mod) {
+        确保Mod草稿();
+        const id = 切Mod.getAttribute('data-pk-mod-toggle');
+        if (id) { 草稿.Mod[id] = !草稿.Mod[id]; 渲染(); }
+        return;
+      }
+      const 调Mod参 = ev.target.closest?.('[data-pk-mod-par]');
+      if (调Mod参) {
+        确保Mod草稿();
+        const [id, k, vStr] = String(调Mod参.getAttribute('data-pk-mod-par') || '').split(':');
+        const v = Number(vStr);
+        if (id && k && Number.isFinite(v)) {
+          草稿.Mod参数[id] = Object.assign({}, 草稿.Mod参数[id] || {}, { [k]: v });
+          渲染();
+        }
         return;
       }
       const 选宠 = ev.target.closest?.('[data-pk-pick-mon]');
@@ -5677,7 +5747,7 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       宝可梦 ? '<div class="bt-shell" id="bt-shell" data-bt-template="' + 宝可梦 + '">' : '<div class="bt-shell" id="bt-shell">',
       宝可梦 ? '<section id="bt-opening" aria-label="宝可梦开局" hidden></section>' : '',
       宝可梦 ? '<section class="bt-chat-frame"><div class="bt-view-bar"><span class="bt-view-caption">旅途与对战</span><span id="bt-pk-travel-bond"></span><span id="bt-capture-result" role="status" hidden></span><button type="button" id="bt-card-fullscreen" class="bt-view-button" aria-pressed="false">全屏</button></div>' : '',
-      宝可梦 ? '<section id="bt-post-battle" aria-label="战后收获" aria-live="polite" hidden></section>' : '',
+      宝可梦 ? '<section id="bt-vs-banner" class="bt-vs-banner" aria-live="polite" hidden></section><section id="bt-post-battle" aria-label="战后收获" aria-live="polite" hidden></section>' : '',
       '<div class="bt-chat" id="bt-chat"></div>',
       宝可梦 ? '</section>' : '',
       '<div class="bt-wrap" id="bt-root">',
@@ -5997,6 +6067,7 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
     function flags(新场){
       if(D.模式()!=='pokemon')return null;
       var p=D.页(),active=!新场&&p.态&&!p.态.结束,m=active?p.态.选项.mod配置:D.模型().mod;
+      if(!active && typeof 宝可梦开局配置!=='undefined' && 宝可梦开局配置.合成生效Mod)try{var rc=p&&p.账&&p.账['宝可梦_开局配置'];var pc=rc?JSON.parse(String(rc)):null;if(pc)m=宝可梦开局配置.合成生效Mod(m,pc);}catch(e){}
       var c=active?D.Mod.规范本场快照(m):D.Mod.规范配置(m||{}),l=c.开启.mod_trainer_level===true,a=c.开启.mod_trainer_trait===true;
       return {等级开启:l,能力开启:a};
     }
@@ -8365,7 +8436,7 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "}",
   /* R5：K 没写等级时用的**程序默认**：先看本场登记遭遇的敌方配置，再看卡内敌方配置。
      两处都没有才让 开战协议 用它的 50 兜底 —— 任何情况下都不回落到玩家等级。 */
-  "function 敌等级默认() { const 级=(列)=>{const u=Array.isArray(列)?列.filter(x=>x && Number.isInteger(Number(x.等级)) && Number(x.等级)>0)[0]:null;return u?Math.round(Number(u.等级)):0;}; let v=0; try{const e=登记遭遇表()[0];v=级(e && e.敌方队);}catch(err){} if(!v)v=级(预填敌数据); return v; }",
+  "function 敌等级默认(开项) { if(开项 && 开项.敌训境 && typeof 宝可梦赛事!=='undefined' && 宝可梦赛事.境界转固定等级){ const rk=宝可梦赛事.境界转固定等级(开项.敌训境); if(rk>0)return rk; } const 级=(列)=>{const u=Array.isArray(列)?列.filter(x=>x && Number.isInteger(Number(x.等级)) && Number(x.等级)>0)[0]:null;return u?Math.round(Number(u.等级)):0;}; let v=0; try{const e=登记遭遇表()[0];v=级(e && e.敌方队);}catch(err){} if(!v)v=级(预填敌数据); return v || 16; }",
       "function 奖励规则() { const c=奖励配置预填 || 本卡模组().奖励配置; return typeof 宝可梦奖励 !== 'undefined' ? 宝可梦奖励.配置(c,typeof 宝可梦数据!=='undefined' && 宝可梦数据.馈赠 && 宝可梦数据.馈赠.神兽) : c || null; }",
       "function 打开登记遭遇() {",
       "  if(!允许自由挑战菜单())return;",
@@ -8407,8 +8478,141 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "function 打开关键库存() {",
       "  const v=收藏库存投影(); v.战中=在战斗(); if(v.战中)v.条目.forEach(function(t){t.可使用=false;t.锁定原因='战斗中不能更改携带或资格';}); 信息框(\"关键道具与资格\",宝可梦资料界面.关键库存(v));",
       "}",
-      "function 徽章投影() { return 宝可梦收藏.徽章({配置:奖励规则(),账:页.账 && 页.账[\"宝可梦_奖励账\"],总数:页.账 && 页.账[\"训练家_徽章\"]}); }",
-       "function 打开徽章() { 信息框(\"旅行徽章\",宝可梦资料界面.徽章(徽章投影())); }",
+      "function 徽章投影() { const 基础=宝可梦收藏.徽章({配置:奖励规则(),账:页.账 && 页.账[\"宝可梦_奖励账\"],总数:页.账 && 页.账[\"训练家_徽章\"]}); if(typeof 宝可梦赛事!=='undefined' && 宝可梦赛事.读进度){ const p=宝可梦赛事.读进度(页.账 && 页.账['宝可梦_奖励账'], 页.账 && 页.账['训练家_徽章']); if(p.总徽章>基础.总数)基础.总数=p.总徽章; } return 基础; }",
+      "function 打开徽章(默认栏,默认区) { 打开赛事殿堂(默认栏 || 'gyms', 默认区); }",
+      "function 打开赛事殿堂(分栏,指定区) {",
+      "  if(typeof 宝可梦赛事==='undefined' || typeof 原著人物==='undefined'){ 信息框('旅行徽章',宝可梦资料界面.徽章(徽章投影())); return; }",
+      "  const tab = ['gyms','league','masters8'].includes(分栏) ? 分栏 : (页.赛事面板栏 || 'gyms');",
+      "  页.赛事面板栏 = tab;",
+      "  const 进 = 宝可梦赛事.读进度(页.账 && 页.账['宝可梦_奖励账'], 页.账 && 页.账['训练家_徽章']);",
+      "  const 全区 = 原著人物.全部();",
+      "  const 当前区名 = 指定区 || 页.赛事选中区 || (全区[0] && 全区[0].名) || '关都';",
+      "  页.赛事选中区 = 当前区名;",
+      "  const 区 = 原著人物.地区(当前区名) || 全区[0];",
+      "  const 战忙 = 在战斗() || 页.日常发送忙 || 页.开战忙;",
+      "  const 头衔 = 进.赛.八大师.世界君主 ? '🏆 现任宝可梦世界君主（Monarch）' : (进.已冠地区.length ? ('👑 ' + 进.已冠地区.join('·') + ' 联盟冠军') : ('✦ 旅途挑战者 · 总徽章 ' + 进.总徽章 + ' 枚'));",
+      "  let html = '<div class=\"pk-tour-wrap\"><div class=\"pk-tour-banner\"><b>' + 逃(头衔) + '</b><small>全赛事严格采用 1v1 单打轮换制 · 非劲敌固定等级阶梯</small></div>';",
+      "  html += '<div class=\"pk-tour-tabs\" role=\"tablist\">' +",
+      "    [['gyms','🏅 九地区道馆 ('+进.总徽章+')'],['league','👑 地区联盟赛'],['masters8','🏆 八大师锦标赛']].map(([k,t])=>'<button type=\"button\" class=\"pk-tour-tab'+(tab===k?' on':'')+'\" data-pk-tour-tab=\"'+k+'\">'+逃(t)+'</button>').join('') + '</div>';",
+      "  if (tab === 'gyms' && 区) {",
+      "    const 本区明细 = 进.赛.徽章明细[区.名] || [];",
+      "    html += '<div class=\"pk-reg-pills\">' + 全区.map(r => { const cnt=(进.赛.徽章明细[r.名]||[]).length; return '<button type=\"button\" class=\"pk-reg-pill'+(r.名===区.名?' on':'')+'\" data-pk-tour-reg=\"'+逃(r.名)+'\">'+逃(r.名)+' <small>'+cnt+'/8</small></button>'; }).join('') + '</div>';",
+      "    const 下馆规 = typeof 道馆战!=='undefined' ? 道馆战.规则(Math.min(7, 本区明细.length)) : {馆主等级:10,馆主数量:2};",
+      "    html += '<p class=\"pk-tour-sub\"><b>' + 逃(区.名) + '道馆巡礼（已获 ' + 本区明细.length + '/8 枚）</b> · 下一馆基准：Lv.' + 下馆规.馆主等级 + '~' + Math.min(60, 下馆规.馆主等级+2) + '（出战 ' + 下馆规.馆主数量 + ' 只 · 1v1单打）</p>';",
+      "    html += '<div class=\"pk-gym-grid\">' + (区.馆 || []).map((g, idx) => {",
+      "      const 已得 = 本区明细.some(x => x.馆主 === g.名 || x.序号 === idx + 1);",
+      "      const 徽名 = g.徽章 || (g.镇 + '徽章');",
+      "      return '<article class=\"pk-gym-card'+(已得?' done':'')+'\">' +",
+      "        '<div class=\"pk-gym-top\"><span class=\"pk-gym-badge\">'+(已得?'✦ ':'○ ')+逃(徽名)+'</span><span class=\"bt-type-tag\" data-pk-type=\"'+逃(g.系)+'\">'+逃(g.系)+'</span></div>' +",
+      "        '<b>' + 逃(g.镇) + ' · 馆主 ' + 逃(g.名) + '</b>' +",
+      "        '<small>代表伙伴：' + 逃((g.队 || []).join(' / ')) + '</small>' +",
+      "        '<button type=\"button\" class=\"bt-btn pk-tour-act\" data-pk-tour-fight=\"gym|'+逃(区.名)+'|'+逃(g.名)+'|'+idx+'\"'+(战忙?' disabled':'')+'>' + (已得 ? '再次切磋' : '前往挑战道馆') + '</button></article>';",
+      "    }).join('') + '</div>';",
+      "  } else if (tab === 'league' && 区) {",
+      "    html += '<div class=\"pk-reg-pills\">' + 全区.map(r => { const crowned=进.已冠地区.includes(r.名); return '<button type=\"button\" class=\"pk-reg-pill'+(r.名===区.名?' on':'')+'\" data-pk-tour-reg=\"'+逃(r.名)+'\">'+(crowned?'👑 ':'')+逃(r.名)+'</button>'; }).join('') + '</div>';",
+      "    const 够格 = 宝可梦赛事.可战联盟(进, 区.名);",
+      "    const 已冠 = 进.已冠地区.includes(区.名);",
+      "    const 联进 = 进.赛.联盟进度[区.名] || { 轮次: 0, 已胜: [] };",
+      "    const 阶梯 = 宝可梦赛事.地区联盟对手列(区.id);",
+      "    html += '<div class=\"pk-league-box\"><div class=\"pk-league-head\"><b>' + 逃(区.大会 || (区.名 + '联盟大会')) + '</b>' +",
+      "      '<span class=\"pk-qual-pill '+(够格?'ok':'lock')+'\">' + (已冠 ? '👑 已加冕冠军（可卫冕重赛）' : (够格 ? '✓ 已集满8枚徽章 · 可正式参战' : ('需集齐8枚徽章（当前本区 ' + 宝可梦赛事.地区徽章数(进, 区.名) + '/8，总计 ' + 进.总徽章 + '）'))) + '</span></div>';",
+      "    html += '<div class=\"pk-league-ladder\">' + 阶梯.map((st, idx) => {",
+      "      const 已过 = idx < (联进.轮次 || 0) || 已冠;",
+      "      const 当前战 = 够格 && idx === (联进.轮次 || 0);",
+      "      return '<div class=\"pk-step-card'+(当前战?' cur':'')+(已过?' won':'')+'\">' +",
+      "        '<div><span class=\"pk-step-tag\">' + 逃(st.阶段) + '</span> <b>' + 逃(st.名) + '</b> <small>（' + 逃(st.系) + ' · Lv.' + st.等级 + '~' + st.王牌级 + ' · ' + st.数量 + '只 · 王牌 ' + 逃(st.王牌) + '）</small></div>' +",
+      "        (当前战 ? ('<button type=\"button\" class=\"bt-btn bt-btn-p pk-tour-act\" data-pk-tour-fight=\"league|'+逃(区.名)+'|'+逃(st.名)+'|'+idx+'\"'+(战忙?' disabled':'')+'>'+(st.是冠军战?'发起冠军决战':'迎战本轮')+'</button>') : ('<span class=\"pk-step-st\">'+(已过?'✓ 已突破':'待解锁')+'</span>')) + '</div>';",
+      "    }).join('') + '</div></div>';",
+      "  } else {",
+      "    const m8 = 进.赛.八大师;",
+      "    const 解锁 = 进.八大师已解锁;",
+      "    html += '<div class=\"pk-m8-hero\"><b>🏆 宝可梦世界锦标赛 · 八大师淘汰赛（Masters Eight）</b>' +",
+      "      '<p>宫门竞技场最高舞台！获得任一地区联盟大会冠军后，你将作为<b>新晋第八席大师（代替小智席位）</b>，与全球七位最强冠军展开 1v1 单打淘汰决战！</p>' +",
+      "      '<span class=\"pk-qual-pill '+(解锁?'ok':'lock')+'\">' + (m8.世界君主 ? ('🏆 已加冕世界君主 · 卫冕 ' + (m8.卫冕胜场 || 0) + ' 场') : (解锁 ? '✓ 已获参赛资格 · 第8席入围' : '🔒 夺得任意地区联盟冠军后解锁')) + '</span></div>';",
+      "    const 轮 = Number(m8.当前轮 || 0);",
+      "    const 八强候 = ['大吾','艾岚','艾莉丝'], 半决候 = ['竹兰','卡露妮','阿渡'];",
+      "    const 选八 = 八强候.includes(页.选八强对手) ? 页.选八强对手 : (m8.八强对手 || '大吾');",
+      "    const 选半 = 半决候.includes(页.选半决对手) ? 页.选半决对手 : (m8.半决赛对手 || '竹兰');",
+      "    html += '<div class=\"pk-m8-stages\">' +",
+      "      '<div class=\"pk-step-card'+(解锁&&轮===0?' cur':'')+(轮>0?' won':'')+'\"><div><span class=\"pk-step-tag\">第一轮 · 八强赛（3v3 单打）</span> <b>对手：' + 逃(选八) + '</b> <small>Lv.83~87</small>' +",
+      "      (解锁&&轮===0 ? ('<div class=\"pk-m8-picks\">抽签对手：'+八强候.map(n=>'<button type=\"button\" class=\"pk-mod-par'+(选八===n?' on':'')+'\" data-pk-m8-pick=\"0:'+逃(n)+'\">'+逃(n)+'</button>').join('')+'</div>') : '') + '</div>' +",
+      "      (解锁&&轮===0 ? '<button type=\"button\" class=\"bt-btn bt-btn-p pk-tour-act\" data-pk-tour-fight=\"masters8|伽勒尔|'+逃(选八)+'|0\"'+(战忙?' disabled':'')+'>开启八强战</button>' : '<span class=\"pk-step-st\">'+(轮>0?'✓ 已晋级':'待开启')+'</span>') + '</div>' +",
+      "      '<div class=\"pk-step-card'+(解锁&&轮===1?' cur':'')+(轮>1?' won':'')+'\"><div><span class=\"pk-step-tag\">第二轮 · 半决赛（6v6 满编单打）</span> <b>对手：' + 逃(选半) + '</b> <small>Lv.84~88</small>' +",
+      "      (解锁&&轮===1 ? ('<div class=\"pk-m8-picks\">半决赛对手：'+半决候.map(n=>'<button type=\"button\" class=\"pk-mod-par'+(选半===n?' on':'')+'\" data-pk-m8-pick=\"1:'+逃(n)+'\">'+逃(n)+'</button>').join('')+'</div>') : '') + '</div>' +",
+      "      (解锁&&轮===1 ? '<button type=\"button\" class=\"bt-btn bt-btn-p pk-tour-act\" data-pk-tour-fight=\"masters8|伽勒尔|'+逃(选半)+'|1\"'+(战忙?' disabled':'')+'>开启半决赛</button>' : '<span class=\"pk-step-st\">'+(轮>1?'✓ 已晋级':'待晋级')+'</span>') + '</div>' +",
+      "      '<div class=\"pk-step-card'+(解锁&&轮===2?' cur':'')+(m8.世界君主?' won':'')+'\"><div><span class=\"pk-step-tag\">最终轮 · 世界总决赛（6v6 巅峰单打）</span> <b>不败君主 · 丹帝</b> <small>Lv.88~90 · 超极巨喷火龙</small></div>' +",
+      "      (解锁&&轮===2 ? '<button type=\"button\" class=\"bt-btn bt-btn-p pk-tour-act\" data-pk-tour-fight=\"masters8|伽勒尔|丹帝|2\"'+(战忙?' disabled':'')+'>挑战世界君主丹帝</button>' : '<span class=\"pk-step-st\">'+(m8.世界君主?'🏆 已登顶世界君主':'待晋级')+'</span>') + '</div></div>';",
+      "    html += '<h4 class=\"pk-m8-list-t\">八大师荣耀席位榜（第8席：' + 逃(String(页.账?.['训练家_名'] || '你')) + '）</h4><div class=\"pk-gym-grid\">' + 宝可梦赛事.八大师表.map(x => {",
+      "      const 胜过 = (m8.已胜 || []).includes(x.名);",
+      "      return '<article class=\"pk-gym-card'+(胜过?' done':'')+'\">' +",
+      "        '<div class=\"pk-gym-top\"><span class=\"pk-gym-badge\">Rank #' + x.席位 + ' · ' + 逃(x.名) + '</span><span class=\"pk-lv-pill\">Lv.' + x.等级 + '~' + x.王牌级 + '</span></div>' +",
+      "        '<small>' + 逃(x.头衔) + ' ｜ 王牌：' + 逃(x.王牌) + '</small>' +",
+      "        '<small>阵容：' + 逃(x.队.join(' / ')) + '</small>' +",
+      "        (m8.世界君主 ? '<button type=\"button\" class=\"bt-btn pk-tour-act\" data-pk-tour-fight=\"masters8|伽勒尔|'+逃(x.名)+'|3\"'+(战忙?' disabled':'')+'>君主卫冕战</button>' : '') + '</article>';",
+      "    }).join('') + '</div>';",
+      "  }",
+      "  html += '</div>';",
+      "  信息框('联盟赛事与八大师殿堂', html);",
+      "}",
+      "async function 发起赛事挑战(规格串) {",
+      "  if (在战斗() || 清状态占用() || 其他操作占用() || 等待正式开场()) return 动作提示('请先完成当前战斗或消息处理');",
+      "  const [类型, 地区, 对手, 轮串] = String(规格串 || '').split('|');",
+      "  if (!类型 || !对手) return;",
+      "  if (!首发队().length) return 动作提示('请先带上至少一只宝可梦伙伴再发起挑战');",
+      "  const 轮次 = Number(轮串) || 0;",
+      "  页.待发起赛事 = { 类型, 地区, 对手, 大师轮次: 轮次, 时间: Date.now() };",
+      "  关闭资料();",
+      "  let 原话 = '';",
+      "  if (类型 === 'gym') 原话 = '前往' + 地区 + '挑战道馆馆主' + 对手 + '，进行 1v1 单打道馆徽章战！';",
+      "  else if (类型 === 'league') 原话 = '正式入场挑战' + 地区 + '联盟大会，迎战' + 对手 + '（1v1 单打轮换）！';",
+      "  else if (类型 === 'masters8') 原话 = '步入宫门竞技场参加宝可梦世界锦标赛八大师淘汰赛，以 1v1 单打迎战冠军' + 对手 + '！';",
+      "  return 发送日常原话(原话, null, { 种类: '赛事挑战' });",
+      "}",
+      "function 读取当前玩家配置对象() {",
+      "  const 原始 = 页.账 && 页.账['宝可梦_开局配置'];",
+      "  let 解 = null; try { 解 = 原始 ? JSON.parse(String(原始)) : null; } catch (e) {}",
+      "  const 初 = 宝可梦开局配置.默认玩家Mod(本卡模组().mod);",
+      "  const 规 = 宝可梦开局配置.规范(解 || {});",
+      "  Object.keys(初.开启).forEach(k => { if (!Object.prototype.hasOwnProperty.call(规.Mod, k)) 规.Mod[k] = 初.开启[k]; });",
+      "  Object.keys(初.参数).forEach(k => { if (!规.Mod参数[k]) 规.Mod参数[k] = JSON.parse(JSON.stringify(初.参数[k])); });",
+      "  if (!规.难度) 规.难度 = '普通';",
+      "  return 规;",
+      "}",
+      "function 打开玩法Mod设置() {",
+      "  if ( typeof 宝可梦开局配置 === 'undefined' ) return;",
+      "  if (!页.局内Mod草稿) 页.局内Mod草稿 = 读取当前玩家配置对象();",
+      "  const 草 = 页.局内Mod草稿, 锁 = 在战斗();",
+      "  const 难表 = 宝可梦开局配置.难度档表 || [], Mod表 = 宝可梦开局配置.玩家可选Mod表 || [];",
+      "  let h = '<div class=\"pk-tour-wrap\"><p class=\"pk-tour-sub\">' + (锁 ? '⚠️ 当前正在战斗中，请待本场战斗结束后修改设置。' : '自由调整本局难度与附加宝可梦 Mod，保存后下一场战斗立即生效。') + '</p>';",
+      "  h += '<h4 class=\"pk-m8-list-t\">旅途难度档位</h4><div class=\"pk-diff-grid\">' + 难表.map(d =>",
+      "    '<button type=\"button\" class=\"pk-diff-card'+(草.难度===d.名?' on':'')+'\" data-pk-ingame-diff=\"'+逃(d.名)+'\"'+(锁?' disabled':'')+'><b>'+逃(d.名)+'</b><small>'+逃(d.简)+'</small></button>'",
+      "  ).join('') + '</div>';",
+      "  h += '<h4 class=\"pk-m8-list-t\">附加宝可梦 Mod 开关与参数</h4><div class=\"pk-mod-grid\">' + Mod表.map(m => {",
+      "    const 开 = 草.Mod[m.id] === true;",
+      "    const 现参 = m.参数键 ? Number(草.Mod参数?.[m.id]?.[m.参数键] ?? m.默认参) : null;",
+      "    const 档条 = (开 && m.参数键 && Array.isArray(m.档位)) ? ('<div class=\"pk-mod-pars\"><span>' + 逃(m.参数名) + '：</span>' + m.档位.map(v =>",
+      "      '<button type=\"button\" class=\"pk-mod-par'+(现参===v?' on':'')+'\" data-pk-ingame-modpar=\"'+逃(m.id)+':'+逃(m.参数键)+':'+v+'\"'+(锁?' disabled':'')+'>'+(m.参数键==='每级'?('+'+Math.round(v*100)+'%'):('×'+v))+'</button>'",
+      "    ).join('') + '</div>') : '';",
+      "    return '<div class=\"pk-mod-card'+(开?' on':'')+'\"><button type=\"button\" class=\"pk-mod-toggle\" data-pk-ingame-mod=\"'+逃(m.id)+'\"'+(锁?' disabled':'')+'><span class=\"pk-mod-head\"><b>'+逃(m.名)+'</b><em class=\"pk-mod-pill\">'+(开?'已开启':'关闭')+'</em></span><small>'+逃(m.简)+'</small></button>'+档条+'</div>';",
+      "  }).join('') + '</div>';",
+      "  if (!锁) h += '<div style=\"margin-top:12px;display:flex;justify-content:flex-end;gap:8px\"><button type=\"button\" class=\"bt-btn bt-btn-p\" data-pk-ingame-modsave>保存难度与 Mod 设置</button></div>';",
+      "  h += '</div>';",
+      "  信息框('玩法 Mod 与旅途难度', h);",
+      "}",
+      "async function 保存玩法Mod设置() {",
+      "  if (在战斗() || 清状态占用() || 其他操作占用()) return 动作提示('战斗中不能更改 Mod 设置');",
+      "  if (!页.局内Mod草稿) return;",
+      "  try {",
+      "    const 会话 = await 动作会话(), 原 = await 读变量();",
+      "    let 旧配 = {}; try { 旧配 = JSON.parse(String(原['宝可梦_开局配置'] || '{}')) || {}; } catch (e) {}",
+      "    const 合 = 宝可梦开局配置.规范(Object.assign({}, 旧配, { 难度: 页.局内Mod草稿.难度, Mod: 页.局内Mod草稿.Mod, Mod参数: 页.局内Mod草稿.Mod参数 }));",
+      "    if (!合.玩家.名字) 合.玩家.名字 = String(原['训练家_名'] || '训练家');",
+      "    const 补 = 宝可梦开局配置.补丁(合, { 会话ID: 会话 });",
+      "    await 写变量(补);",
+      "    页.开局配置 = 合; 页.局内Mod草稿 = null; 关闭资料(); 画();",
+      "    动作提示('已保存：难度「' + 合.难度 + '」及附加 Mod 设置将在下一场对战生效');",
+      "  } catch (e) { 动作提示('保存设置失败：' + e.message); }",
+      "}",
        "function 训练家档案投影() {",
        "  const 账=页.账 || {},模组=本卡模组() || {};",
        "  let 配置=null;",
@@ -8489,16 +8693,28 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "function 本场奖励补丁(态) {",
       "  if(!态 || !态.结束 || typeof 宝可梦奖励==='undefined')return {};",
       "  if(态.结束==='我方认输' || 态.终因==='玩家主动认输')return {};",
+      "  let 合补={};",
       "  const 野生=态.程序遭遇;let 遇敌=态.奖励遇敌;",
-      "  if(!遇敌 && !(包模式()==='pokemon' && 野生?.野生===true))return {};",
-      "  let 配置=奖励规则();",
-      "  if(!遇敌 && 包模式()==='pokemon' && 野生?.野生===true){const r=宝可梦奖励.建遇敌(配置,{遭遇ID:野生.id,战斗ID:态.战斗ID,地区:野生.地区});if(!r.好)throw Error(r.因);遇敌=r.遇敌;}",
-      "  if(!遇敌)return {};",
-      "  try{ if(typeof 开赛入口!=='undefined' && 开赛入口 && typeof 开赛入口.奖励配置视图==='function'){ const 视=开赛入口.奖励配置视图(配置,遇敌,{程序遭遇:登记遭遇表()}); if(视 && 视.配置)配置=视.配置; if(视 && 视.因 && (视.已剔除===true || 视.特殊奖===false)) 页.日志.push('（特殊奖励未发：'+视.因+'）'); } }catch(e){ const 因=String(e&&e.message||e); if(String(遇敌&&遇敌.渠道||'')==='比赛')throw Error('赛事奖励映射未完成：'+因); 页.日志.push('（赛事奖励映射未完成：'+因+'）'); }",
-      "  const r=宝可梦奖励.结算({配置,馈赠组:typeof 宝可梦数据!=='undefined' && 宝可梦数据.馈赠 && 宝可梦数据.馈赠.神兽,物品表:typeof 宝可梦数据!=='undefined' && 宝可梦数据.物品表(),背包:态.背包===undefined?[]:态.背包,mod配置:态.选项 && 态.选项.mod配置,账:页.账 && 页.账['宝可梦_奖励账'],遇敌,终态:态,金钱:页.账 && 页.账['训练家_金钱'],徽章:页.账 && 页.账['训练家_徽章']});",
-      "  if(!r.好)throw Error(r.因 || '奖励结算失败');",
-      "  if(r.背包)态.背包=r.背包;",
-      "  if(r.提示 && !r.重复)页.日志.push('（'+r.提示+'）');return r.补丁 || {};",
+      "  if(遇敌 || (包模式()==='pokemon' && 野生?.野生===true)){",
+      "    let 配置=奖励规则();",
+      "    if(!遇敌 && 包模式()==='pokemon' && 野生?.野生===true){const r0=宝可梦奖励.建遇敌(配置,{遭遇ID:野生.id,战斗ID:态.战斗ID,地区:野生.地区});if(!r0.好)throw Error(r0.因);遇敌=r0.遇敌;}",
+      "    if(遇敌){",
+      "      try{ if(typeof 开赛入口!=='undefined' && 开赛入口 && typeof 开赛入口.奖励配置视图==='function'){ const 视=开赛入口.奖励配置视图(配置,遇敌,{程序遭遇:登记遭遇表()}); if(视 && 视.配置)配置=视.配置; if(视 && 视.因 && (视.已剔除===true || 视.特殊奖===false)) 页.日志.push('（特殊奖励未发：'+视.因+'）'); } }catch(e){ const 因=String(e&&e.message||e); if(String(遇敌&&遇敌.渠道||'')==='比赛')throw Error('赛事奖励映射未完成：'+因); 页.日志.push('（赛事奖励映射未完成：'+因+'）'); }",
+      "      const r=宝可梦奖励.结算({配置,馈赠组:typeof 宝可梦数据!=='undefined' && 宝可梦数据.馈赠 && 宝可梦数据.馈赠.神兽,物品表:typeof 宝可梦数据!=='undefined' && 宝可梦数据.物品表(),背包:态.背包===undefined?[]:态.背包,mod配置:态.选项 && 态.选项.mod配置,账:页.账 && 页.账['宝可梦_奖励账'],遇敌,终态:态,金钱:页.账 && 页.账['训练家_金钱'],徽章:页.账 && 页.账['训练家_徽章']});",
+      "      if(!r.好)throw Error(r.因 || '奖励结算失败');",
+      "      if(r.背包)态.背包=r.背包;",
+      "      if(r.提示 && !r.重复)页.日志.push('（'+r.提示+'）');",
+      "      Object.assign(合补, r.补丁 || {});",
+      "    }",
+      "  }",
+      "  if(包模式()==='pokemon' && 态.赛事信息 && typeof 宝可梦赛事!=='undefined' && 宝可梦赛事.结算赛事胜利){",
+      "    const 同命胜=态.结束==='击杀' && ((态.我?.同命倒序===2 && 态.敌?.同命倒序===1) || (态.我?.同命倒序===1 && 态.敌?.同命倒序===2)) && Number(态.我.当前生命)===0;",
+      "    const 胜=['击杀','击败','胜利'].includes(态.结束) && 态.我 && (Number(态.我.当前生命)>0 || 同命胜) && 态.敌 && Number(态.敌.当前生命)<=0;",
+      "    const 败=!胜 && !!态.结束;",
+      "    const 赛果=宝可梦赛事.结算赛事胜利({赛事信息:态.赛事信息,胜利:胜,战败:败,战斗ID:态.战斗ID,奖励账:合补['宝可梦_奖励账'] ?? (页.账 && 页.账['宝可梦_奖励账']),金钱:合补['训练家_金钱'] ?? (页.账 && 页.账['训练家_金钱']),徽章:合补['训练家_徽章'] ?? (页.账 && 页.账['训练家_徽章']),可命令等级:页.账 && 页.账['训练家_可命令等级'],我方队:持久队伍投影(态,页.队伍),固定奖励已发徽章:合补['训练家_徽章']!==undefined,固定奖励已发金钱:合补['训练家_金钱']!==undefined});",
+      "    if(赛果 && 赛果.有变动){ Object.assign(合补, 赛果.补丁); if(赛果.提示)页.日志.push('（'+赛果.提示+'）'); if(赛果.庆典)态.赛事庆典=赛果.庆典; }",
+      "  }",
+      "  return 合补;",
       "}",
       "function 战后场次键() {",
       "  const 会话=页.动作会话号 || 页.对话号, 战斗=页.态?.战斗ID;",
@@ -8533,8 +8749,10 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "      const 条=x.满级?'<progress max=\"1\" value=\"1\" aria-label=\"'+名+'经验\"></progress>':'<progress max=\"'+Number(x.下级所需)+'\" value=\"'+Number(x.级内)+'\" aria-label=\"'+名+'经验\"></progress>';",
       "      return '<div class=\"bt-post-xp\"><span>'+名+' · '+(x.等级>x.原级?'Lv.'+Number(x.原级)+' → ':'')+级+'</span><b>+'+Number(x.获得)+' XP</b>'+条+'<small>'+进度+'</small></div>';",
       "    }).join('');",
+      "    const 庆=态.赛事庆典;",
+      "    const 庆HTML=庆?('<div class=\"pk-ceremony-card\" data-ceremony-tier=\"'+逃(庆.档位)+'\"><div class=\"pk-ceremony-head\"><span class=\"pk-ceremony-ico\">'+逃(庆.徽记 || '🏆')+'</span><div><b>'+逃(庆.标题)+'</b><small>'+逃(庆.副标 || '')+'</small></div></div><p>'+逃(庆.正文 || '')+'</p>'+(Array.isArray(庆.伙伴)&&庆.伙伴.length?'<div class=\"pk-hof-row\"><span>殿堂同行阵容：</span>'+庆.伙伴.map(p=>'<em>'+逃(p)+'</em>').join('')+'</div>':'')+'</div>'):'';",
       "    const 结果='<strong>战斗结束 · '+逃(结束话(态))+'</strong>';",
-      "    const 奖励=(入账.length?'<span class=\"bt-post-loot\">'+入账.map(逃).join(' · ')+'</span>':'')+(经验?'<div class=\"bt-post-xps\">'+经验+'</div>':'');",
+      "    const 奖励=庆HTML+(入账.length?'<span class=\"bt-post-loot\">'+入账.map(逃).join(' · ')+'</span>':'')+(经验?'<div class=\"bt-post-xps\">'+经验+'</div>':'');",
       "    明细='<div class=\"bt-post-review-body\"><div>'+结果+'</div>'+奖励+'</div>';",
       "    内容=展开?'<div class=\"bt-post-head\">'+结果+'<button type=\"button\" class=\"bt-btn\" data-post-collapse>收起</button></div>'+奖励:'<button type=\"button\" class=\"bt-btn\" data-post-review>查看战后收获</button>';",
       "  }",
@@ -9527,10 +9745,11 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "  const go = 取('bt-go'); if(go && !页.选中) go.className = 'bt-mini';",
       "  if (页.本次发送记录 || 动作事务.状态().草稿) n.innerHTML += '<button class=\"bt-mini\" data-send-record>本次发送记录</button>';",
       "  n.innerHTML += '<button class=\"bt-mini\" data-pk-snapshot-save title=\"仅记本机选招、输入草稿、总结等界面状态；不保存对话、队伍或成长变量，正式存档请用玩家菜单\">记住本机界面</button><button class=\"bt-mini\" data-pk-snapshot-load title=\"仅恢复本机选招、输入草稿、总结等界面状态；不覆盖对话、队伍或宿主变量\">恢复本机界面</button><button class=\"bt-mini\" data-pk-summary>生成总结</button>';",
+      "  n.innerHTML += '<button class=\"bt-mini\" data-info-pkmods>玩法 Mod / 难度</button>';",
       "  if(!页.开场流程)n.innerHTML += '<button class=\"bt-mini\" data-pk-start-settings>旅途设置</button>';",
-       "  n.innerHTML += '<button class=\"bt-mini\" data-info-trainer>训练家档案</button>'+(允许自由挑战菜单() && 登记遭遇表().some(x=>!x.剧情节点)?'<button class=\"bt-mini\" data-info-encounters>旅行与挑战</button>':'')+'<button class=\"bt-mini\" data-info-relations>人际关系</button><button class=\"bt-mini\" data-info-keys>关键道具 / 资格</button>';",
+       "  n.innerHTML += '<button class=\"bt-mini\" data-info-league>联盟与八大师</button><button class=\"bt-mini\" data-info-trainer>训练家档案</button>'+(允许自由挑战菜单() && 登记遭遇表().some(x=>!x.剧情节点)?'<button class=\"bt-mini\" data-info-encounters>旅行与挑战</button>':'')+'<button class=\"bt-mini\" data-info-relations>人际关系</button><button class=\"bt-mini\" data-info-keys>关键道具 / 资格</button>';",
       "  if(外观){ if(typeof n.insertBefore==='function')n.insertBefore(外观,n.firstChild); else if(typeof n.appendChild==='function')n.appendChild(外观); } if(外观层 && typeof n.appendChild==='function')n.appendChild(外观层);",
-       "  const 分组=[['队伍与收藏','[data-info-team],[data-info-box],[data-info-items]'],['旅途与关系','[data-info-badges],[data-info-trainer],[data-info-encounters],[data-info-relations],[data-info-keys],.bt-wallet'],['界面与外观','#bt-gear,#bt-set,[data-pk-start-settings]'],['记录与恢复','[data-send-record],[data-pk-summary],[data-pk-snapshot-save],[data-pk-snapshot-load]']];",
+       "  const 分组=[['队伍与收藏','[data-info-team],[data-info-box],[data-info-items]'],['旅途与赛事','[data-info-badges],[data-info-league],[data-info-trainer],[data-info-encounters],[data-info-relations],[data-info-keys],.bt-wallet'],['界面与玩法Mod','#bt-gear,#bt-set,[data-info-pkmods],[data-pk-start-settings]'],['记录与恢复','[data-send-record],[data-pk-summary],[data-pk-snapshot-save],[data-pk-snapshot-load]']];",
       "  for(const [标题,选择] of 分组){const 项=[...n.querySelectorAll(选择)];if(!项.length)continue;const 组=document.createElement('section');组.className='bt-menu-group';const 头=document.createElement('h3');头.textContent=标题;组.appendChild(头);const 行=document.createElement('div');行.className='bt-menu-items';项.forEach(x=>行.appendChild(x));组.appendChild(行);n.appendChild(组);}",
       "}",
       "/* ELE-013 R5：开局设置先读宿主变量，再校验版本/会话，不一致就回退本地草稿。",
@@ -9702,7 +9921,17 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "  if((b=t.closest('[data-action-conflict]'))) { const c=页.冲突动作请求; if(c && c.态===页.态 && c.回合===页.态.回合) { const r=b.getAttribute('data-action-conflict')==='文字'?c.文字:c.按钮; 页.冲突动作请求=null; 关闭资料(); 提交玩家动作(r); } else 动作提示('战斗已变化，请重新选择'); return true; }",
       "  if(t.closest('[data-info-encounters]')){打开登记遭遇();return true;}",
       "  if(t.closest('[data-info-keys]')){打开关键库存();return true;}",
-       "  if(t.closest(\"[data-info-badges]\")){打开徽章();return true;}",
+       "  if(t.closest(\"[data-info-badges]\")){打开徽章('gyms');return true;}",
+       "  if(t.closest('[data-info-league]')){打开徽章('masters8');return true;}",
+       "  if(t.closest('[data-info-pkmods]')){页.局内Mod草稿=null;打开玩法Mod设置();return true;}",
+       "  if((b=t.closest('[data-pk-tour-tab]'))){打开赛事殿堂(b.getAttribute('data-pk-tour-tab'),页.赛事选中区);return true;}",
+       "  if((b=t.closest('[data-pk-tour-reg]'))){打开赛事殿堂(页.赛事面板栏,b.getAttribute('data-pk-tour-reg'));return true;}",
+       "  if((b=t.closest('[data-pk-m8-pick]'))){const [rStr,nm]=String(b.getAttribute('data-pk-m8-pick')||'').split(':');if(rStr==='0')页.选八强对手=nm;else 页.选半决对手=nm;打开赛事殿堂('masters8',页.赛事选中区);return true;}",
+       "  if((b=t.closest('[data-pk-tour-fight]'))){发起赛事挑战(b.getAttribute('data-pk-tour-fight')).catch(e=>动作提示(e.message));return true;}",
+       "  if((b=t.closest('[data-pk-ingame-diff]'))){if(页.局内Mod草稿){页.局内Mod草稿.难度=b.getAttribute('data-pk-ingame-diff')||'普通';打开玩法Mod设置();}return true;}",
+       "  if((b=t.closest('[data-pk-ingame-mod]'))){if(页.局内Mod草稿){const id=b.getAttribute('data-pk-ingame-mod');if(id)页.局内Mod草稿.Mod[id]=!页.局内Mod草稿.Mod[id];打开玩法Mod设置();}return true;}",
+       "  if((b=t.closest('[data-pk-ingame-modpar]'))){if(页.局内Mod草稿){const [id,k,vs]=String(b.getAttribute('data-pk-ingame-modpar')||'').split(':');const v=Number(vs);if(id&&k&&Number.isFinite(v)){页.局内Mod草稿.Mod参数[id]=Object.assign({},页.局内Mod草稿.Mod参数[id]||{}, {[k]:v});打开玩法Mod设置();}}return true;}",
+       "  if(t.closest('[data-pk-ingame-modsave]')){保存玩法Mod设置();return true;}",
        "  if(t.closest('[data-info-trainer]')){打开训练家档案();return true;}",
        "  if((b=t.closest('[data-encounter-request]'))){请求登记遭遇(Number(b.getAttribute('data-encounter-request'))).catch(function(e){动作提示(e.message);});return true;}",
        "  if((b=t.closest('[data-pk-starter]'))){请求领取初始伙伴(Number(b.getAttribute('data-pk-starter'))).catch(function(e){动作提示(e.message);});return true;}",
@@ -12753,6 +12982,26 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "  return 设备全屏 || 战斗全屏中();",
       "}",
       "document.addEventListener('fullscreenchange',function(){刷新战斗布局();});",
+      "function 播开战VS演出(态) {",
+      "  const 横=取('bt-vs-banner'); if(!横 || 包模式()!=='pokemon' || !态 || 态.结束) { if(横)横.hidden=true; return; }",
+      "  const 赛=态.赛事信息, 敌训=态.训练家身份?.敌方;",
+      "  const 对手名 = 赛?.名 || (敌训 && 敌训.名 && 敌训.名!=='野生' ? 敌训.名 : '');",
+      "  if (!赛 && !对手名) { 横.hidden=true; return; }",
+      "  const 舞台标 = 赛?.赛事阶段 || (敌训?.境界 ? ('训练家对战 · ' + 敌训.境界) : '宝可梦 1v1 单打对决');",
+      "  const 头衔 = 赛?.头衔 || (敌训?.职业 || 敌训?.境界 || '对手训练家');",
+      "  const 我名 = String(页.账?.['训练家_名'] || '你').trim() || '训练家';",
+      "  const 我宠 = 态.我?.名 || '首发伙伴', 敌宠 = 态.敌?.名 || '对手王牌';",
+      "  const 宣言 = 赛?.登场词 ? ('<p class=\"bt-vs-quote\">' + 逃(赛.登场词) + '</p>') : '';",
+      "  横.innerHTML = '<div class=\"bt-vs-inner\" data-vs-tier=\"' + 逃(赛?.赛事类型 || 'trainer') + '\">' +",
+      "    '<div class=\"bt-vs-top\"><span class=\"bt-vs-stage\">' + 逃(舞台标) + '</span><span class=\"bt-vs-rule\">1v1 单打轮换</span><button type=\"button\" class=\"bt-vs-close\" aria-label=\"收起演出\">×</button></div>' +",
+      "    '<div class=\"bt-vs-clash\"><div class=\"bt-vs-side me\"><b>' + 逃(我名) + '</b><small>首发：' + 逃(我宠) + ' Lv.' + Number(态.我?.档?.等级 || 态.我?.等级 || 1) + '</small></div>' +",
+      "    '<div class=\"bt-vs-mark\">VS</div>' +",
+      "    '<div class=\"bt-vs-side foe\"><b>' + 逃(对手名) + '</b><small>' + 逃(头衔) + ' · 首发 ' + 逃(敌宠) + ' Lv.' + Number(态.敌?.档?.等级 || 态.敌?.等级 || 1) + '</small></div></div>' + 宣言 + '</div>';",
+      "  横.hidden = false;",
+      "  横.onclick = () => { 横.hidden = true; };",
+      "  clearTimeout(页.__vsTimer);",
+      "  页.__vsTimer = setTimeout(() => { if (横) 横.hidden = true; }, 赛?.登场词 ? 5200 : 3600);",
+      "}",
       'function 画宝可梦首胜OP() {',
       '  if (包模式() !== "pokemon" || typeof 宝可梦首胜演出 === "undefined") return;',
       '  const s=页.态, m=(typeof window!=="undefined"&&window.CARDINFO&&window.CARDINFO.战斗模组)||{};',
@@ -14374,7 +14623,7 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "    await 动作会话();",
       "    if (化凡需核对()) 化凡阻止(await 读正式账严格(), '战斗');",
       "    if (页.开战待存) {",
-      "    await 提交开战存档(); 页.态 = 页.开战结果; 页.开战结果 = null; 页.开战待存 = null; 页.待遇 = null; 页.待敌 = null; 页.敌训练家装 = null; 页.请求遭遇 = null; 页.首发确认 = null; 页.选首发 = false; 页.动作提示话 = \"\"; try{动作事务.清除();}catch(_){} 画(); return true;",
+      "    await 提交开战存档(); 页.态 = 页.开战结果; 页.开战结果 = null; 页.开战待存 = null; 页.待遇 = null; 页.待敌 = null; 页.敌训练家装 = null; 页.请求遭遇 = null; 页.待发起赛事 = null; 页.首发确认 = null; 页.选首发 = false; 页.动作提示话 = \"\"; try{动作事务.清除();}catch(_){} 画(); 播开战VS演出(页.态); return true;",
       "    }",
       "    if (预填包 === 'pokemon') {",
       "      const 队 = 首发队(), 确认 = 页.首发确认, 当前会话 = String(页.动作会话号 || '');",
@@ -14416,7 +14665,7 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "    if(页.请求遭遇 && 页.请求遭遇.所在)页.开战补丁['剧情_所在']=页.请求遭遇.所在;",
       "    页.雷劫开战前 = 渡劫 ? { 会话: 开战会话, 原值: 渡劫.账 } : null;",
       "    页.开战待存 = 页.开战补丁; 页.开战补丁 = null;",
-      "    await 提交开战存档(); 页.态 = 页.开战结果; 页.开战结果 = null; 页.开战待存 = null; 页.待遇 = null; 页.待敌 = null; 页.敌训练家装 = null; 页.请求遭遇 = null; 页.首发确认 = null; 页.选首发 = false; 页.动作提示话 = \"\"; try{动作事务.清除();}catch(_){} 画(); return true;",
+      "    await 提交开战存档(); 页.态 = 页.开战结果; 页.开战结果 = null; 页.开战待存 = null; 页.待遇 = null; 页.待敌 = null; 页.敌训练家装 = null; 页.请求遭遇 = null; 页.待发起赛事 = null; 页.首发确认 = null; 页.选首发 = false; 页.动作提示话 = \"\"; try{动作事务.清除();}catch(_){} 画(); 播开战VS演出(页.态); return true;",
        "  } catch (e) { 动作提示((页.开战待存?'开战保存失败，请点击队伍 GIF 重试：':'开战未保存：')+e.message); return false; }",
       "  finally { 页.开战补丁 = null; 页.开战忙 = false; if (页.开战待存) { 画队伍条(null); } else if(包模式()==='pokemon'){画选();刷新战斗布局();} }",
       "}",
@@ -14757,6 +15006,16 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "  if (封禁.length) 开战选项.化凡封禁 = 封禁;",
       "  if (渡劫) { 开战选项.雷劫场 = true; 开战选项.敌功法 = false; }",
       '  if (上场序 > 0) 开战选项.上场 = 上场序;',
+      "  if(包模式()==='pokemon' && typeof 宝可梦开局配置!=='undefined' && 宝可梦开局配置.合成生效Mod)try{",
+      "    let 存配=null; try{存配=JSON.parse(String(全量['宝可梦_开局配置']||'null'));}catch(e){}",
+      "    if(存配 && typeof 存配==='object'){",
+      "      const 合Mod=宝可梦开局配置.合成生效Mod(本卡模组().mod, 存配);",
+      "      开战选项.Mod=合Mod; 开战选项.mod=合Mod;",
+      "      if(合Mod.开启 && 合Mod.开启.mod_hp_mul===true){ const hm=Number(合Mod.参数?.mod_hp_mul?.倍数)||2; if(hm>0)开战选项.血量倍=hm; }",
+      "      if(合Mod.开启 && 合Mod.开启.mod_exp_mul===true){ const em=Number(合Mod.参数?.mod_exp_mul?.倍数)||2; if(em>0)开战选项.经验倍=em; }",
+      "      if(合Mod.开启 && 合Mod.开启.mod_pk_legend_150===false)开战选项.神兽越限=false;",
+      "    }",
+      "  }catch(e){}",
       "  if(包模式()==='pokemon' && 页.待遇 && 页.待遇.训练家){const t=页.待遇.训练家;开战选项.pokemon训练家=t.对战;if(t.配置)开战选项.训练家配置=t.配置;if(t.身份)开战选项.训练家身份=t.身份;}",
       "  if(包模式()==='pokemon' && 宝可梦难格){",
       "    if(Number(宝可梦难格.血倍)>0)开战选项.敌血倍=Number(宝可梦难格.血倍);",
@@ -14769,6 +15028,7 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "  if(包模式()==='pokemon' && 页.敌训练家装 && typeof 宝可梦机制约束!=='undefined'){const 表=宝可梦机制约束.训练家装备表(页.敌训练家装);if(Object.keys(表).length)开战选项.敌方训练家装备=表;}",
       '  try { 态 = 宝可梦卡.开战(开战选项) } catch (e) { 页.日志.push("开战失败：" + e.message); 画日志(); return }',
       "  if(态 && 开战选项.训练家身份)态.训练家身份=JSON.parse(JSON.stringify(开战选项.训练家身份));",
+      "  if(态 && 包模式()==='pokemon'){ const 显赛=页.待遇?.赛事信息 || (页.待遇?.登记ID==='vermilion-gym' && typeof 宝可梦赛事!=='undefined' ? 宝可梦赛事.识别对手赛事('马志士',{奖励账:全量['宝可梦_奖励账'],总徽章:全量['训练家_徽章'],指定地区:'关都'}) : null); if(显赛){ const 瘦赛=Object.assign({},显赛); delete 瘦赛.敌队; 态.赛事信息=JSON.parse(JSON.stringify(瘦赛)); } }",
       "  if(态 && !态.错 && 开战选项.敌方训练家装备)态.敌方训练家装备=JSON.parse(JSON.stringify(开战选项.敌方训练家装备));",
       '  if (!态 || 态.错) { 页.日志.push("开战失败：" + ((态 && 态.错) || "没返回态")); 画日志(); return }',
       '  /* ============================================================',
@@ -16898,17 +17158,17 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "      const 卡队 = 卡内训练家队(键);",
        "      if (卡队 && 卡队.length) 队 = 卡队;",
        "      else if (卡档歧义 === 键) { 页.日志.push(\"（训练家「\" + 键 + \"」有同名/同ID多条档案，已拒绝按名字摊队）\"); }",
-       "      else if (NA && typeof NA.参战 === \"function\") {",
-        "        /* **卡内训练家档案不在这里**（ELE-005 · W-04）：上面 ① 已经先摊过了。",
-        "           这条路仍然只走 `原著人物` + 作者传给页面的一份 NPC 列表 —— `档案` 参数",
-        "           照旧传 null（页面侧没有第二个来源；卡内档案走 `卡档队`，招式才不会被重配）。 */",
-        "",
-'        const 参 = NA.参战(键, { 玩家等级: 我级, 档案: null });',
+       "      else if (typeof 宝可梦赛事 !== 'undefined' && 宝可梦赛事.识别对手赛事) {",
+       "        const 赛况 = 宝可梦赛事.识别对手赛事(键, { 奖励账: 页.账 && 页.账['宝可梦_奖励账'], 总徽章: 页.账 && 页.账['训练家_徽章'], 所在: (页.账 && 页.账['剧情_所在']) || '', 指定赛事类型: 页.待发起赛事?.类型 || '', 指定地区: 页.待发起赛事?.地区 || '', 大师轮次: 页.待发起赛事?.大师轮次 });",
+       "        if (赛况 && Array.isArray(赛况.敌队) && 赛况.敌队.length) { 页.识别赛事表 = 页.识别赛事表 || {}; 页.识别赛事表[键] = 赛况; 队 = 赛况.敌队; }",
+       "      }",
+       "      if (!队 && NA && typeof NA.参战 === \"function\") {",
+        "        const 参 = NA.参战(键, { 玩家等级: 我级, 徽章数: Number((页.账 && 页.账['训练家_徽章']) || 0), 档案: null });",
 '        if (参 && 参.队 && 参.队.length) {',
 '          /* `参战()` 是懒配招：只有在场那只带等级/特性。要整队就得补齐 ——',
 '             不补齐的队员没有等级，进战斗会被 `建敌编队` 按 10 级算。 */',
 '          const 齐 = (typeof NA.全配 === "function") ? (NA.全配(参) || 参) : 参;',
-'          const 兜级 = 我级 > 0 ? Math.max(1, 我级 - 3) : 30;',
+'          const 兜级 = 参.职 === "劲敌" ? (我级 > 0 ? Math.min(100, 我级) : 15) : 20;',
 '          队 = (齐.队 || []).map(function (x) {',
 '            const 特 = (x && x.特性 && typeof x.特性 === "object") ? String(x.特性.名 || "") : String((x && x.特性) || "");',
 '            return {',
@@ -17334,7 +17594,7 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "  const 认得人 = 对手解析.认得人;",
       "  const 卡档列表 = 对手解析.卡档列表;",
       "  const 卡内训练家装 = 对手解析.卡内训练家装;",
-      "  对手解析.重置对手识别();",
+      "  对手解析.重置对手识别(); 页.识别赛事表 = {};",
 '  /* **`认得` = 图鉴/词条认得出，或者摊得开一个人**。两个用处：',
 '       · `@@K` 的 `查名`（开不开战）—— 一个都认不出才拒；',
 '       · `@@X` 的将领/杂兵分类。',
@@ -17440,7 +17700,7 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
        '            表:登记遭遇表(), 登记遭遇表:登记遭遇表(), 训练家档案:卡档列表(), 摊队:摊队,',
        '            队伍从档案:function(档){ const NA=(typeof window!=="undefined"&&window.NPC档案)||null; if(!NA||typeof NA.卡档队!=="function")return null; const r=NA.卡档队(档,{玩家等级:对手解析.我级,场次:1}); return r&&r.队?r.队:null; },',
        '            训练家_档:(页.账 && 页.账["训练家_档"]) || "", 训练家队伍_档:(页.账 && 页.账["训练家队伍_档"]) || "",',
-       '            查图鉴:认得敌, 查训:认得人, 默认敌等级:敌等级默认(), 我方等级:对手解析.我级, 模式:包模式(),',
+       '            查图鉴:认得敌, 查训:认得人, 默认敌等级:敌等级默认(r.开[0]), 我方等级:对手解析.我级, 模式:包模式(),',
        '            解敌队:输出协议.解敌队, 遇敌:function(形){ if (typeof 遇敌表 === "undefined" || !遇敌表) return []; return 遇敌表.抽现场(页.账 && 页.账["剧情_所在"], 形, 页.日志, 遇敌表.定种(消息.id)); }',
        '          };',
        '          if(训练家标识)训练家ID解=解析敌训标识整队(训练家标识,r.开[0],环境);',
@@ -17489,7 +17749,7 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       '          查名: 认得,',
       '          我方等级: 对手解析.我级,',
       '          /* R5：缺等级时的程序默认（登记遭遇 / 卡内敌方配置），不回落到玩家等级。 */',
-      '          默认敌等级: 敌等级默认(),',
+      '          默认敌等级: 敌等级默认(r.开[0]),',
       '          已开战: !!(页.态 && !页.态.结束),',
           "          /* 敌队（ELE-005 · W-05）：`查训` 答「这个人有没有档案」，`允许敌队` 只对宝可梦包开。",
           "             两个都不给时 `校验` 行为和以前一样（不传 = 旧口径）。 */",
@@ -17633,11 +17893,20 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       '           说在前面等于没说（老卡那句「人多得记不下」就是这么被吃掉的，',
       '           这里不动它 —— 通用卡的日志行为一个字节不改）。 */',
       '        if (编.超员 && 编.截法 !== "队") 页.日志.push(超员话(编));',
-       "        let tp;try{tp=await 训练家事务.准备(消息,r,判.训练家遭遇 || null);}catch(err){return 动作提示(err.message);}",
+       "        const 命中赛名 = String(r.开[0]?.敌训 || r.开[0]?.敌 || '').trim();",
+       "        const 本场赛事 = (页.识别赛事表 && 页.识别赛事表[命中赛名]) || (typeof 宝可梦赛事!=='undefined' && 宝可梦赛事.识别对手赛事 && 命中赛名 && 命中赛名!=='野生' ? 宝可梦赛事.识别对手赛事(命中赛名,{奖励账:页.账&&页.账['宝可梦_奖励账'],总徽章:页.账&&页.账['训练家_徽章'],所在:判.所在||(页.账&&页.账['剧情_所在'])||'',原话:消息.content||'',指定赛事类型:页.待发起赛事?.类型||'',指定地区:页.待发起赛事?.地区||'',大师轮次:页.待发起赛事?.大师轮次}) : null);",
+       "        let 原著训遭遇 = null;",
+       "        if(!判.训练家遭遇 && !动态野生 && !(r.开[0]?.敌训境 && r.开[0]?.敌训能) && !r.开[0]?.敌训标识 && typeof 宝可梦赛事!=='undefined' && 宝可梦赛事.原著训练家来源){",
+       "          const 原源 = 宝可梦赛事.原著训练家来源(命中赛名,{所在:判.所在||(页.账&&页.账['剧情_所在'])||'',指定地区:页.待发起赛事?.地区||'',赛况:本场赛事});",
+       "          if(原源 && (!r.开[0]?.敌训 || r.开[0].敌训 === 原源.名))原著训遭遇={野生:false,训练家:原源};",
+       "        }",
+       "        let tp;try{tp=await 训练家事务.准备(消息,r,判.训练家遭遇 || 原著训遭遇 || null);}catch(err){return 动作提示(err.message);}",
       "        if(动态野生)编[0].个体ID=动态野生.目标个体ID;",
       "        const 草队=判.训练家新;",
        "        const 新训练家=草队?{名:草队.名,身份:'剧情训练家',等级:草队.等级,队伍:草队.队,id:(tp&&tp.身份&&tp.身份.敌方&&tp.身份.敌方.id)||''}:null;",
-       "        页.待遇 = { 消息: 消息.id, 敌: 编, 训练家:tp, ...(登记候选ID?{登记ID:登记候选ID,登记训练家ID:登记候选训练家ID}:{}), ...(动态野生?{动态野生}:{}), ...(新训练家?{新训练家}:{}), 会话: 消息会话 };",
+       "        if(本场赛事 && Array.isArray(本场赛事.机制) && 本场赛事.机制.length && !页.敌训练家装){ const 装={}; 本场赛事.机制.forEach(m=>{装[m]=true;}); 页.敌训练家装=装; }",
+       "        let 瘦本场赛事 = null; if(本场赛事){ 瘦本场赛事=Object.assign({},本场赛事); delete 瘦本场赛事.敌队; }",
+       "        页.待遇 = { 消息: 消息.id, 敌: 编, 训练家:tp, ...(瘦本场赛事?{赛事信息:瘦本场赛事}:{}), ...(登记候选ID?{登记ID:登记候选ID,登记训练家ID:登记候选训练家ID}:{}), ...(动态野生?{动态野生}:{}), ...(新训练家?{新训练家}:{}), 会话: 消息会话 };",
       "        if (预填包 === \"pokemon\")try{await 存首发状态();}catch(err){return 动作提示('开战候选未确认保存，请点击首发重试：'+err.message);}",
       '        await 开战();   /* 2026-10-29：AI 拍板就真开 —— 开战() 先取 页.待敌，玩家点按钮仍是同一入口的兜底 */',
       '        if (编.超员 && 编.截法 === "队") 页.日志.push(超员话(编));',
@@ -18369,7 +18638,7 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       '}',
       '',
       "['click','keydown'].forEach(类型=>document.addEventListener(类型,ev=>{",
-      "  if(!等待正式开场() || 取('bt-opening')?.contains(ev.target) || 取('bt-host-recovery')?.contains(ev.target) || window.玩家开局?.事件在表单内(ev))return;",
+      "  if(!等待正式开场() || 取('bt-opening')?.contains(ev.target) || (ev.target===取('bt-shell') && 取('bt-shell')?.hasAttribute('data-pk-opening')) || 取('bt-host-recovery')?.contains(ev.target) || window.玩家开局?.事件在表单内(ev))return;",
       "  if(类型==='click' || ev.target?.closest?.('#bt-shell,#bt-info,.wsm-layer,[data-player-session-menu],[data-player-session-stop],[data-player-session-regenerate]'))ev.preventDefault();",
       "  ev.stopImmediatePropagation();",
       "},true));",
@@ -18760,7 +19029,7 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       ...(带宝可梦 ? [
       "  if(包模式()==='pokemon' && (桥?.openings?.list || Object.keys(本卡模组().宝可梦开场 || {}).length)){",
       "    const 建=" + 正式开场流程.toString() + ";",
-      "    页.开场流程=建({面板:取('bt-opening'),接口:桥?.openings,规则:本卡模组().宝可梦开场 || {},试玩:本卡模组().宝可梦作者试玩===true,声明:__剧情变量,配置:宝可梦开局配置,",
+      "    页.开场流程=建({面板:取('bt-opening'),接口:桥?.openings,规则:本卡模组().宝可梦开场 || {},卡Mod:本卡模组().mod || {},试玩:本卡模组().宝可梦作者试玩===true,声明:__剧情变量,配置:宝可梦开局配置,",
       "      读档:window.玩家存档?.创建?读取宝可梦正式存档:null,",
       "      查图鉴:名=>(typeof 宝可梦数据!=='undefined' && 宝可梦数据 && typeof 宝可梦数据.查图鉴==='function')?宝可梦数据.查图鉴(名):null,",
       "      搜图鉴:词=>{if(typeof 宝可梦数据==='undefined'||!宝可梦数据||!Array.isArray(宝可梦数据.图鉴))return [];const q=String(词||'').trim().toLowerCase();if(!q)return [];const 见=new Set(),直=[],近=[];for(const g of 宝可梦数据.图鉴){const 名=String(g?.名||'').trim(),n1=名.toLowerCase(),n2=String(g?.原名||'').toLowerCase();if(!名||见.has(名))continue;if(n1.includes(q)||n2.includes(q)){见.add(名);直.push(g);if(直.length>=6)break;}}if(直.length>=6)return 直;const 字=[...q].filter(c=>c.trim());if(字.length>=2){for(const g of 宝可梦数据.图鉴){const 名=String(g?.名||'').trim(),n1=名.toLowerCase();if(!名||见.has(名))continue;const 叠=字.filter(c=>n1.includes(c)).length;if(叠>=Math.max(2,Math.ceil(字.length*0.5))){见.add(名);近.push({g,s:叠});}}近.sort((a,b)=>b.s-a.s);}return 直.concat(近.slice(0,6-直.length).map(x=>x.g));},",
@@ -18927,9 +19196,8 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
 .bt-shell .bt-view-button:disabled{cursor:wait}
 #bt-shell[data-pk-opening] > :not(#bt-opening),
 html:has(#bt-shell[data-pk-opening]) :is(#bt-info,.wsm-layer,#player-save-nav,[data-player-session-menu],[data-player-session-stop],[data-player-session-regenerate]){display:none!important}
-#bt-shell[data-pk-opening]{box-sizing:border-box;display:block!important;flex:1 1 auto;min-height:0;height:var(--bt-visible-height,100%);max-height:var(--bt-visible-height,100%);overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;scroll-padding-block:12px;padding:clamp(10px,3vw,24px);padding-bottom:max(48px,calc(env(safe-area-inset-bottom) + 32px))}
+#bt-shell#bt-shell#bt-shell[data-pk-opening]{box-sizing:border-box;position:fixed!important;inset:0!important;z-index:60!important;display:block!important;width:100%!important;height:var(--bt-pk-open-height,var(--bt-visible-height,100%))!important;max-height:var(--bt-pk-open-height,var(--bt-visible-height,100%))!important;min-height:0!important;margin:0!important;border-radius:0!important;overflow-x:hidden!important;overflow-y:auto!important;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;touch-action:pan-y;scroll-padding-block:12px;padding:max(14px,env(safe-area-inset-top)) max(12px,min(3vw,24px)) max(48px,calc(env(safe-area-inset-bottom) + 32px)) max(12px,min(3vw,24px))}
 #bt-shell[data-pk-opening]::after{content:"";display:block;height:max(56px,calc(env(safe-area-inset-bottom) + 28px))}
-@media(max-width:600px){#bt-shell[data-pk-opening]{position:fixed;inset:0;z-index:20;width:100%;height:var(--bt-visible-height,100%);max-height:var(--bt-visible-height,100%)}}
 .bt-shell #bt-opening{width:min(100%,44rem);margin:0 auto;min-width:0;color:var(--sk-tx)}
 .bt-shell #bt-opening form.pk-open-form{background:var(--sk-bg1);border:1px solid var(--sk-bd);border-radius:16px;padding:clamp(14px,3vw,22px);box-shadow:0 12px 32px rgba(20,36,58,.12)}
 .bt-shell #bt-opening h2{margin:0;font-size:clamp(18px,3.2vw,22px);letter-spacing:.02em}
@@ -18979,11 +19247,82 @@ html:has(#bt-shell[data-pk-opening]) :is(#bt-info,.wsm-layer,#player-save-nav,[d
 .bt-shell .pk-diff-card small{font-size:11.5px;color:var(--sk-tx2);line-height:1.35}
 .bt-shell .pk-diff-card.on{border-color:var(--sk-ac);background:color-mix(in srgb,var(--sk-ac) 14%,var(--sk-bg1));box-shadow:0 0 0 1px var(--sk-ac)}
 .bt-shell .pk-open-go{min-height:48px!important;border-radius:12px;border:0;background:linear-gradient(135deg,#e24c3b,#c9372a);color:#fff!important;font-size:15px;font-weight:700;letter-spacing:.04em;cursor:pointer;box-shadow:0 6px 18px rgba(201,55,42,.26)}
+:is(.bt-shell,.bt-info) .pk-mod-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+:is(.bt-shell,.bt-info) .pk-mod-card{display:grid;gap:6px;padding:9px 11px;border-radius:11px;border:1.5px solid var(--sk-bd);background:var(--sk-bg1);color:var(--sk-tx)}
+:is(.bt-shell,.bt-info) .pk-mod-card.on{border-color:var(--sk-ac);background:color-mix(in srgb,var(--sk-ac) 11%,var(--sk-bg1));box-shadow:0 0 0 1px var(--sk-ac)}
+:is(.bt-shell,.bt-info) .pk-mod-toggle{display:grid;gap:4px;text-align:left;padding:0;border:0;background:transparent;color:inherit;cursor:pointer;min-height:auto!important}
+:is(.bt-shell,.bt-info) .pk-mod-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
+:is(.bt-shell,.bt-info) .pk-mod-head b{font-size:13.5px}
+:is(.bt-shell,.bt-info) .pk-mod-pill{font-style:normal;font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;background:var(--sk-bg2);color:var(--sk-tx2);border:1px solid var(--sk-bd)}
+:is(.bt-shell,.bt-info) .pk-mod-card.on .pk-mod-pill{background:var(--sk-ac);color:#fff;border-color:var(--sk-ac)}
+:is(.bt-shell,.bt-info) .pk-mod-toggle small{font-size:11.5px;color:var(--sk-tx2);line-height:1.35}
+:is(.bt-shell,.bt-info) .pk-mod-pars{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding-top:4px;border-top:1px dashed color-mix(in srgb,var(--sk-bd) 55%,transparent);font-size:11.5px;color:var(--sk-tx2)}
+:is(.bt-shell,.bt-info) .pk-mod-par{min-height:26px!important;padding:2px 9px!important;border-radius:999px;border:1px solid var(--sk-bd);background:var(--sk-bg2);color:var(--sk-tx);font-size:11.5px;font-weight:700;cursor:pointer}
+:is(.bt-shell,.bt-info) .pk-mod-par.on{background:var(--sk-ac);color:#fff;border-color:var(--sk-ac)}
+.bt-info .pk-tour-wrap{display:grid;gap:10px}
+.bt-info .pk-tour-banner{display:grid;gap:2px;padding:10px 12px;border-radius:12px;background:linear-gradient(135deg,color-mix(in srgb,var(--sk-ac) 18%,var(--sk-bg2)),var(--sk-bg1));border:1.5px solid var(--sk-ac)}
+.bt-info .pk-tour-banner b{font-size:14.5px}
+.bt-info .pk-tour-banner small,.bt-info .pk-tour-sub{font-size:12px;color:var(--sk-tx2);margin:0}
+.bt-info .pk-tour-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.bt-info .pk-tour-tab{padding:7px 8px;border-radius:10px;border:1.5px solid var(--sk-bd);background:var(--sk-bg2);color:var(--sk-tx);font-size:12.5px;font-weight:700;cursor:pointer}
+.bt-info .pk-tour-tab.on{border-color:var(--sk-ac);background:var(--sk-ac);color:#fff}
+.bt-info .pk-reg-pills{display:flex;flex-wrap:wrap;gap:5px}
+.bt-info .pk-reg-pill{padding:4px 9px;border-radius:999px;border:1px solid var(--sk-bd);background:var(--sk-bg2);color:var(--sk-tx);font-size:12px;font-weight:600;cursor:pointer}
+.bt-info .pk-reg-pill.on{border-color:var(--sk-ac);background:color-mix(in srgb,var(--sk-ac) 18%,var(--sk-bg1));font-weight:800}
+.bt-info .pk-gym-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.bt-info .pk-gym-card{display:grid;gap:5px;padding:9px 10px;border-radius:11px;border:1px solid var(--sk-bd);background:var(--sk-bg2)}
+.bt-info .pk-gym-card.done{border-color:#3a9a64;background:color-mix(in srgb,#3a9a64 10%,var(--sk-bg1))}
+.bt-info .pk-gym-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.bt-info .pk-gym-badge{font-size:12px;font-weight:800;color:var(--sk-ac)}
+.bt-info .pk-gym-card.done .pk-gym-badge{color:#1f6e43}
+.bt-info .pk-gym-card b{font-size:13px}
+.bt-info .pk-gym-card small{font-size:11.5px;color:var(--sk-tx2);line-height:1.35}
+.bt-info .pk-league-box,.bt-info .pk-m8-hero{display:grid;gap:8px;padding:10px 12px;border-radius:12px;border:1px solid var(--sk-bd);background:var(--sk-bg2)}
+.bt-info .pk-m8-hero p{margin:0;font-size:12px;color:var(--sk-tx2);line-height:1.45}
+.bt-info .pk-league-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
+.bt-info .pk-qual-pill{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:700}
+.bt-info .pk-qual-pill.ok{background:#e6f6ec;color:#1b5c37;border:1px solid #49a870}
+.bt-info .pk-qual-pill.lock{background:var(--sk-bg1);color:var(--sk-tx2);border:1px dashed var(--sk-bd)}
+.bt-info .pk-league-ladder,.bt-info .pk-m8-stages{display:grid;gap:7px}
+.bt-info .pk-step-card{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;border-radius:10px;border:1px solid var(--sk-bd);background:var(--sk-bg1)}
+.bt-info .pk-step-card.cur{border:2px solid #d4942a;background:color-mix(in srgb,#f5b942 12%,var(--sk-bg1))}
+.bt-info .pk-step-card.won{border-color:#49a870}
+.bt-info .pk-step-tag{font-size:11.5px;font-weight:800;color:var(--sk-ac);margin-right:4px}
+.bt-info .pk-step-st{font-size:12px;font-weight:700;color:var(--sk-tx2)}
+.bt-info .pk-m8-picks{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:5px;font-size:11.5px}
+.bt-info .pk-m8-list-t{margin:4px 0 0;font-size:13px;color:var(--sk-tx)}
+.bt-shell .bt-vs-banner{margin:4px 8px;border-radius:12px;overflow:hidden;border:1.5px solid #d49b35;background:linear-gradient(125deg,#1b2842 0%,#293e66 48%,#59232c 100%);color:#fff;box-shadow:0 10px 26px rgba(14,22,38,.32);animation:pk-vs-in .32s cubic-bezier(.2,.85,.3,1) both;cursor:pointer}
+.bt-shell .bt-vs-banner[hidden]{display:none!important}
+.bt-shell .bt-vs-inner{padding:8px 12px;display:grid;gap:5px}
+.bt-shell .bt-vs-inner[data-vs-tier="八大师"]{background:linear-gradient(125deg,#1d1836 0%,#4b245c 48%,#8c2f27 100%)}
+.bt-shell .bt-vs-top{display:flex;align-items:center;gap:8px;font-size:11.5px}
+.bt-shell .bt-vs-stage{font-weight:800;letter-spacing:.04em;color:#ffd97d}
+.bt-shell .bt-vs-rule{margin-left:auto;padding:1px 7px;border-radius:999px;background:rgba(255,217,125,.18);border:1px solid rgba(255,217,125,.55);color:#ffeab0;font-size:11px;font-weight:700}
+.bt-shell .bt-vs-close{border:0;background:transparent;color:#fff;opacity:.75;font-size:16px;cursor:pointer;padding:0 4px;min-height:auto!important;min-width:auto!important}
+.bt-shell .bt-vs-clash{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px}
+.bt-shell .bt-vs-side{display:grid;gap:2px;min-width:0}
+.bt-shell .bt-vs-side.foe{text-align:right}
+.bt-shell .bt-vs-side b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bt-shell .bt-vs-side small{font-size:11.5px;color:rgba(255,255,255,.82);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bt-shell .bt-vs-mark{font-size:17px;font-weight:900;font-style:italic;letter-spacing:.06em;color:#ffd97d;text-shadow:0 2px 10px rgba(255,196,61,.55);padding:0 4px}
+.bt-shell .bt-vs-quote{margin:2px 0 0;padding-top:4px;border-top:1px solid rgba(255,255,255,.16);font-size:12px;color:#f7efe0;line-height:1.4}
+:is(.bt-shell,.bt-post-review-body) .pk-ceremony-card{margin:4px 0 6px;padding:9px 11px;border-radius:11px;border:1.5px solid #d49b35;background:linear-gradient(135deg,color-mix(in srgb,#f5c249 16%,var(--sk-bg1)),var(--sk-bg1));display:grid;gap:5px}
+:is(.bt-shell,.bt-post-review-body) .pk-ceremony-head{display:flex;align-items:center;gap:8px}
+:is(.bt-shell,.bt-post-review-body) .pk-ceremony-ico{font-size:22px;line-height:1}
+:is(.bt-shell,.bt-post-review-body) .pk-ceremony-head b{display:block;font-size:13.5px}
+:is(.bt-shell,.bt-post-review-body) .pk-ceremony-head small{color:var(--sk-tx2);font-size:11.5px}
+:is(.bt-shell,.bt-post-review-body) .pk-ceremony-card p{margin:0;font-size:12px;line-height:1.45}
+:is(.bt-shell,.bt-post-review-body) .pk-hof-row{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:11px;color:var(--sk-tx2)}
+:is(.bt-shell,.bt-post-review-body) .pk-hof-row em{font-style:normal;padding:1px 6px;border-radius:999px;background:var(--sk-bg2);border:1px solid var(--sk-bd);color:var(--sk-tx);font-weight:600}
+@keyframes pk-vs-in{from{opacity:0;transform:translateY(-8px) scale(.98)}to{opacity:1;transform:none}}
 @media(max-width:600px){
   .bt-shell .bt-start-cover.pk-open-banner{max-height:min(24dvh,168px)}
   .bt-shell #bt-opening form.pk-open-form{padding:12px}
   .bt-shell #bt-opening fieldset{gap:9px}
-  .bt-shell .pk-open-grid2,.bt-shell .pk-diff-grid{grid-template-columns:1fr}
+  .bt-shell #bt-opening :is(input,select,textarea){font-size:16px;min-height:44px}
+  .bt-shell .pk-open-grid2,.bt-shell .pk-diff-grid,:is(.bt-shell,.bt-info) .pk-mod-grid,.bt-info .pk-gym-grid,.bt-info .pk-tour-tabs{grid-template-columns:1fr}
+  .bt-info-mask{padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+  .bt-info{max-height:min(86dvh,calc(var(--bt-ml-view-height,86dvh) - 20px))!important;overflow-x:hidden!important;overflow-y:auto!important;-webkit-overflow-scrolling:touch;overscroll-behavior-y:contain}
 }
 .bt-shell:fullscreen{width:100%;height:100vh;height:100dvh;max-width:none;max-height:none;border-radius:0;background:var(--sk-bg2)}
 .bt-shell.bt-card-expanded{width:100%;height:100vh;height:100dvh;max-width:none;max-height:none;border-radius:0;background:var(--sk-bg2)}

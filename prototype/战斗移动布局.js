@@ -99,7 +99,7 @@
     样式.textContent = `
   .bt-ml-editbar,.bt-ml-drawer-toggle{display:none}
   @media (max-width:600px),(max-height:${短高}px){
-  #bt-shell.bt-ml-on.bt-shell,.bt-ml-on .bt-shell{position:relative;isolation:isolate;display:grid;grid-template-rows:minmax(0,1fr) auto!important;min-height:0}
+  #bt-shell.bt-ml-on.bt-shell:not([data-pk-opening]),.bt-ml-on .bt-shell:not([data-pk-opening]){position:relative;isolation:isolate;display:grid;grid-template-rows:minmax(0,1fr) auto!important;min-height:0}
   .bt-ml-on .bt-chat{min-height:0;overflow:auto}
   .bt-ml-on .bt-wrap{position:relative;min-height:${底坞高}px;min-width:0;overflow:visible}
   .bt-ml-on .bt-v2-head{flex-wrap:wrap;gap:6px;max-height:96px;max-width:100%;overflow:auto}
@@ -392,14 +392,6 @@
   
     function 刷新() {
       if (已销毁) return;
-      if (直显) {
-        const 开局中 = 根.hasAttribute('data-pk-opening');
-        根.toggleAttribute('data-bt-direct-moves', !开局中);
-        if (开局中) {
-          关闭编辑(false);
-          return;
-        }
-      }
       const 视口 = 窗口 && 窗口.visualViewport;
       const 内高 = 窗口 && Number(窗口.innerHeight) || 800;
       const 视高 = 视口 && Number(视口.height) || 内高;
@@ -414,6 +406,16 @@
       if (上次高 < 0 || Math.abs(高 - 上次高) >= 4) {
         根.style.setProperty('--bt-ml-view-height', 高 + 'px');
         上次高 = 高;
+      }
+      if (高 > 80 && (底 > 0 || (视口 && 内高 - 视高 > 4))) 根.style.setProperty('--bt-pk-open-height', 高 + 'px');
+      else 根.style.removeProperty('--bt-pk-open-height');
+      if (直显) {
+        const 开局中 = 根.hasAttribute('data-pk-opening');
+        根.toggleAttribute('data-bt-direct-moves', !开局中);
+        if (开局中) {
+          关闭编辑(false);
+          return;
+        }
       }
       if (!是紧凑() && 抽屉开) 设置抽屉(false);
       /* v11：战斗结束就收起招式抽屉，别让上一场的面板留在日常界面。 */
