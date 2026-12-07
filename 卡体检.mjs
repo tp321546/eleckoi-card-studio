@@ -925,6 +925,47 @@ if (旧名变量们.length) 提('A23', '这张卡用的是旧名 心轴_（新�
         提('A25', '多开场编号引用与实际开场数（' + 开场列表.length + ' 个）不一致：' + 越界引用.join('、'))
       }
     }
+    /* A28：五态性格锁 EJS「好感 30~50 × 心墙 ≤ 30」掉回强锁状态空洞检测 */
+    {
+      const 空洞条目 = []
+      for (const e of 条目们) {
+        if (e?.enabled === false) continue
+        const 文 = String(e?.content || '')
+        if (!文.includes('试探') || !文.includes('裂隙')) continue
+        if (/(?:wall|墙|心墙\w*)\s*>\s*30\s*&&\s*(?:wall|墙|心墙\w*)\s*<=\s*50/i.test(文) ||
+            /30\s*<\s*(?:wall|墙|心墙\w*)\s*&&\s*(?:wall|墙|心墙\w*)\s*<=\s*50/i.test(文)) {
+          空洞条目.push(String(e?.title || e?.name || e?.id || '未命名条目'))
+        }
+      }
+      if (空洞条目.length) {
+        提('A28', '五态性格锁 EJS 存在「好感 30~50 且 心墙 ≤ 30 掉回强锁」状态空洞（' + 空洞条目.slice(0, 6).join('、') + (空洞条目.length > 6 ? ' 等 ' + 空洞条目.length + ' 条' : '') + '）—— 请将「试探」置于「裂隙」之后并改为 好感 >= 30 && 心墙 <= 50')
+      }
+    }
+    /* A29：开场白 <say> 纯标点无声空台词与 >75 字超长单句（TTS 木桶效应）检测 */
+    {
+      const 开场样本 = 开场列表.length
+        ? 开场列表.map((o, idx) => ({ 名: String(o?.title || o?.name || ('开场' + (idx + 1))), 文: String(o?.content || o?.text || o?.greeting || '') }))
+        : (角?.opening ? [{ 名: '默认开场', 文: String(角.opening) }] : [])
+      const 空台词 = []
+      const 超长台词 = []
+      for (const 项 of 开场样本) {
+        if (!项.文 || !/<say\b/i.test(项.文)) continue
+        for (const m of 项.文.matchAll(/<say\b[^>]*>([\s\S]*?)<\/say\s*>/gi)) {
+          const 净 = String(m[1] || '').replace(/<[^>]+>/g, '').trim()
+          if (!/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7afA-Za-z0-9]/.test(净)) {
+            空台词.push(项.名 + '「' + (净 || '空').slice(0, 8) + '」')
+          } else if (净.length > 75) {
+            超长台词.push(项.名 + '(' + 净.length + '字)')
+          }
+        }
+      }
+      if (空台词.length) {
+        提('A29', '开场白含无可发音文字的纯标点空 <say>（会导致 TTS 空转，沉默描写请改用 <narrate>）：' + 空台词.slice(0, 5).join('、'))
+      }
+      if (超长台词.length) {
+        提('A29', '开场白含 >75 字超长单句 <say>（易引起本地语音首句木桶效应延迟，建议在停顿处插 <narrate> 切为 20~45 字呼吸句）：' + 超长台词.slice(0, 5).join('、'))
+      }
+    }
     try {
       let 图数据 = null
       const 卡目录 = path.dirname(卡路)
