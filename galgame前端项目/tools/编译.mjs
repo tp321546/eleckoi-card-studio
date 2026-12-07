@@ -2180,6 +2180,64 @@ export function 编译(工程目录, 选项) {
     }
   }
 
+  /* --- 自动纠偏可重入节点自门槛里的孤儿计数别名（如手写 次数_S_xx 而实际递增 次数_<事件键>，连带下游来信/后置门槛一并对齐） --- */
+  const 实际次数集 = new Set(Object.values(重复早.表 || {}).map(r => r && r.次数变量).filter(Boolean))
+  const 孤儿次数重映射 = new Map()
+  if (实际次数集.size > 0) {
+    const 收集孤儿次数 = (c, 集) => {
+      if (!c || typeof c !== 'object') return
+      if (Array.isArray(c)) { c.forEach(x => 收集孤儿次数(x, 集)); return }
+      const v = typeof c.变量 === 'string' ? c.变量.trim() : ''
+      if (v.startsWith('次数_') && !实际次数集.has(v)) 集.add(v)
+      for (const sub of Object.values(c)) if (sub && typeof sub === 'object') 收集孤儿次数(sub, 集)
+    }
+    const 冲突孤儿 = new Set()
+    for (const n of (图.节点 || [])) {
+      const 实名 = (重复早.表[n.id] || {}).次数变量
+      if (!实名 || !n?.门槛) continue
+      const 本点孤儿 = new Set()
+      收集孤儿次数(n.门槛, 本点孤儿)
+      if (本点孤儿.size === 1) {
+        const 旧名 = [...本点孤儿][0]
+        if (孤儿次数重映射.has(旧名) && 孤儿次数重映射.get(旧名) !== 实名) {
+          冲突孤儿.add(旧名)
+          孤儿次数重映射.delete(旧名)
+        } else if (!冲突孤儿.has(旧名)) {
+          孤儿次数重映射.set(旧名, 实名)
+        }
+      }
+    }
+  }
+  function 对齐门槛孤儿次数(原门槛, 节点标, 节点id) {
+    if (!孤儿次数重映射.size || !原门槛 || typeof 原门槛 !== 'object') return 原门槛
+    let 命中记录 = []
+    const 递归改 = (c) => {
+      if (!c || typeof c !== 'object') return c
+      if (Array.isArray(c)) return c.map(递归改)
+      const 拷 = {}
+      for (const [k, val] of Object.entries(c)) {
+        if (k === '变量' && typeof val === 'string' && 孤儿次数重映射.has(val.trim())) {
+          const 旧 = val.trim(), 新 = 孤儿次数重映射.get(旧)
+          拷[k] = 新
+          命中记录.push(旧 + ' → ' + 新)
+        } else if (val && typeof val === 'object') {
+          拷[k] = 递归改(val)
+        } else {
+          拷[k] = val
+        }
+      }
+      return 拷
+    }
+    const 新门槛 = 递归改(原门槛)
+    if (!命中记录.length) return 原门槛
+    报告.检查.push({
+      级别: '黄',
+      话: '节点「' + 节点标 + '」门槛引用了未绑定递增的孤儿计数名，编译已自动对齐为实际递增变量：' + Array.from(new Set(命中记录)).join('、'),
+      位置: 节点id || ''
+    })
+    return 新门槛
+  }
+
   /* --- 每个节点：外皮 + 本体 --- */
   const 页面节点 = []
   for (const n of (图.节点 || [])) {
@@ -2238,7 +2296,7 @@ export function 编译(工程目录, 选项) {
         /* 事件视频（2026-11-23）：程序按节点 id 播；保留旧舞台视频三键。 */
        视频演出: n.视频演出 || null, 视频: n.视频 || '',
        视频铺满: n.视频铺满 !== false, 视频声音: n.视频声音 === true,
-       时间锚: n.时间锚 || null, 关系影响: n.关系影响 || [], 门槛: n.门槛 || { 类型: '无' },
+       时间锚: n.时间锚 || null, 关系影响: n.关系影响 || [], 门槛: 对齐门槛孤儿次数(n.门槛 || { 类型: '无' }, n.标题 || n.id, n.id),
       状态变量: '事件_' + n.标题 + '_状态',
       /* 重复性三态（P7-A）：页面/HUD 拿这份结构化数据，别自己去解析正文那一行 */
       重复: 读重复(n),

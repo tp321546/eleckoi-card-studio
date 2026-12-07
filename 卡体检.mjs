@@ -966,6 +966,75 @@ if (旧名变量们.length) 提('A23', '这张卡用的是旧名 心轴_（新�
         提('A29', '开场白含 >75 字超长单句 <say>（易引起本地语音首句木桶效应延迟，建议在停顿处插 <narrate> 切为 20~45 字呼吸句）：' + 超长台词.slice(0, 5).join('、'))
       }
     }
+    /* A30：EJS 动态条目调用 getvar / __ekGalGet 读取未声明变量名检测 */
+    if (变量们.length > 0 || Object.keys(初态 || {}).length > 0) {
+      const 合法变量集 = new Set([
+        '*Gal关系结算', '_演出素材现场', '_事件信号运行', '_事件开场ID', '_支线运行', '_战斗现场',
+        '玩家名', '玩家称呼', '__玩家称呼', 'user', 'char',
+      ])
+      for (const k of Object.keys(初态 || {})) if (k) 合法变量集.add(String(k).trim())
+      for (const v of 变量们) {
+        const vn = String(v?.title || v?.name || '').trim()
+        if (vn) 合法变量集.add(vn)
+      }
+      for (const ver of (Array.isArray(变量配?.versions) ? 变量配.versions : [])) {
+        for (const k of Object.keys(ver?.initial_state || {})) if (k) 合法变量集.add(String(k).trim())
+        for (const v of (ver?.variables || [])) {
+          const vn = String(v?.title || v?.name || '').trim()
+          if (vn) 合法变量集.add(vn)
+        }
+        for (const o of (ver?.objects || [])) {
+          const on = String(o?.name || o?.title || '').trim()
+          if (on) 合法变量集.add(on)
+        }
+      }
+      for (const o of (变量配?.objects || [])) {
+        const on = String(o?.name || o?.title || '').trim()
+        if (on) 合法变量集.add(on)
+      }
+      const 未声明调用 = []
+      for (const e of 条目们) {
+        if (e?.enabled === false) continue
+        const 正文 = String(e?.content || '')
+        if (e?.content_mode !== 'ejs' && !/<%[\s\S]*?%>/.test(正文)) continue
+        const 代码串 = [...正文.matchAll(/<%[\s\S]*?%>/g)].map(m => m[0]).join('\n')
+        for (const m of 代码串.matchAll(/\b(?:getvar|__ekGalGet)\(\s*(['"])([^'"\\]+)\1\s*\)/g)) {
+          const 名 = String(m[2] || '').trim()
+          if (!名) continue
+          const 根名 = 名.split(/[.[\]]/)[0]
+          if (!合法变量集.has(名) && !合法变量集.has(根名)) {
+            未声明调用.push(String(e?.title || e?.name || e?.id || '未命名条目') + '→' + 名)
+          }
+        }
+      }
+      if (未声明调用.length) {
+        提('A30', 'EJS 条目读取了未在变量表声明的变量名（运行时恒返回 undefined，请核对变量名或改读 _演出素材现场.地点 / 当前节点）：' + Array.from(new Set(未声明调用)).slice(0, 8).join('、'))
+      }
+    }
+    /* A31：按需条目 agent_selection_hint 机械截断残句 / 括号未闭合检测 */
+    {
+      const 残句提示 = []
+      const 括号对 = [['（', '）'], ['(', ')'], ['【', '】'], ['「', '」']]
+      for (const e of 条目们) {
+        if (e?.enabled === false) continue
+        const 提示文 = String(e?.agent_selection_hint || '').trim()
+        if (!提示文) continue
+        let 括号失衡 = false
+        for (const [左, 右] of 括号对) {
+          if ((提示文.split(左).length - 1) > (提示文.split(右).length - 1)) {
+            括号失衡 = true
+            break
+          }
+        }
+        const 尾部残断 = /[\/｜|、，,：:（(【「]$/.test(提示文)
+        if (括号失衡 || 尾部残断) {
+          残句提示.push(String(e?.title || e?.name || e?.id || '未命名条目') + '「' + 提示文.slice(-14) + '」')
+        }
+      }
+      if (残句提示.length) {
+        提('A31', '设定库 agent_selection_hint 存在机械截断残句或括号未闭合（会影响 AI 按需检索判断，请人工浓缩完整短句勿直接 .slice 截断）：' + 残句提示.slice(0, 6).join('、'))
+      }
+    }
     try {
       let 图数据 = null
       const 卡目录 = path.dirname(卡路)
@@ -1104,8 +1173,18 @@ if (旧名变量们.length) 提('A23', '这张卡用的是旧名 心轴_（新�
               for (const sub of Object.values(c)) if (sub && typeof sub === 'object') 扫门槛(sub, 标题)
             }
             for (const n of 图节点们) 扫门槛(n?.门槛, n?.标题 || n?.id || '?')
+            for (const e of 条目们) {
+              if (e?.enabled === false) continue
+              const 正文 = String(e?.content || '')
+              if (e?.content_mode !== 'ejs' && !/<%[\s\S]*?%>/.test(正文)) continue
+              const 代码串 = [...正文.matchAll(/<%[\s\S]*?%>/g)].map(m => m[0]).join('\n')
+              for (const m of 代码串.matchAll(/\b(?:getvar|__ekGalGet)\(\s*(['"])(次数_[^'"\\]+)\1\s*\)/g)) {
+                const v = String(m[2] || '').trim()
+                if (v && !实际次数集.has(v)) 死次数门槛.push('词条「' + String(e?.title || e?.id || '?') + '」→' + v)
+              }
+            }
             if (死次数门槛.length) {
-              提('A27', '导图节点门槛引用了从不被任何节点递增的孤儿次数变量（会导致重复上限失效或后置来信永远不触发）：' + Array.from(new Set(死次数门槛)).slice(0, 6).join('、'))
+              提('A27', '导图节点门槛或 EJS 词条引用了从不被任何节点递增的孤儿次数变量（会导致重复上限失效或后置来信永远不触发）：' + Array.from(new Set(死次数门槛)).slice(0, 6).join('、'))
             }
           }
         }

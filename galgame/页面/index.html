@@ -6307,6 +6307,12 @@
        回看 / 存档拍快照读的是 当前背景路 —— 等动画完再改的话，
        快照会记成上一场的背景（真浏览器 ㉖ 抓到的）。 */
     当前背景路 = 路 || "";
+    /* 异步换景确认（如 仅确认地点=true 在 收尾 才落定背景）后，同步回写当前顶层已读屏快照，确保回看必有场景图 */
+    if (路 && !回看中 && !正在重摆旧屏 && typeof 已读屏 !== "undefined" && 读位置 >= 0 && 读位置 === 已读屏.length - 1 && 已读屏[读位置] && 已读屏[读位置].快照) {
+      已读屏[读位置].快照.背景路 = 路;
+      已读屏[读位置].快照.背景码 = 码;
+      已读屏[读位置].快照.剧情CG = 当前剧情CG;
+    }
     /* 旧 CG 尚未退完时仍按 CG 舞台处理，不能提前露出立绘。 */
     if (原剧情CG && !当前剧情CG && 旧路) st.dataset.cg = st.dataset.keepSprites !== "1" ? "1" : "0";
     else 同步CG遮罩();
@@ -7861,7 +7867,33 @@
       一行完了();
     }
   }
+  function 提取纯净可显文字(正文) {
+    var 净 = String(正文 == null ? "" : 正文);
+    try { if (E && typeof E.解析演出标记 === "function") 净 = E.解析演出标记(净).文本; } catch (e) {}
+    try { if (E && typeof E.解析块 === "function") 净 = E.解析块(净).正文; } catch (e2) {}
+    return String(净 == null ? "" : 净).trim();
+  }
+  function 清除对话框占位态() {
+    var dt = $("dlgtext");
+    if (dt && dt.getAttribute("data-placeholder") === "1") {
+      dt.removeAttribute("data-placeholder");
+      dt.style.opacity = "";
+    }
+  }
+  function 设对话框生成占位() {
+    var dt = $("dlgtext");
+    if (!dt) return;
+    var 现文 = String(dt.textContent || "").trim();
+    if (现文 && dt.getAttribute("data-placeholder") !== "1") return;
+    dt.setAttribute("data-placeholder", "1");
+    dt.style.opacity = "0.62";
+    正文全文("（正在构思下一段演出…）");
+    设叙述样式(true);
+    var 名 = $("dlgname");
+    if (名) { 名.className = "hide"; 名.removeAttribute("data-mood"); 名.removeAttribute("data-hl-name"); }
+  }
   function 开始打字(正文, 叙述) {
+    清除对话框占位态();
     /* 叙述行与对白行分开标记：主页面叙述无名牌，对白恢复姓名。 */
     设叙述样式(叙述 === true);
     /* 兜底：不管从哪条路进来（开场 / 空场提示 / 回看），标记都不许打到屏幕上 */
@@ -8008,36 +8040,78 @@
     if (!d) return;
     if (开) d.classList.add("narration"); else d.classList.remove("narration");
   }
-  function 播下一行() {
-    应用行前元信息();
-    if (行位 >= 行队.length) { 这一屏完了(); return }
-    var 行 = 行队[行位++];
-    var 名 = $("dlgname");
-    if (行.种 === "say") {
-      var 谁 = 行.玩家代言 ? 玩家署名() : 归一玩家署名(行.who);
-      if (谁) {
-        /* 先切立绘，再打字 */
-        摆槽位(谁, 行.mood);
-        if (名) {
-          名.textContent = 谁;
-          名.className = "";
-          /* mood 只挂在 data-mood 上，不上屏（设计 §三：对话框左上角显示 who）
-             普通卡：mood 忽略（不报错、不切立绘），也不挂 data-mood。 */
-          if (!普通模式 && 行.mood) 名.setAttribute("data-mood", String(行.mood)); else 名.removeAttribute("data-mood");
-          /* 名字加粗/变色：只有模板参数「突出说话人」里选了「名字」才挂（未选不生效） */
-          if (当前突出().名字) 名.setAttribute("data-hl-name", "1"); else 名.removeAttribute("data-hl-name");
+  function 处理无字空屏(空屏对象) {
+    /* 若当前屏仅含【场景】/【在场】或已被剥除的协议行（无任何可显台词且无附件）：
+       1) 不往历史回看塞空白废屏，也不调用 开始打字("") 把已有台词抹成空白框；
+       2) 队列有下一屏立即 0ms 直通播下一屏；生成中则亮起等待提示；已收尾则直接出选项！ */
+    var 有附件 = !!(空屏对象 && Array.isArray(空屏对象.词条附件) && 空屏对象.词条附件.length);
+    if (!有附件 && 空屏对象 && 已读屏.length > 1 && 已读屏[已读屏.length - 1] === 空屏对象 && 读位置 === 已读屏.length - 1) {
+      var 空屏选 = 屏自带选项(空屏对象);
+      if (!空屏选.length) {
+        已读屏.pop();
+        读位置 = 已读屏.length - 1;
+      }
+    }
+    打字.停 = null; 打字.结束 = true; 打字.进行中 = false;
+    if (队列.length > 0) {
+      播下一屏();
+      return;
+    }
+    if (生成中) {
+      等待标记(true);
+      设对话框生成占位();
+      更新操作区();
+      return;
+    }
+    清除对话框占位态();
+    var dt = $("dlgtext");
+    if (dt && !String(dt.textContent || "").trim() && 已读屏.length) {
+      for (var bi = 已读屏.length - 1; bi >= 0; bi--) {
+        var 兜文 = 提取纯净可显文字(整屏对话文本(已读屏[bi]));
+        if (兜文) {
+          var 末行们 = 屏台词(已读屏[bi]);
+          for (var li = 末行们.length - 1; li >= 0; li--) {
+            var 候文 = 提取纯净可显文字(末行们[li].文);
+            if (候文) { 正文全文(候文); 设叙述样式(末行们[li].种 !== "say"); break; }
+          }
+          break;
         }
+      }
+    }
+    这一屏完了();
+    排自动();
+  }
+  function 播下一行() {
+    while (行位 < 行队.length) {
+      应用行前元信息();
+      if (行位 >= 行队.length) { 这一屏完了(); 排自动(); return; }
+      var 行 = 行队[行位++];
+      var 名 = $("dlgname");
+      if (行.种 === "say") {
+        var 谁 = 行.玩家代言 ? 玩家署名() : 归一玩家署名(行.who);
+        if (谁) {
+          /* 先切立绘，再打字 */
+          摆槽位(谁, 行.mood);
+          if (名) {
+            名.textContent = 谁;
+            名.className = "";
+            if (!普通模式 && 行.mood) 名.setAttribute("data-mood", String(行.mood)); else 名.removeAttribute("data-mood");
+            if (当前突出().名字) 名.setAttribute("data-hl-name", "1"); else 名.removeAttribute("data-hl-name");
+          }
+        } else if (名) { 名.className = "hide"; 名.removeAttribute("data-mood"); 名.removeAttribute("data-hl-name"); }
       } else if (名) { 名.className = "hide"; 名.removeAttribute("data-mood"); 名.removeAttribute("data-hl-name"); }
-    } else if (名) { 名.className = "hide"; 名.removeAttribute("data-mood"); 名.removeAttribute("data-hl-name"); }
-    /* 文本标记（[[shake]] / [[闪白]]）触发一次；正文用 行.文（引擎已把标记剥掉） */
-    var 演 = null;
-    try { if (E && typeof E.解析演出标记 === "function") 演 = E.解析演出标记(行.原文 || 行.文); } catch (e) { 演 = null; }
-    if (演 && 演.震动 > 0) 震动(演.震动);
-    if (演 && 演.闪白) 走转场("闪白", null);
-    开始打字(行.文, 行.种 !== "say");
-    if (typeof 触发台词语音 === "function") { try { 触发台词语音(行, 行队, 行位); } catch (eTTS) {} }
-    // 在元信息和人物表现已应用后立即落盘，不依赖窗口销毁事件或读完该行。
-    记宿主续屏();
+      var 演 = null;
+      try { if (E && typeof E.解析演出标记 === "function") 演 = E.解析演出标记(行.原文 || 行.文); } catch (e) { 演 = null; }
+      if (演 && 演.震动 > 0) 震动(演.震动);
+      if (演 && 演.闪白) 走转场("闪白", null);
+      /* 主动过滤空文字台词行（避免打出一框空白卡住自动播放），自动跳向下一条真实台词 */
+      if (!提取纯净可显文字(行.文)) continue;
+      开始打字(行.文, 行.种 !== "say");
+      if (typeof 触发台词语音 === "function") { try { 触发台词语音(行, 行队, 行位); } catch (eTTS) {} }
+      记宿主续屏();
+      return;
+    }
+    处理无字空屏(已读屏[读位置]);
   }
   /* 一行打完了：还有下一行就停在 ▼ 等玩家点；走完才算整屏完 */
   function 一行完了() {
@@ -8233,7 +8307,7 @@
       应用行前元信息();
       /* 快照拍在「第一句的立绘已经摆好」之后：回滚回来时人名/表情不会差一屏 */
       if (新屏) { 摆首行(屏); 记屏快照(屏); }
-      if (行位 >= 行队.length) 开始打字("");
+      if (行位 >= 行队.length) 处理无字空屏(屏);
       else 播下一行();
     }
     更新操作区();
@@ -8473,6 +8547,55 @@
       : "";
   }
   var 历史逐句播放器 = null;
+  /* 纯只读解析回看场景图地址：即使卡片启用了 仅确认地点=true 或属于会话回填历史屏，也能按【场景】地名 / 节点默认景 / 当前舞台底图稳妥还原背景，绝不黑屏 */
+  function 解析回看场景地址(场景行文, 节点id, 参考变量) {
+    var 文 = String(场景行文 || "").trim();
+    var 段 = 文 ? 文.split(/[|｜]/).map(function (项) { return 项.trim(); }) : [];
+    var 地点 = 段[0] || "", 底图 = 段[1] || "";
+    if (底图) {
+      var 直路 = 素材路("scene", 底图);
+      if (直路) return 直路;
+    }
+    var 节 = String(节点id || 当前节点 || (图 && 图.起点) || "");
+    var 变 = (E && typeof E.可读变量 === "function") ? E.可读变量(参考变量 || 变量) : (参考变量 || 变量 || {});
+    if (地点 && E && typeof E.自动背景决策 === "function") {
+      try {
+        var d = E.自动背景决策({
+          图: 图, 节点: 节, 变量: 变, 界面: {},
+          已发生: { 已确认: true, 地点: 地点 },
+          场景行: 地点,
+          当前: { 当前剧情CG: false, 背景素材: null, 恢复素材: null, 地点ID: "", 时段: 自动背景时段 || "", 天气: 自动背景天气 ? 自动背景天气.slice() : [], 季节: 自动背景季节 || "", 节点: 节 }
+        });
+        if (d && d.素材 && d.素材.地址) return d.素材.地址;
+      } catch (eAB1) {}
+    }
+    if (地点) {
+      var 景路 = 素材路("scene", 地点);
+      if (景路) return 景路;
+    }
+    if (节) {
+      var 节项 = ((图 && 图.节点) || []).find(function (x) { return x && x.id === 节; });
+      var 节景 = String((节项 && 节项.场景) || "").trim();
+      if (节景 && E && typeof E.自动背景决策 === "function") {
+        try {
+          var d2 = E.自动背景决策({
+            图: 图, 节点: 节, 变量: 变, 界面: {},
+            已发生: { 已确认: true, 地点: 节景 },
+            场景行: 节景,
+            当前: { 当前剧情CG: false, 背景素材: null, 恢复素材: null, 地点ID: "", 时段: 自动背景时段 || "", 天气: [], 季节: 自动背景季节 || "", 节点: 节 }
+          });
+          if (d2 && d2.素材 && d2.素材.地址) return d2.素材.地址;
+        } catch (eAB2) {}
+      }
+      if (节景) {
+        var 节路 = 素材路("scene", 节景);
+        if (节路) return 节路;
+      }
+    }
+    if (!当前剧情CG && 当前背景路) return 当前背景路;
+    if (自动背景待恢复背景 && 自动背景待恢复背景.地址) return 自动背景待恢复背景.地址;
+    return "";
+  }
   /* 只投影记录中的台词和画面，回看组件不接真实舞台、变量或写入接口。
      同时按 屏.回复组 识别「本次 AI 回复完整范围 [区间.起 .. 区间.止]」（以 i 所在屏首句为 startIndex）：
      支持在整次 AI 回复内「上一句 / 下一句」自由回看，且若旧录音已被淘汰，自动限定在 [startIndex .. 本次 AI 回复末尾] 补生成与批预载。 */
@@ -8484,38 +8607,84 @@
     var 区间 = 取同次回复屏区间(i);
     var 行们 = [], 起始行 = 0, 首快 = E.取快照(已读屏[i]) || {};
     var 起屏 = 区间.起 >= 0 ? 区间.起 : i, 止屏 = 区间.止 >= i ? 区间.止 : i;
+    /* 从第 0 屏起顺序推演沿用下来的场景底图与在场名单，彻底解决跨屏继承、仅确认地点=true 晚落定或回填屏快照缺背景导致的回看黑底 */
+    var 沿用背景 = "";
+    var 沿用在场 = [];
+    for (var pre = 0; pre < 起屏; pre++) {
+      var 前屏 = 已读屏[pre];
+      if (!前屏) continue;
+      var 前快 = E.取快照(前屏) || {};
+      var 前是CG = typeof 前快.剧情CG === "boolean" ? 前快.剧情CG : 判定旧档剧情CG(前快.背景码, String(前快.背景路 || ""));
+      if (!前是CG && 前快.背景路) 沿用背景 = String(前快.背景路);
+      if (Array.isArray(前快.在场) && 前快.在场.length) 沿用在场 = 前快.在场.slice();
+      var 前原始行 = 读屏台词(前屏);
+      for (var pm = 0; pm < 前原始行.length; pm++) {
+        if (前原始行[pm].种 === "元" && 前原始行[pm].键 === "场景" && 前原始行[pm].文) {
+          var 解前路 = 解析回看场景地址(前原始行[pm].文, 前快.节点, 前快.变量);
+          if (解前路) 沿用背景 = 解前路;
+        } else if (前原始行[pm].种 === "元" && 前原始行[pm].键 === "在场" && 前原始行[pm].文) {
+          var 前名们 = String(前原始行[pm].文).split(/[、,，;；\/\s]+/).map(function (x) { return x.trim(); }).filter(Boolean);
+          if (前名们.length) 沿用在场 = 前名们;
+        }
+      }
+    }
     for (var sIdx = 起屏; sIdx <= 止屏; sIdx++) {
       if (sIdx === i) 起始行 = 行们.length;
       var 屏 = 已读屏[sIdx];
       var 快 = E.取快照(屏) || {};
-      var 背景 = String(快.背景路 || "");
-      var 是CG = typeof 快.剧情CG === "boolean" ? 快.剧情CG : 判定旧档剧情CG(快.背景码, 背景);
+      var 快照背景 = String(快.背景路 || "");
+      var 是CG = typeof 快.剧情CG === "boolean" ? 快.剧情CG : 判定旧档剧情CG(快.背景码, 快照背景);
+      if (!是CG && 快照背景) 沿用背景 = 快照背景;
+      if (Array.isArray(快.在场) && 快.在场.length) 沿用在场 = 快.在场.slice();
+      var 当前行背景 = 是CG ? 快照背景 : (沿用背景 || 解析回看场景地址("", 快.节点, 快.变量));
+      var 当前行在场 = 沿用在场.slice();
       var 选项 = [];
-      var 本屏行 = E.回看行(屏).filter(function (行) {
-        if (行.种 !== "选项") return true;
-        if (行.文 && !选项.includes(行.文)) 选项.push(行.文);
-        return false;
-      }).map(function (行) {
-        var 名 = 行.种 === "say" ? (行.玩家代言 ? 玩家署名() : 归一玩家署名(行.谁)) : "";
-        var 人 = Array.isArray(快.在场) ? 快.在场.slice() : [];
+      var 本屏行 = [];
+      var 原始台词 = 读屏台词(屏);
+      for (var tIdx = 0; tIdx < 原始台词.length; tIdx++) {
+        var 原行 = 原始台词[tIdx];
+        if (!原行) continue;
+        if (原行.种 === "元") {
+          if (原行.键 === "场景" && 原行.文) {
+            var 新景路 = 解析回看场景地址(原行.文, 快.节点, 快.变量);
+            if (新景路) { 沿用背景 = 新景路; if (!是CG) 当前行背景 = 新景路; }
+          } else if (原行.键 === "在场" && 原行.文) {
+            var 新名们 = String(原行.文).split(/[、,，;；\/\s]+/).map(function (x) { return x.trim(); }).filter(Boolean);
+            if (新名们.length) { 沿用在场 = 新名们.slice(); 当前行在场 = 新名们.slice(); }
+          }
+          continue;
+        }
+        if (原行.种 === "选项") {
+          if (原行.文 && !选项.includes(原行.文)) 选项.push(原行.文);
+          continue;
+        }
+        var 显文 = 提取纯净可显文字(原行.文);
+        if (!显文) continue;
+        var 是说 = 原行.种 === "say";
+        var 名 = 是说 ? (原行.玩家代言 ? 玩家署名() : 归一玩家署名(原行.who != null ? 原行.who : 原行.谁)) : "";
+        var 心情值 = 是说 ? String(原行.mood != null ? 原行.mood : (原行.心情 || "")) : "";
+        var 人 = 当前行在场.slice();
         if (名 && !人.includes(名)) 人.push(名);
         var 立绘 = 是CG ? [] : 人.map(function (角) {
-          var 心情 = 角 === 名 ? 行.心情 : (快.立绘心情 || {})[角];
+          var 心情 = 角 === 名 ? 心情值 : (快.立绘心情 || {})[角];
           return { src: 立绘图(角, 心情, 快.剧情服装 || null), alt: 角 };
         }).filter(function (图) { return !!图.src; });
-        return {
-          text: 行.文,
+        本屏行.push({
+          text: 显文,
           character: 名,
-          mood: 行.心情,
-          isSay: 行.种 === "say",
-          playerProxy: 行.玩家代言 === true,
-          speakable: 行.种 === "say" || !!(typeof 语音配置 !== "undefined" && 语音配置 && 语音配置.speakNarrator),
-          background: 是CG ? "" : 背景,
-          cg: 是CG ? 背景 : "",
+          mood: 心情值,
+          isSay: 是说,
+          playerProxy: 原行.玩家代言 === true,
+          speakable: 是说 || !!(typeof 语音配置 !== "undefined" && 语音配置 && 语音配置.speakNarrator),
+          background: 是CG ? "" : (当前行背景 || 解析回看场景地址("", 快.节点, 快.变量)),
+          cg: 是CG ? 当前行背景 : "",
           portraits: 立绘
-        };
-      });
-      if (!本屏行.length && 选项.length) 本屏行.push({ background: 是CG ? "" : 背景, cg: 是CG ? 背景 : "", speakable: false });
+        });
+      }
+      if (!本屏行.length && 选项.length) {
+        var 兜底景 = 是CG ? "" : (当前行背景 || 解析回看场景地址("", 快.节点, 快.变量));
+        本屏行.push({ background: 兜底景, cg: 是CG ? 当前行背景 : "", speakable: false });
+      }
       if (本屏行.length && 选项.length) {
         本屏行[本屏行.length - 1].choices = 选项;
         本屏行[本屏行.length - 1].selectedChoice = 快.选择 || "";
@@ -13113,16 +13282,40 @@ function 挂Galgame() {
         }
         var 时戳 = Date.parse(条.createdAt || "") || 0;
         var 节id = String((条.variableState && 条.variableState.当前节点) || 当前节点 || (图 && 图.起点) || "");
+        var 推演背景 = 解析回看场景地址("", 节id, 条.variableState);
+        var 推演在场 = [];
+        var 推演心情 = {};
         var 本条屏 = [];
         for (var k = 0; k < 拆.屏们.length; k++) {
           var 屏 = 拆.屏们[k];
           var 净文 = String((屏 && 屏.正文) || "").trim();
           if (!屏 || !净文 || 已有正文.has(净文)) continue;
+          var 拆行 = 读屏台词(屏);
+          var 有可显行 = false;
+          for (var tk = 0; tk < 拆行.length; tk++) {
+            var 项行 = 拆行[tk];
+            if (!项行) continue;
+            if (项行.种 === "元" && 项行.键 === "场景" && 项行.文) {
+              var 新推景 = 解析回看场景地址(项行.文, 节id, 条.variableState);
+              if (新推景) 推演背景 = 新推景;
+            } else if (项行.种 === "元" && 项行.键 === "在场" && 项行.文) {
+              var 新推人 = String(项行.文).split(/[、,，;；\/\s]+/).map(function (x) { return x.trim(); }).filter(Boolean);
+              if (新推人.length) 推演在场 = 新推人;
+            } else if (项行.种 !== "选项" && 提取纯净可显文字(项行.文)) {
+              有可显行 = true;
+              if (项行.种 === "say") {
+                var 说谁 = 项行.玩家代言 ? 玩家署名() : 归一玩家署名(项行.who != null ? 项行.who : 项行.谁);
+                if (说谁 && !推演在场.includes(说谁)) 推演在场.push(说谁);
+                if (说谁 && 项行.mood) 推演心情[说谁] = String(项行.mood);
+              }
+            }
+          }
+          if (!有可显行 && !屏自带选项(屏).length && !(Array.isArray(屏.词条附件) && 屏.词条附件.length)) continue;
           屏.__回填消息 = 条id;
           屏.回复组 = 条id === "opening" ? "opening" : ("msg:" + 条id);
           var 快 = E.屏快照({
-            时: 时戳, 节点: 节id, 变量: {}, 背景路: "", 背景码: "", 剧情CG: false, 当前视频: null, 当前BGM: "",
-            状态栏: { 当前说话: "", 在场: [], 立绘心情: {}, 站位: {}, 当前立绘: null, 当前位置: "中", 剧情服装: {} },
+            时: 时戳, 节点: 节id, 变量: {}, 背景路: 推演背景 || "", 背景码: "", 剧情CG: false, 当前视频: null, 当前BGM: "",
+            状态栏: { 当前说话: "", 在场: 推演在场.slice(), 立绘心情: Object.assign({}, 推演心情), 站位: {}, 当前立绘: null, 当前位置: "中", 剧情服装: {} },
             选项: 屏自带选项(屏)
           });
           if (快) {
@@ -14055,6 +14248,43 @@ function 挂Galgame() {
     更新自动钮();
     if (原本 && 原因) 提示('自动播放已停（' + 原因 + '）。想再开就点底栏「自动」');
   }
+  /* 空白对话框实时主动巡检与自愈看门狗：检测任何「对话框为空白但未在打字」的卡死态，自动推进下一句/下一屏、点亮生成提示或浮出选项 */
+  function 巡检空白对话框() {
+    try {
+      if (标题已显示 || !已入局 || 窗口锁定() || 开局填写中 || 历史回看开 || 面板开着()) return false;
+      if ($("form") && $("form").className.indexOf("hide") < 0) return false;
+      if (历史逐句播放器 && typeof 历史逐句播放器.isOpen === "function" && 历史逐句播放器.isOpen()) return false;
+      if (打字 && 打字.进行中) return false;
+      var dt = $("dlgtext");
+      if (!dt) return false;
+      var 现文 = String(dt.textContent || "").trim();
+      var 是占位 = dt.getAttribute("data-placeholder") === "1";
+      var 有附件 = !!($("dlgattachments") && $("dlgattachments").children.length > 0);
+      if (现文 && !是占位) return false;
+      if (有附件) return false;
+      if (行位 < 行队.length) {
+        播下一行();
+        return true;
+      }
+      if (队列.length > 0) {
+        播下一屏();
+        return true;
+      }
+      if (生成中) {
+        等待标记(true);
+        设对话框生成占位();
+        return true;
+      }
+      if (是占位) 清除对话框占位态();
+      if (!String(dt.textContent || "").trim()) {
+        处理无字空屏(已读屏[读位置]);
+        return true;
+      }
+    } catch (eWD) {}
+    return false;
+  }
+  setInterval(巡检空白对话框, 1200);
+
   function 开自动() {
     if (自动开) { 停自动('又点了一下按钮'); return; }
     var 间 = Number(设置.自动);
@@ -14065,12 +14295,13 @@ function 挂Galgame() {
     }
     自动开 = true;
     更新自动钮();
-    排自动();
+    if (!巡检空白对话框()) 排自动();
     提示('自动播放已开：' + (间 / 1000).toFixed(1) + ' 秒翻一屏；点屏幕 / 空格 / Esc / 打开面板都会停');
   }
   function 排自动(语音刚完) {
     if (自动计时) { clearTimeout(自动计时); 自动计时 = null; }
     if (!自动开) return;
+    if (巡检空白对话框()) return;
     if (typeof 语音正在发声 === "function" && 语音正在发声()) return;
     /* 引擎侧调度：能不能往前由 E.自动该前进 回答（纯函数），页面只管开关与停 */
     var 间 = (E && typeof E.自动间隔夹取 === 'function') ? E.自动间隔夹取(设置.自动) : Number(设置.自动);
@@ -14706,8 +14937,8 @@ function 挂Galgame() {
   var tts在途 = new Map();
   var tts原生音频元 = null, tts音频元 = null, tts当前音频元 = null, ttsCtx = null, ttsLowShelf = null, ttsHighShelf = null, ttsGain = null;
   var tts当前BlobUrl = "", tts发声中 = false, tts合成中 = false, tts播放序号 = 0, tts最近重播项 = null;
-  var tts当前Live控制器 = null, tts预载代次 = 0, tts预载运行中 = false, tts屏代次 = 1, tts本轮已流式预热 = new Set();
-  var tts检测推荐并行 = 3, tts显存已探 = false, tts批量接口不支持 = false, tts云端限流降级 = {};
+  var tts当前Live控制器 = null, tts预载代次 = 0, tts预载运行中 = false, tts屏代次 = 1, tts本轮已流式预热 = new Set(), tts流式待预热队 = [], tts流式预热运行中 = false, tts流式预热代次 = 0;
+  var tts检测推荐并行 = 3, tts显存已探 = false, tts批量接口不支持 = false, tts流式批量不支持 = false, tts云端限流降级 = {};
   var tts面板已绑 = false;
 
   function 是本地语音引擎() {
@@ -15141,7 +15372,7 @@ function 挂Galgame() {
   function 取消后台预取(保留键) {
     tts预载代次++;
     tts在途.forEach(function (项, 键) {
-      if (!项 || 项.priority !== "prefetch" || 项.promoted) return;
+      if (!项 || (项.priority !== "prefetch" && !项.isBatch)) return;
       if (保留键 && (键 === 保留键 || (项.keys && 项.keys.has(保留键)))) return;
       try { if (项.ac) 项.ac.abort(); } catch (eA) {}
       tts在途.delete(键);
@@ -15190,7 +15421,10 @@ function 挂Galgame() {
   }
   function 换轮清理语音缓冲() {
     tts屏代次++;
+    tts流式预热代次++;
     tts本轮已流式预热.clear();
+    tts流式待预热队 = [];
+    tts流式预热运行中 = false;
     停止当前台词语音();
     取消后台预取("");
     /* 延迟 3 轮淘汰（保留当前轮 + 最近 3 轮历史录音供 0 等待回看，超出 3 轮或超 64 句/28MB 自动回收） */
@@ -15296,13 +15530,13 @@ function 挂Galgame() {
     }
     if (tts在途.has(键)) {
       var 在途项 = tts在途.get(键);
-      if (优先级 === "live" && 在途项) {
+      if (优先级 === "live" && 在途项 && !在途项.isBatch) {
         在途项.promoted = true;
         if (选项.signal && 在途项.ac) {
           选项.signal.addEventListener("abort", function () { try { 在途项.ac.abort(); } catch (e) {} }, { once: true });
         }
       }
-      return 在途项.promise.then(function (果) {
+      var 承接诺 = 在途项.promise.then(function (果) {
         if (果) return 果;
         if (tts缓存.has(键)) {
           var 批存 = tts缓存.get(键);
@@ -15318,6 +15552,16 @@ function 挂Galgame() {
         }
         return null;
       });
+      if (选项.signal && 在途项.isBatch) {
+        if (选项.signal.aborted) return null;
+        return Promise.race([
+          承接诺,
+          new Promise(function (res) {
+            选项.signal.addEventListener("abort", function () { res(null); }, { once: true });
+          })
+        ]);
+      }
+      return 承接诺;
     }
 
     var ac = new AbortController();
@@ -15526,20 +15770,98 @@ function 挂Galgame() {
     return null;
   }
 
-  /* 多角色整句 GPU Batch 批预合成：一次并行算出 2~6 句完整独立音频直接填入对应槽位（404/405 自动回退单句） */
-  async function 请求批量语音字节(块项们) {
+  /* 多角色整句 GPU Batch 错峰流式批合成（v1.6+ NDJSON early-exit + 逐句独立 Promise + 严格 index 槽位对号入座）：
+     同一锅 2~6 句并行推理时，短句一到 EOS 立即解码推流落槽并唤醒等待方，无需死等锅内最长句；旧版服务端自动回退整包 JSON 或单句。 */
+  async function 请求批量语音字节(块项们, 单句落槽回调) {
     var 待发 = (Array.isArray(块项们) ? 块项们 : []).filter(function (x) { return x && x.句 && !tts缓存.has(x.键) && !tts在途.has(x.键); });
     if (!待发.length) return;
     if (待发.length === 1 || (tts批量接口不支持 && !tts网关基址)) {
       for (var s = 0; s < 待发.length; s++) {
         await 请求语音字节(待发[s].who, 待发[s].句, 待发[s].mood, { priority: "prefetch", 已清洗: true });
+        if (typeof 单句落槽回调 === "function") { try { 单句落槽回调(); } catch (eS0) {} }
       }
       return;
     }
     var ac = new AbortController();
     var 超时器 = setTimeout(function () { try { ac.abort(); } catch (e) {} }, 75000);
+    var 批键集 = new Set();
+    var 项解决表 = new Array(待发.length);
+    var 项承诺表 = new Array(待发.length);
+    var 项占位表 = new Array(待发.length);
+    for (var k0 = 0; k0 < 待发.length; k0++) {
+      批键集.add(待发[k0].键);
+      (function (idx) {
+        项承诺表[idx] = new Promise(function (res) { 项解决表[idx] = res; });
+      })(k0);
+    }
+    function 写入单条回包(回, 默认槽) {
+      if (!回 || !回.audio_b64) return;
+      var 槽 = Number.isInteger(回.index) ? 回.index : 默认槽;
+      var 原项 = 待发[槽];
+      if (!原项) return;
+      var bin = atob(回.audio_b64);
+      var u8 = new Uint8Array(bin.length);
+      for (var b = 0; b < bin.length; b++) u8[b] = bin.charCodeAt(b);
+      var 包 = 存入语音缓存(原项.键, u8.buffer, 回.mime || "audio/wav");
+      if (tts在途.get(原项.键) === 项占位表[槽]) tts在途.delete(原项.键);
+      if (项解决表[槽]) { var fn = 项解决表[槽]; 项解决表[槽] = null; fn(包); }
+      if (typeof 单句落槽回调 === "function") { try { 单句落槽回调(); } catch (eS1) {} }
+    }
     var 批任务 = (async function () {
       try {
+        var 需轻译 = (语音配置.lang === "ja" || 语音配置.lang === "en");
+        /* 1) 本机 Qwen3-TTS 优先直连 /v1/audio/speech_batch_stream 错峰流式出锅（短句先出、按 index 严丝合缝入槽） */
+        if (语音配置.provider === "qwen_local" && !tts批量接口不支持 && !tts流式批量不支持 && !需轻译) {
+          var 基0 = String(语音配置.baseUrl || "http://127.0.0.1:8088").replace(/\/+$/, "");
+          var 语言0 = 语音配置.lang === "zh" ? "Chinese" : "Auto";
+          var rs = await fetch(基0 + "/v1/audio/speech_batch_stream", {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-tts-priority": "prefetch" },
+            body: JSON.stringify({
+              model: "qwen3-tts-1.7b-base",
+              items: 待发.map(function (项) {
+                var bind = 确保人物声线绑定(项.who);
+                return { voice: bind.voiceId, input: 项.句, language: 语言0, mood: 项.mood || "平静" };
+              })
+            }),
+            signal: ac.signal
+          });
+          if (rs && (rs.status === 404 || rs.status === 405)) {
+            tts流式批量不支持 = true;
+          } else if (!rs || rs.status === 499 || ac.signal.aborted) {
+            return "preempted";
+          } else if (rs.ok && rs.body && typeof rs.body.getReader === "function") {
+            var reader = rs.body.getReader();
+            var dec = new TextDecoder();
+            var 行缓 = "", 序计 = 0;
+            while (true) {
+              var 读果 = await reader.read();
+              if (读果.done) break;
+              行缓 += dec.decode(读果.value, { stream: true });
+              var 换行位;
+              while ((换行位 = 行缓.indexOf("\n")) >= 0) {
+                var 单行 = 行缓.slice(0, 换行位).trim();
+                行缓 = 行缓.slice(换行位 + 1);
+                if (!单行) continue;
+                var 行对象 = null;
+                try { 行对象 = JSON.parse(单行); } catch (eJ) {}
+                if (!行对象) continue;
+                if (行对象.preempted) return "preempted";
+                if (行对象.error) return "error";
+                写入单条回包(行对象, 序计++);
+              }
+            }
+            var 尾行 = 行缓.trim();
+            if (尾行) {
+              try {
+                var 尾对象 = JSON.parse(尾行);
+                if (尾对象 && !尾对象.preempted && !尾对象.error) 写入单条回包(尾对象, 序计++);
+              } catch (eJT) {}
+            }
+            return "ok";
+          }
+        }
+        /* 2) 退回工作台代理网关或整包 /v1/audio/speech_batch */
         var 网关 = await 探测TTS网关();
         var r = null, j = null;
         if (网关) {
@@ -15595,13 +15917,7 @@ function 挂Galgame() {
         j = await r.json();
         var 列 = (j && Array.isArray(j.items)) ? j.items : [];
         for (var i = 0; i < 列.length; i++) {
-          var 回 = 列[i];
-          var 原项 = 待发[Number.isInteger(回 && 回.index) ? 回.index : i];
-          if (!原项 || !回 || !回.audio_b64) continue;
-          var bin = atob(回.audio_b64);
-          var u8 = new Uint8Array(bin.length);
-          for (var b = 0; b < bin.length; b++) u8[b] = bin.charCodeAt(b);
-          存入语音缓存(原项.键, u8.buffer, 回.mime || "audio/wav");
+          写入单条回包(列[i], i);
         }
         return "ok";
       } catch (eBatchInner) {
@@ -15609,28 +15925,49 @@ function 挂Galgame() {
       }
     })();
     批任务.catch(function () {});
-    var 批键集 = new Set();
-    for (var k0 = 0; k0 < 待发.length; k0++) 批键集.add(待发[k0].键);
     var 占位承诺 = 批任务.then(function () { return null; }, function () { return null; });
-    var 占位 = { promise: 占位承诺, ac: ac, priority: "prefetch", promoted: false, isBatch: true, keys: 批键集, startedAt: Date.now() };
-    for (var k = 0; k < 待发.length; k++) tts在途.set(待发[k].键, 占位);
+    var 启动时 = Date.now();
+    for (var k = 0; k < 待发.length; k++) {
+      项占位表[k] = {
+        promise: 项承诺表[k],
+        batchPromise: 占位承诺,
+        ac: ac,
+        priority: "prefetch",
+        promoted: false,
+        isBatch: true,
+        keys: 批键集,
+        startedAt: 启动时
+      };
+      tts在途.set(待发[k].键, 项占位表[k]);
+    }
     try {
       var 态 = await 批任务;
       if (态 === "fallback" && !ac.signal.aborted) {
         for (var f = 0; f < 待发.length; f++) {
-          if (tts在途.get(待发[f].键) === 占位) tts在途.delete(待发[f].键);
+          if (tts在途.get(待发[f].键) === 项占位表[f]) tts在途.delete(待发[f].键);
+          if (项解决表[f]) { var fnF = 项解决表[f]; 项解决表[f] = null; fnF(null); }
         }
         for (var m = 0; m < 待发.length; m++) {
           if (ac.signal.aborted) break;
           await 请求语音字节(待发[m].who, 待发[m].句, 待发[m].mood, { priority: "prefetch", 已清洗: true });
+          if (typeof 单句落槽回调 === "function") { try { 单句落槽回调(); } catch (eS2) {} }
         }
       }
     } finally {
       clearTimeout(超时器);
       for (var d = 0; d < 待发.length; d++) {
-        if (tts在途.get(待发[d].键) === 占位) tts在途.delete(待发[d].键);
+        if (tts在途.get(待发[d].键) === 项占位表[d]) tts在途.delete(待发[d].键);
+        if (项解决表[d]) { var fnD = 项解决表[d]; 项解决表[d] = null; fnD(tts缓存.get(待发[d].键) || null); }
       }
     }
+  }
+
+  function 取任意在途本地预取() {
+    var 找 = null;
+    tts在途.forEach(function (项) {
+      if (!找 && 项 && (项.batchPromise || 项.promise)) 找 = 项;
+    });
+    return 找;
   }
 
   /* 通用定槽并行预载执行器（正常推进与历史回看整轮补配音共用同一套 12 平台并行/串行/限流规则） */
@@ -15638,6 +15975,8 @@ function 挂Galgame() {
     if (!语音配置.enabled || Number(设置.音量语音) <= 0) return;
     if (若运行中则保持 && tts预载运行中) return;
     if (!Array.isArray(待载) || !待载.length) return;
+    /* 正式屏级预载接管后续排队项（已在途的流式批次通过 tts在途 无损跑完，后续未入锅项统一由屏级预载单主调度，杜绝双泵竞争） */
+    tts流式待预热队 = [];
     void 自动探测本机显存档位();
     var 本代 = ++tts预载代次;
     var 策 = 取当前并行策略();
@@ -15649,27 +15988,38 @@ function 挂Galgame() {
           var 游标 = 0;
           while (游标 < 待载.length) {
             if (本代 !== tts预载代次 || !语音配置.enabled || Number(设置.音量语音) <= 0) return;
-            if (tts合成中) {
-              await new Promise(function (r) { setTimeout(r, 150); });
+            var 在途预取 = 取任意在途本地预取();
+            if (tts合成中 || 在途预取) {
+              var 等诺 = 在途预取 && (在途预取.batchPromise || 在途预取.promise);
+              if (等诺) {
+                try { await 等诺; } catch (eWait) {}
+              } else {
+                await new Promise(function (r) { setTimeout(r, 150); });
+              }
               continue;
             }
-            /* 若当前无语音在播（如开场首句为静默 <narrate>），第一句台词先单句极速预载（~2s 就绪，玩家读完旁白点继续 0 等待且免抢占），随后再按 Batch(N) 整锅并行推进！ */
-            var 锅大小 = 策.mode === "gpu_batch"
-              ? ((游标 === 0 && !tts发声中) ? 1 : Math.max(1, Math.min(6, 解析有效并行数())))
-              : 1;
+            /* 双档错峰接力（Batch(2)[前2句] → Batch(N)[后4句+]）：
+               第一锅将最近两句台词（如第 1+2 句）合并 Batch(2) 错峰流式先出第 1 句、紧跟落槽第 2 句；
+               第一锅一结束，立即全开显卡并行度（如 12G 显卡 4 并行）错峰流式合成后续全部台词！ */
+            var 最大批 = Math.max(1, Math.min(6, 解析有效并行数()));
+            var 锅大小 = 1;
+            if (策.mode === "gpu_batch") {
+              锅大小 = (游标 === 0) ? Math.min(2, 最大批) : 最大批;
+            }
             var 本锅 = [];
             while (游标 < 待载.length && 本锅.length < 锅大小) {
               var 候 = 待载[游标++];
-              if (候 && !tts缓存.has(候.键)) 本锅.push(候);
+              if (候 && !tts缓存.has(候.键) && !tts在途.has(候.键)) 本锅.push(候);
             }
             if (!本锅.length) continue;
             try {
               if (本锅.length >= 2 && 策.mode === "gpu_batch") {
-                await 请求批量语音字节(本锅);
+                await 请求批量语音字节(本锅, 完成回调);
               } else {
                 for (var s = 0; s < 本锅.length; s++) {
                   if (本代 !== tts预载代次 || tts合成中) break;
                   await 请求语音字节(本锅[s].who, 本锅[s].句, 本锅[s].mood, { priority: "prefetch", 已清洗: true });
+                  if (typeof 完成回调 === "function" && 本代 === tts预载代次) { try { 完成回调(); } catch (eCbS) {} }
                 }
               }
               if (typeof 完成回调 === "function" && 本代 === tts预载代次) { try { 完成回调(); } catch (eCb0) {} }
@@ -15906,13 +16256,88 @@ function 挂Galgame() {
     }).catch(function () {});
   }
 
-  /* AI 流式生成期间提前预热本轮首句闭合台词，将大模型生成耗时与语音合成耗时并行重叠 */
+  /* AI 流式生成期间全程连续接力预合成：每闭合一句 </say>（或开启旁白配音时的 </narrate>）立即入队，
+     首句单发抢跑，后续句在大模型仍在写后文与选项的 10~18 秒内按 Batch(2~3)/并发持续合成，绝不跑完首句就停工闲置！ */
+  function 启动流式语音预热泵() {
+    if (tts流式预热运行中 || !tts流式待预热队.length) return;
+    if (!语音配置.enabled || Number(设置.音量语音) <= 0) return;
+    void 自动探测本机显存档位();
+    var 本流代 = tts流式预热代次;
+    var 策 = 取当前并行策略();
+    if (策.mode === "cloud_http") {
+      tts流式预热运行中 = true;
+      var 路数 = Math.max(1, Math.min(3, 解析有效并行数()));
+      var 工们 = [];
+      for (var w = 0; w < 路数; w++) {
+        工们.push((async function () {
+          while (tts流式待预热队.length > 0) {
+            if (本流代 !== tts流式预热代次 || !语音配置.enabled || Number(设置.音量语音) <= 0) return;
+            var 项 = tts流式待预热队.shift();
+            if (!项 || tts缓存.has(项.键) || tts在途.has(项.键)) continue;
+            try {
+              await 请求语音字节(项.who, 项.句, 项.mood, { priority: "prefetch", 已清洗: true });
+            } catch (eC) {
+              if (本流代 !== tts流式预热代次) return;
+            }
+          }
+        })());
+      }
+      Promise.allSettled(工们).then(function () {
+        if (本流代 === tts流式预热代次) {
+          tts流式预热运行中 = false;
+          if (tts流式待预热队.length > 0) 启动流式语音预热泵();
+        }
+      });
+      return;
+    }
+    tts流式预热运行中 = true;
+    void (async function () {
+      var 已出锅数 = 0;
+      try {
+        while (tts流式待预热队.length > 0) {
+          if (本流代 !== tts流式预热代次 || !语音配置.enabled || Number(设置.音量语音) <= 0) return;
+          if (tts合成中) {
+            await new Promise(function (r) { setTimeout(r, 150); });
+            continue;
+          }
+          var 最大批 = Math.max(1, Math.min(6, 解析有效并行数()));
+          var 锅大小 = 1;
+          if (策.mode === "gpu_batch") {
+            /* 首锅最多 2 句（第 1+2 句同锅错峰快速出），首锅一出完立刻全开 4 并行（最大批）错峰合成后续全部台词！ */
+            锅大小 = (已出锅数 === 0) ? Math.min(2, 最大批) : 最大批;
+          }
+          var 本锅 = [];
+          while (tts流式待预热队.length > 0 && 本锅.length < 锅大小) {
+            var 候 = tts流式待预热队.shift();
+            if (候 && !tts缓存.has(候.键) && !tts在途.has(候.键)) 本锅.push(候);
+          }
+          if (!本锅.length) continue;
+          if (本锅.length >= 2 && 策.mode === "gpu_batch") {
+            await 请求批量语音字节(本锅);
+          } else {
+            for (var s = 0; s < 本锅.length; s++) {
+              if (本流代 !== tts流式预热代次 || tts合成中) break;
+              await 请求语音字节(本锅[s].who, 本锅[s].句, 本锅[s].mood, { priority: "prefetch", 已清洗: true });
+            }
+          }
+          已出锅数 += 本锅.length;
+        }
+      } catch (eLP) {
+      } finally {
+        if (本流代 === tts流式预热代次) {
+          tts流式预热运行中 = false;
+          if (tts流式待预热队.length > 0 && 语音配置.enabled && Number(设置.音量语音) > 0) 启动流式语音预热泵();
+        }
+      }
+    })();
+  }
+
   function 预热流式首句语音(流文本) {
-    if (!语音配置.enabled || Number(设置.音量语音) <= 0 || tts发声中 || tts合成中) return;
-    var 预热上限 = 取当前并行策略().mode === "cloud_http" ? Math.min(2, 解析有效并行数()) : 1;
+    if (!语音配置.enabled || Number(设置.音量语音) <= 0) return;
+    var 预热上限 = 取当前并行策略().mode === "cloud_http" ? 8 : 12;
     if (tts本轮已流式预热.size >= 预热上限) return;
     var 文 = String(流文本 || "");
-    var 正则 = /<(say|narrate)\b([^>]*)>([\s\S]*?)<\/\1\s*>/gi, m;
+    var 正则 = /<(say|narrate)\b([^>]*)>([\s\S]*?)<\/\1\s*>/gi, m, 新增 = false;
     while ((m = 正则.exec(文)) !== null) {
       var 种 = m[1].toLowerCase(), 属 = m[2] || "", 体 = m[3] || "";
       var 假行;
@@ -15928,12 +16353,17 @@ function 挂Galgame() {
       if (!目) continue;
       var 句们 = 拆朗读分句(目.text);
       if (!句们.length) continue;
-      var 首键 = 计算语音缓存键(目.who, 句们[0], 目.mood);
-      if (tts本轮已流式预热.has(首键)) continue;
-      tts本轮已流式预热.add(首键);
-      请求语音字节(目.who, 句们[0], 目.mood, { priority: "prefetch", 已清洗: true }).catch(function () {});
+      for (var c = 0; c < 句们.length; c++) {
+        var 键 = 计算语音缓存键(目.who, 句们[c], 目.mood);
+        if (tts本轮已流式预热.has(键) || tts缓存.has(键)) continue;
+        tts本轮已流式预热.add(键);
+        tts流式待预热队.push({ who: 目.who, 句: 句们[c], mood: 目.mood, 键: 键 });
+        新增 = true;
+        if (tts本轮已流式预热.size >= 预热上限) break;
+      }
       if (tts本轮已流式预热.size >= 预热上限) break;
     }
+    if (新增 || (tts流式待预热队.length > 0 && !tts流式预热运行中)) 启动流式语音预热泵();
   }
 
   async function 播放合成语音(名, 文, mood, 静默失败, 播后续载) {
@@ -15950,11 +16380,10 @@ function 挂Galgame() {
       var 首键 = 计算语音缓存键(名, 句们[0], mood);
       var 已命中缓存 = tts缓存.has(首键);
       /* 铁律 1：命中内存缓存槽位时，只切喇叭外放、绝不打断后台正在并行跑的下一锅 Batch！
-         铁律 2：若当前句已在后台 GPU Batch 锅里跑了 >= 2.2 秒（即将整锅出炉），直接复用承接该锅不白费算力；仅当跳到无关新句或刚入锅时才 50ms 瞬断优先单算当前句！ */
+         铁律 2：只要当前点击的这句本身就在后台在途单句或 Batch(2~3) 锅里（tts在途.has(首键)），一律无缝承接该锅，绝不掀锅重算白扔已跑秒数！仅当玩家跨屏跳到不在当前锅里的无关新句时，才 86ms 瞬断抢占优先算新句。 */
       if (!已命中缓存 && 是本地语音引擎()) {
         var 在途首 = tts在途.get(首键);
-        var 复用在途 = !!(在途首 && (!在途首.isBatch || (Date.now() - (在途首.startedAt || 0) >= 2200)));
-        取消后台预取(复用在途 ? 首键 : "");
+        取消后台预取(在途首 ? 首键 : "");
       }
       本次号 = ++tts播放序号;
       liveAC = new AbortController();
@@ -15998,7 +16427,7 @@ function 挂Galgame() {
         if (idx + 1 < 句们.length) {
           请求语音字节(名, 句们[idx + 1], mood, { priority: "prefetch", 已清洗: true }).catch(function () {});
         } else if (typeof 播后续载 === "function") {
-          播后续载(本句已缓存);
+          播后续载(本句已缓存 || tts预载运行中);
         }
 
         if (tts当前BlobUrl) {
@@ -16041,6 +16470,13 @@ function 挂Galgame() {
       if (!静默失败) throw new Error(美化TTS错误(err));
     } finally {
       if (tts当前Live控制器 === liveAC) tts当前Live控制器 = null;
+      if (本次号 === tts播放序号 && (tts合成中 || tts发声中)) {
+        tts发声中 = false;
+        tts合成中 = false;
+        更新语音按钮态("idle");
+        调整页面场景音量();
+        if (!打字.进行中) 排自动();
+      }
     }
   }
 
@@ -16085,6 +16521,34 @@ function 挂Galgame() {
     }
     tts最近重播项 = { who: 目标.who, text: 目标.text, mood: 目标.mood };
     if (vb) vb.className = "dlgvoice";
+    /* 若当前句尚未缓存也未在途、且为本机 GPU Batch 模式（>=2 并行），将「当前句 + 紧邻下一句」直接配成 Batch(2) 错峰同算：
+       当前句一到 EOS 立即推流发声，第 2 句顺带在同锅出炉（点下一句 0 等待），首锅一结束后台立即接力 Batch(4) 算后续台词！ */
+    if (取当前并行策略().mode === "gpu_batch" && 解析有效并行数() >= 2 && !取任意在途本地预取()) {
+      var 首句列 = 拆朗读分句(目标.text);
+      if (首句列.length) {
+        var 首句键 = 计算语音缓存键(目标.who, 首句列[0], 目标.mood);
+        if (!tts缓存.has(首句键) && !tts在途.has(首句键) && Array.isArray(当前行队)) {
+          var 双句锅 = [{ who: 目标.who, 句: 首句列[0], mood: 目标.mood, 键: 首句键 }];
+          if (首句列.length >= 2) {
+            var 次分键 = 计算语音缓存键(目标.who, 首句列[1], 目标.mood);
+            if (!tts缓存.has(次分键) && !tts在途.has(次分键)) 双句锅.push({ who: 目标.who, 句: 首句列[1], mood: 目标.mood, 键: 次分键 });
+          }
+          for (var nx = Number(下标) + 1; nx < 当前行队.length && 双句锅.length < 2; nx++) {
+            var 下目 = 解析台词行发声目标(当前行队[nx]);
+            if (!下目) continue;
+            var 下句列 = 拆朗读分句(下目.text);
+            if (!下句列.length) continue;
+            var 下键 = 计算语音缓存键(下目.who, 下句列[0], 下目.mood);
+            if (!tts缓存.has(下键) && !tts在途.has(下键) && 下键 !== 首句键) {
+              双句锅.push({ who: 下目.who, 句: 下句列[0], mood: 下目.mood, 键: 下键 });
+            }
+          }
+          if (双句锅.length >= 2) {
+            请求批量语音字节(双句锅).catch(function () {});
+          }
+        }
+      }
+    }
     播放合成语音(目标.who, 目标.text, 目标.mood, true, function (命中缓存) {
       调度整屏语音预载(当前行队, Number(下标) + 1, !!命中缓存);
     }).catch(function () {});

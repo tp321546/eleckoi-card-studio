@@ -200,7 +200,7 @@
       '.ek-replay-view__button:disabled{cursor:default;opacity:.5}',
       '.ek-replay-view__stage{position:relative;isolation:isolate;flex:0 0 auto;height:var(--replay-stage-height,min(46vh,480px));min-height:180px;overflow:hidden;background:var(--replay-stage-bg,rgba(0,0,0,.5))}',
       '.ek-replay-view__background,.ek-replay-view__cg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;user-select:none}',
-      '.ek-replay-view__background{z-index:-1;object-fit:cover}',
+      '.ek-replay-view__background{z-index:1;object-fit:cover}',
       '.ek-replay-view__cg{z-index:3;object-fit:contain}',
       '.ek-replay-view__background[hidden],.ek-replay-view__cg[hidden],.ek-replay-view__portrait[hidden]{display:none}',
       '.ek-replay-view__portraits{position:absolute;z-index:2;inset:0;display:flex;align-items:flex-end;justify-content:center;gap:2%;padding:3% 3% 0;pointer-events:none}',
