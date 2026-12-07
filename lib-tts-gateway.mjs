@@ -910,6 +910,7 @@ async function _执行合成角色语音(请求 = {}, HERE = '', 选项 = {}, pr
       body: JSON.stringify(请求体),
       signal: 组合信号(运行信号, 55000),
     })
+    if (r.status === 499) throw 造中止错('语音请求已被新句抢占')
     if (!r.ok) throw new Error(`本机 Qwen3-TTS 返回 HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 160)}`)
     return {
       audio: Buffer.from(await r.arrayBuffer()),

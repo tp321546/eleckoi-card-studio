@@ -117,7 +117,7 @@ export function 工作流接口响应(根, 查询) {
     type: 'application/json; charset=utf-8',
     body: JSON.stringify({
       ok: true,
-      版本: '00315',
+      版本: '00316',
       总纲: md,
       精简版: 通用制卡流程总纲({ 精简: true }),
       详版文档: 公开流程清单.map(x => ({ ...x, 读取接口: '/api/ai/workflow-guide?doc=' + encodeURIComponent(x.文件) + '&format=md' })),

@@ -4793,8 +4793,23 @@
   }
   if ($("errbar")) { $("errbar").addEventListener("click", 清错); }
   function 报错(话) { var b = $("errbar"); b.textContent = "页面出错：" + 话; b.className = ""; }
-  window.addEventListener("error", function (e) { 报错((e && e.message) || e); });
-  window.addEventListener("unhandledrejection", function (e) { 报错((e && e.reason && e.reason.message) || e.reason || e); });
+  function 是非致命异步取消(由) {
+    var m = String((由 && (由.message || 由.name)) || 由 || "");
+    return !!(由 && 由.name === "AbortError") ||
+      /Preempted|Superseded|AbortError|aborted|NotAllowedError|interrupted by a call to pause|语音请求已取消|已被新句抢占|HTTP\s*499/i.test(m);
+  }
+  window.addEventListener("error", function (e) {
+    if (是非致命异步取消(e && (e.error || e.message))) return;
+    报错((e && e.message) || e);
+  });
+  window.addEventListener("unhandledrejection", function (e) {
+    var 由 = e && e.reason;
+    if (是非致命异步取消(由)) {
+      if (e && e.preventDefault) e.preventDefault();
+      return;
+    }
+    报错((由 && 由.message) || 由 || e);
+  });
 
   /* 逻辑名 → 能直接塞进 src 的地址。
      **绝对地址（http/https/data）原样返回** —— 那是作者登记的网络链接
@@ -15295,13 +15310,20 @@ function 挂Galgame() {
           return 批存;
         }
         return null;
+      }, function () {
+        if (tts缓存.has(键)) {
+          var 兜存 = tts缓存.get(键);
+          if (兜存) 兜存.代 = tts屏代次;
+          return 兜存;
+        }
+        return null;
       });
     }
 
     var ac = new AbortController();
     var 超时器 = setTimeout(function () { try { ac.abort(); } catch (e) {} }, 55000);
     if (选项.signal) {
-      if (选项.signal.aborted) { clearTimeout(超时器); var abErr = new Error("语音请求已取消"); abErr.name = "AbortError"; throw abErr; }
+      if (选项.signal.aborted) { clearTimeout(超时器); return null; }
       选项.signal.addEventListener("abort", function () { try { ac.abort(); } catch (e) {} }, { once: true });
     }
     var 记录项 = { promise: null, ac: ac, priority: 优先级, promoted: 优先级 === "live" };
@@ -15455,17 +15477,20 @@ function 挂Galgame() {
       if (!r || !r.ok) {
         var 状态码 = r ? r.status : 0;
         var 错文 = r ? (await r.text().catch(function () { return ""; })) : "无法连接语音服务";
+        if (状态码 === 499 || ac.signal.aborted || 是非致命异步取消(错文)) return null;
         var 限流 = 状态码 === 429 || /HTTP\s*429|too_many_concurrent|rate[_\s-]*limit|Throttling|1002|1039|3003|并发|限流|频繁/i.test(错文);
         if (限流 && !是本地语音引擎() && !选项._retried429 && !ac.signal.aborted) {
           tts云端限流降级[语音配置.provider || "qwen_local"] = 1;
           同步并行档位UI();
-          await new Promise(function (res, rej) {
-            var t429 = setTimeout(res, 820);
-            ac.signal.addEventListener("abort", function () { clearTimeout(t429); var eAb = new Error("语音请求已取消"); eAb.name = "AbortError"; rej(eAb); }, { once: true });
+          var 已退避 = await new Promise(function (res) {
+            var t429 = setTimeout(function () { res(true); }, 820);
+            ac.signal.addEventListener("abort", function () { clearTimeout(t429); res(false); }, { once: true });
           });
+          if (!已退避 || ac.signal.aborted) return null;
           tts在途.delete(键);
-          return 请求语音字节(名, 净, mood, { priority: 优先级, signal: 选项.signal, 已清洗: true, _retried429: true });
+          return 请求语音字节(名, 净, mood, { priority: 优先级, signal: 选项.signal, 已清洗: true, 严格报错: 选项.严格报错, _retried429: true });
         }
+        if (优先级 === "prefetch" || !选项.严格报错) return null;
         throw new Error(错文.slice(0, 140) || ("HTTP " + 状态码));
       }
       if (!buf) {
@@ -15473,10 +15498,14 @@ function 挂Galgame() {
         mime = r.headers.get("content-type") || "audio/mpeg";
       }
       return 存入语音缓存(键, buf, mime);
-    })().finally(function () {
+    })().catch(function (err) {
+      if (优先级 === "prefetch" || !选项.严格报错 || ac.signal.aborted || 是非致命异步取消(err)) return null;
+      throw err;
+    }).finally(function () {
       clearTimeout(超时器);
       if (tts在途.get(键) === 记录项) tts在途.delete(键);
     });
+    任务.catch(function () {});
     记录项.promise = 任务;
     tts在途.set(键, 记录项);
     return 任务;
@@ -15510,76 +15539,80 @@ function 挂Galgame() {
     var ac = new AbortController();
     var 超时器 = setTimeout(function () { try { ac.abort(); } catch (e) {} }, 75000);
     var 批任务 = (async function () {
-      var 网关 = await 探测TTS网关();
-      var r = null, j = null;
-      if (网关) {
-        var 载荷 = {
-          provider: 语音配置.provider,
-          baseUrl: 语音配置.baseUrl,
-          apiKey: 语音配置.apiKey,
-          lang: 语音配置.lang || "auto",
-          maxConcurrency: 解析有效并行数(),
-          items: 待发.map(function (项) {
-            var bind = 确保人物声线绑定(项.who);
-            return {
-              who: 项.who === "__narrator__" ? "旁白" : 项.who,
-              text: 项.句,
-              mood: 项.mood || "平静",
-              voiceId: bind.voiceId,
-              gender: bind.gender,
-              brief: bind.brief || "",
-              speed: Number(bind.speed) || 1.0
-            };
-          })
-        };
-        r = await fetch(网关 + "/speech-batch", {
-          method: "POST",
-          headers: { "content-type": "application/json", "x-tts-priority": "prefetch" },
-          body: JSON.stringify(载荷),
-          signal: ac.signal
-        });
-      } else if (语音配置.provider === "qwen_local" && !tts批量接口不支持) {
-        var 基 = String(语音配置.baseUrl || "http://127.0.0.1:8088").replace(/\/+$/, "");
-        var 语言名 = 语音配置.lang === "ja" ? "Japanese" : (语音配置.lang === "en" ? "English" : (语音配置.lang === "zh" ? "Chinese" : "Auto"));
-        r = await fetch(基 + "/v1/audio/speech_batch", {
-          method: "POST",
-          headers: { "content-type": "application/json", "x-tts-priority": "prefetch" },
-          body: JSON.stringify({
-            model: "qwen3-tts-1.7b-base",
+      try {
+        var 网关 = await 探测TTS网关();
+        var r = null, j = null;
+        if (网关) {
+          var 载荷 = {
+            provider: 语音配置.provider,
+            baseUrl: 语音配置.baseUrl,
+            apiKey: 语音配置.apiKey,
+            lang: 语音配置.lang || "auto",
+            maxConcurrency: 解析有效并行数(),
             items: 待发.map(function (项) {
               var bind = 确保人物声线绑定(项.who);
-              return { voice: bind.voiceId, input: 项.句, language: 语言名, mood: 项.mood || "平静" };
+              return {
+                who: 项.who === "__narrator__" ? "旁白" : 项.who,
+                text: 项.句,
+                mood: 项.mood || "平静",
+                voiceId: bind.voiceId,
+                gender: bind.gender,
+                brief: bind.brief || "",
+                speed: Number(bind.speed) || 1.0
+              };
             })
-          }),
-          signal: ac.signal
-        });
-      } else {
-        return "fallback";
+          };
+          r = await fetch(网关 + "/speech-batch", {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-tts-priority": "prefetch" },
+            body: JSON.stringify(载荷),
+            signal: ac.signal
+          });
+        } else if (语音配置.provider === "qwen_local" && !tts批量接口不支持) {
+          var 基 = String(语音配置.baseUrl || "http://127.0.0.1:8088").replace(/\/+$/, "");
+          var 语言名 = 语音配置.lang === "ja" ? "Japanese" : (语音配置.lang === "en" ? "English" : (语音配置.lang === "zh" ? "Chinese" : "Auto"));
+          r = await fetch(基 + "/v1/audio/speech_batch", {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-tts-priority": "prefetch" },
+            body: JSON.stringify({
+              model: "qwen3-tts-1.7b-base",
+              items: 待发.map(function (项) {
+                var bind = 确保人物声线绑定(项.who);
+                return { voice: bind.voiceId, input: 项.句, language: 语言名, mood: 项.mood || "平静" };
+              })
+            }),
+            signal: ac.signal
+          });
+        } else {
+          return "fallback";
+        }
+        if (r && (r.status === 404 || r.status === 405)) {
+          tts批量接口不支持 = true;
+          return "fallback";
+        }
+        if (!r || r.status === 499 || ac.signal.aborted) return "preempted";
+        if (!r.ok) return "error";
+        j = await r.json();
+        var 列 = (j && Array.isArray(j.items)) ? j.items : [];
+        for (var i = 0; i < 列.length; i++) {
+          var 回 = 列[i];
+          var 原项 = 待发[Number.isInteger(回 && 回.index) ? 回.index : i];
+          if (!原项 || !回 || !回.audio_b64) continue;
+          var bin = atob(回.audio_b64);
+          var u8 = new Uint8Array(bin.length);
+          for (var b = 0; b < bin.length; b++) u8[b] = bin.charCodeAt(b);
+          存入语音缓存(原项.键, u8.buffer, 回.mime || "audio/wav");
+        }
+        return "ok";
+      } catch (eBatchInner) {
+        return "preempted";
       }
-      if (r && (r.status === 404 || r.status === 405)) {
-        tts批量接口不支持 = true;
-        return "fallback";
-      }
-      if (!r || !r.ok) {
-        var 错 = r ? (await r.text().catch(function () { return ""; })) : "批量语音连接失败";
-        throw new Error(错.slice(0, 120) || ("HTTP " + (r && r.status)));
-      }
-      j = await r.json();
-      var 列 = (j && Array.isArray(j.items)) ? j.items : [];
-      for (var i = 0; i < 列.length; i++) {
-        var 回 = 列[i];
-        var 原项 = 待发[Number.isInteger(回 && 回.index) ? 回.index : i];
-        if (!原项 || !回 || !回.audio_b64) continue;
-        var bin = atob(回.audio_b64);
-        var u8 = new Uint8Array(bin.length);
-        for (var b = 0; b < bin.length; b++) u8[b] = bin.charCodeAt(b);
-        存入语音缓存(原项.键, u8.buffer, 回.mime || "audio/wav");
-      }
-      return "ok";
     })();
+    批任务.catch(function () {});
     var 批键集 = new Set();
     for (var k0 = 0; k0 < 待发.length; k0++) 批键集.add(待发[k0].键);
-    var 占位 = { promise: 批任务.then(function () { return null; }), ac: ac, priority: "prefetch", promoted: false, isBatch: true, keys: 批键集, startedAt: Date.now() };
+    var 占位承诺 = 批任务.then(function () { return null; }, function () { return null; });
+    var 占位 = { promise: 占位承诺, ac: ac, priority: "prefetch", promoted: false, isBatch: true, keys: 批键集, startedAt: Date.now() };
     for (var k = 0; k < 待发.length; k++) tts在途.set(待发[k].键, 占位);
     try {
       var 态 = await 批任务;
@@ -15620,7 +15653,10 @@ function 挂Galgame() {
               await new Promise(function (r) { setTimeout(r, 150); });
               continue;
             }
-            var 锅大小 = 策.mode === "gpu_batch" ? Math.max(1, Math.min(6, 解析有效并行数())) : 1;
+            /* 若当前无语音在播（如开场首句为静默 <narrate>），第一句台词先单句极速预载（~2s 就绪，玩家读完旁白点继续 0 等待且免抢占），随后再按 Batch(N) 整锅并行推进！ */
+            var 锅大小 = 策.mode === "gpu_batch"
+              ? ((游标 === 0 && !tts发声中) ? 1 : Math.max(1, Math.min(6, 解析有效并行数())))
+              : 1;
             var 本锅 = [];
             while (游标 < 待载.length && 本锅.length < 锅大小) {
               var 候 = 待载[游标++];
@@ -15838,7 +15874,7 @@ function 挂Galgame() {
     }
     播放合成语音(态.who, 态.text, 态.mood, true, function (命中缓存) {
       预载本轮剩余(命中缓存);
-    });
+    }).catch(function () {});
     if (取当前并行策略().mode === "cloud_http") 预载本轮剩余(true);
   }
   function 结束回看语音会话() {
@@ -15867,7 +15903,7 @@ function 挂Galgame() {
     播放合成语音(首态.who, 首态.text, 首态.mood, true, function (命中缓存) {
       var 后续 = 收集同次回复待载项(屏下标, 首k + 1);
       if (后续.length) 调度列表语音预载(后续, !!命中缓存);
-    });
+    }).catch(function () {});
   }
 
   /* AI 流式生成期间提前预热本轮首句闭合台词，将大模型生成耗时与语音合成耗时并行重叠 */
@@ -15901,32 +15937,35 @@ function 挂Galgame() {
   }
 
   async function 播放合成语音(名, 文, mood, 静默失败, 播后续载) {
-    停止当前台词语音();
-    var 句们 = 拆朗读分句(文);
-    if (!句们.length) {
-      if (!打字.进行中) 排自动();
-      return;
-    }
-    var bind = 确保人物声线绑定(名);
-    var 首键 = 计算语音缓存键(名, 句们[0], mood);
-    var 已命中缓存 = tts缓存.has(首键);
-    /* 铁律 1：命中内存缓存槽位时，只切喇叭外放、绝不打断后台正在并行跑的下一锅 Batch！
-       铁律 2：若当前句已在后台 GPU Batch 锅里跑了 >= 2.2 秒（即将整锅出炉），直接复用承接该锅不白费算力；仅当跳到无关新句或刚入锅时才 50ms 瞬断优先单算当前句！ */
-    if (!已命中缓存 && 是本地语音引擎()) {
-      var 在途首 = tts在途.get(首键);
-      var 复用在途 = !!(在途首 && (!在途首.isBatch || (Date.now() - (在途首.startedAt || 0) >= 2200)));
-      取消后台预取(复用在途 ? 首键 : "");
-    }
-    var 本次号 = ++tts播放序号;
-    var liveAC = new AbortController();
-    tts当前Live控制器 = liveAC;
-    var 需滤波 = Math.abs(Number(bind && bind.eq) || 0) > 0.01;
-    var 音 = 确保TTS音频图(false, 需滤波);
-    tts当前音频元 = 音;
-    tts合成中 = !已命中缓存;
-    if (tts合成中) 更新语音按钮态("loading");
-
+    var 本次号 = 0;
+    var liveAC = null;
     try {
+      停止当前台词语音();
+      var 句们 = 拆朗读分句(文);
+      if (!句们.length) {
+        if (!打字.进行中) 排自动();
+        return;
+      }
+      var bind = 确保人物声线绑定(名);
+      var 首键 = 计算语音缓存键(名, 句们[0], mood);
+      var 已命中缓存 = tts缓存.has(首键);
+      /* 铁律 1：命中内存缓存槽位时，只切喇叭外放、绝不打断后台正在并行跑的下一锅 Batch！
+         铁律 2：若当前句已在后台 GPU Batch 锅里跑了 >= 2.2 秒（即将整锅出炉），直接复用承接该锅不白费算力；仅当跳到无关新句或刚入锅时才 50ms 瞬断优先单算当前句！ */
+      if (!已命中缓存 && 是本地语音引擎()) {
+        var 在途首 = tts在途.get(首键);
+        var 复用在途 = !!(在途首 && (!在途首.isBatch || (Date.now() - (在途首.startedAt || 0) >= 2200)));
+        取消后台预取(复用在途 ? 首键 : "");
+      }
+      本次号 = ++tts播放序号;
+      liveAC = new AbortController();
+      tts当前Live控制器 = liveAC;
+      var 需滤波 = Math.abs(Number(bind && bind.eq) || 0) > 0.01;
+      var 音 = 确保TTS音频图(false, 需滤波);
+      tts当前音频元 = 音;
+      tts合成中 = !已命中缓存;
+      if (tts合成中) 更新语音按钮态("loading");
+
+      var 严格 = !静默失败;
       for (var idx = 0; idx < 句们.length; idx++) {
         if (本次号 !== tts播放序号 || liveAC.signal.aborted) return;
         var 当前句 = 句们[idx];
@@ -15936,16 +15975,23 @@ function 挂Galgame() {
         if (tts合成中 && !tts发声中) 更新语音按钮态("loading");
         var 包 = null;
         try {
-          包 = await 请求语音字节(名, 当前句, mood, { priority: "live", signal: liveAC.signal, 已清洗: true });
+          包 = await 请求语音字节(名, 当前句, mood, { priority: "live", signal: liveAC.signal, 已清洗: true, 严格报错: 严格 });
         } catch (eFirst) {
-          if (本次号 === tts播放序号 && !liveAC.signal.aborted) {
-            包 = await 请求语音字节(名, 当前句, mood, { priority: "live", signal: liveAC.signal, 已清洗: true });
-          } else throw eFirst;
+          if (本次号 === tts播放序号 && !liveAC.signal.aborted && !是非致命异步取消(eFirst)) {
+            if (严格) throw eFirst;
+          } else return;
         }
         if (!包 && 本次号 === tts播放序号 && !liveAC.signal.aborted) {
-          包 = await 请求语音字节(名, 当前句, mood, { priority: "live", signal: liveAC.signal, 已清洗: true });
+          包 = await 请求语音字节(名, 当前句, mood, { priority: "live", signal: liveAC.signal, 已清洗: true, 严格报错: 严格 });
         }
-        if (!包 || 本次号 !== tts播放序号 || liveAC.signal.aborted) return;
+        if (!包 || 本次号 !== tts播放序号 || liveAC.signal.aborted) {
+          if (本次号 === tts播放序号) {
+            tts合成中 = false;
+            更新语音按钮态("idle");
+            if (!打字.进行中) 排自动();
+          }
+          return;
+        }
         tts合成中 = false;
 
         /* 当前句开始播放：若刚才命中缓存且后台锅已在跑，保持原锅继续；否则立即从下一句启动整屏 Batch 预载 */
@@ -16041,7 +16087,7 @@ function 挂Galgame() {
     if (vb) vb.className = "dlgvoice";
     播放合成语音(目标.who, 目标.text, 目标.mood, true, function (命中缓存) {
       调度整屏语音预载(当前行队, Number(下标) + 1, !!命中缓存);
-    });
+    }).catch(function () {});
     if (!是本地语音引擎()) {
       调度整屏语音预载(当前行队, Number(下标) + 1, true);
     }
@@ -16265,12 +16311,12 @@ function 挂Galgame() {
         ev.stopPropagation();
         ev.preventDefault();
         上次触摸 = Date.now();
-        if (tts最近重播项) 播放合成语音(tts最近重播项.who, tts最近重播项.text, tts最近重播项.mood, true);
+        if (tts最近重播项) 播放合成语音(tts最近重播项.who, tts最近重播项.text, tts最近重播项.mood, true).catch(function () {});
       });
       vb.addEventListener("click", function (ev) {
         ev.stopPropagation();
         if (Date.now() - 上次触摸 < 500) return;
-        if (tts最近重播项) 播放合成语音(tts最近重播项.who, tts最近重播项.text, tts最近重播项.mood, true);
+        if (tts最近重播项) 播放合成语音(tts最近重播项.who, tts最近重播项.text, tts最近重播项.mood, true).catch(function () {});
       });
     }
     if ($("set-tts-open")) {

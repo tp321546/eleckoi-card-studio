@@ -1093,6 +1093,21 @@ if (旧名变量们.length) 提('A23', '这张卡用的是旧名 心轴_（新�
               提('A27', '事件信号「结果」含制卡架构元术语占位句（模型无法判定何时结项发出 [[EV-N]]）：' + 元术语结果.slice(0, 6).join('、'))
             }
           }
+          const 实际次数集 = new Set(图节点们.map(n => String(n?.次数变量 || '').trim()).filter(Boolean))
+          if (实际次数集.size) {
+            const 死次数门槛 = []
+            const 扫门槛 = (c, 标题) => {
+              if (!c || typeof c !== 'object') return
+              if (Array.isArray(c)) { c.forEach(x => 扫门槛(x, 标题)); return }
+              const v = String(c.变量 || '').trim()
+              if (v.startsWith('次数_') && !实际次数集.has(v)) 死次数门槛.push(标题 + '→' + v)
+              for (const sub of Object.values(c)) if (sub && typeof sub === 'object') 扫门槛(sub, 标题)
+            }
+            for (const n of 图节点们) 扫门槛(n?.门槛, n?.标题 || n?.id || '?')
+            if (死次数门槛.length) {
+              提('A27', '导图节点门槛引用了从不被任何节点递增的孤儿次数变量（会导致重复上限失效或后置来信永远不触发）：' + Array.from(new Set(死次数门槛)).slice(0, 6).join('、'))
+            }
+          }
         }
       }
     } catch {}
