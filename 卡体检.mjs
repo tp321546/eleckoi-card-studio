@@ -867,8 +867,9 @@ if (旧名变量们.length) 提('A23', '这张卡用的是旧名 心轴_（新�
   /* B49 按这份原生卡实际导出的值检查关键词窗口。 */
   {
     const 键触 = 条目们.filter((e) => {
+      if (e?.enabled === false) return false
       const t = String(e.trigger_mode || e.triggerMode || '').toLowerCase()
-      if (t === 'always') return false
+      if (t === 'always' || t === 'agent_tool' || t === 'ondemand' || t === 'manual') return false
       if (t === 'keyword') return true
       const 键 = e.keywords || e.keys || e.cond || e.condition || e.triggers
       if (Array.isArray(键) && 键.length) return true

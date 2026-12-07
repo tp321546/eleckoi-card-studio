@@ -14579,6 +14579,12 @@ function 挂Galgame() {
       M01: "male-qn-qingse", M02: "male-qn-daxuesheng", M03: "male-qn-jingying", M04: "male-qn-daxuesheng",
       M05: "male-qn-badao", M06: "male-qn-jingying"
     },
+    volcengine: {
+      F01: "BV001_streaming", F02: "BV406_streaming", F03: "BV421_streaming", F04: "BV051_streaming",
+      F05: "BV034_streaming", F06: "BV001_streaming", F07: "BV034_streaming", F08: "BV406_streaming",
+      M01: "BV002_streaming", M02: "BV419_streaming", M03: "BV119_streaming", M04: "BV419_streaming",
+      M05: "BV102_streaming", M06: "BV119_streaming"
+    },
     elevenlabs: {
       F01: "EXAVITQu4vr4xnSDxMaL", F02: "Xb7hH8MSUJpSbSDYk0k2", F03: "cgSgspJ2msm6clMCkdW9", F04: "cgSgspJ2msm6clMCkdW9",
       F05: "21m00Tcm4TlvDq8ikWAM", F06: "FGY2WhTYpPnrIDTdsKH5", F07: "21m00Tcm4TlvDq8ikWAM", F08: "Xb7hH8MSUJpSbSDYk0k2",
@@ -14679,6 +14685,34 @@ function 挂Galgame() {
             } else {
               throw new Error("阿里云百炼未返回有效音频字段");
             }
+          }
+        } else if (prov === "volcengine") {
+          var vk = String(语音配置.apiKey || "");
+          var vparts = vk.indexOf("|") >= 0 ? vk.split("|") : ["", vk];
+          var vAppid = (vparts[0] || "").trim(), vToken = (vparts[1] || "").trim();
+          if (vToken) 头.authorization = "Bearer;" + vToken;
+          var vcUrl = 基.endsWith("/tts") ? 基 : (基.endsWith("/v1") ? (基 + "/tts") : (基 + "/api/v1/tts"));
+          try {
+            r = await fetch(vcUrl, {
+              method: "POST",
+              headers: 头,
+              body: JSON.stringify({
+                app: { appid: vAppid || "default", token: vToken, cluster: "volcano_tts" },
+                user: { uid: "eleckoi-galgame-player" },
+                audio: { voice_type: spk, encoding: "mp3", speed_ratio: spd },
+                request: { reqid: Date.now() + "-" + Math.random().toString(36).slice(2, 8), text: 净, operation: "query" }
+              })
+            });
+          } catch (eVolc) {
+            throw new Error("火山豆包浏览器跨域受限，请安装/开启制卡器插件网关代理，或改选支持直连的硅基流动 / MiniMax / OpenAI 兼容接口");
+          }
+          if (r && r.ok) {
+            var vcj = await r.json();
+            if (!vcj || !vcj.data) throw new Error((vcj && vcj.message) || "火山豆包未返回音频");
+            var vbin = atob(vcj.data);
+            var vu8 = new Uint8Array(vbin.length);
+            for (var vi = 0; vi < vbin.length; vi++) vu8[vi] = vbin.charCodeAt(vi);
+            buf = vu8.buffer;
           }
         } else if (prov === "elevenlabs") {
           if (语音配置.apiKey) 头["xi-api-key"] = 语音配置.apiKey;
