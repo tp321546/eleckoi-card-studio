@@ -17,6 +17,7 @@
     普通(o);
     if (Object.keys(o).some(k => !keys.includes(k))) throw new TypeError('未知字段');
   }
+  const 能力中文映射 = { 波导: 'aura', 超能: 'psychic', 常磐: 'viridian' };
   function 规范(r) {
     字段(r, ['id', '等级', '能力', '境界']);
     if (typeof r.id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(r.id)) throw new TypeError('非法稳定ID');
@@ -25,8 +26,10 @@
     const 能力 = [];
     for (let i = 0; i < r.能力.length; i++) {
       const d = Object.getOwnPropertyDescriptor(r.能力, String(i));
-      if (!d || !('value' in d) || typeof d.value !== 'string' || !Object.hasOwn(能力表, d.value)) throw new TypeError('未知能力');
-      if (!能力.includes(d.value)) 能力.push(d.value);
+      const raw = d && ('value' in d) && typeof d.value === 'string' ? d.value.trim() : '';
+      const cid = Object.hasOwn(能力中文映射, raw) ? 能力中文映射[raw] : raw;
+      if (!cid || !Object.hasOwn(能力表, cid)) throw new TypeError('未知能力');
+      if (!能力.includes(cid)) 能力.push(cid);
     }
     if (r.境界 !== undefined && r.境界 !== 境界表[r.等级 - 1]) throw new TypeError('境界与等级不符');
     return Object.freeze({ id: r.id, 等级: r.等级, 能力: Object.freeze(能力), 境界: 境界表[r.等级 - 1] });

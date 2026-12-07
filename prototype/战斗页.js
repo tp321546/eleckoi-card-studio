@@ -5355,8 +5355,10 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
                 const 默认配 = D.训练家配置 ? D.训练家配置() : null;
                 训账 = { 版本: 1, 域: (默认配 && 默认配.域) || 'pokemon-journey', 玩家: { id: 'player', 等级: 1, 能力: [], 境界: '新手' }, 人物: [] };
               }
-              const 旧能 = Array.isArray(训账.玩家?.能力) ? 训账.玩家.能力.slice() : [];
-              const 新能 = (选能 && 选能 !== '无') ? Array.from(new Set([选能].concat(旧能))) : 旧能;
+              const 能力ID表 = { 波导: 'aura', 超能: 'psychic', 常磐: 'viridian', aura: 'aura', psychic: 'psychic', viridian: 'viridian' };
+              const 旧能 = (Array.isArray(训账.玩家?.能力) ? 训账.玩家.能力 : []).map(x => 能力ID表[String(x || '').trim()]).filter(Boolean);
+              const 选ID = (选能 && 选能 !== '无') ? 能力ID表[选能] : '';
+              const 新能 = 选ID ? Array.from(new Set([选ID].concat(旧能))) : 旧能;
               训账.玩家 = { id: 'player', 等级: 联.等级, 能力: 新能, 境界: 联.境界 };
               补.训练家_档 = JSON.stringify(训账);
             }
@@ -15032,7 +15034,7 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "  if(包模式()==='pokemon' && 页.敌训练家装 && typeof 宝可梦机制约束!=='undefined'){const 表=宝可梦机制约束.训练家装备表(页.敌训练家装);if(Object.keys(表).length)开战选项.敌方训练家装备=表;}",
       '  try { 态 = 宝可梦卡.开战(开战选项) } catch (e) { 页.日志.push("开战失败：" + e.message); 画日志(); return }',
       "  if(态 && 开战选项.训练家身份)态.训练家身份=JSON.parse(JSON.stringify(开战选项.训练家身份));",
-      "  if(态 && 包模式()==='pokemon'){ const 显赛=页.待遇?.赛事信息 || (页.待遇?.登记ID==='vermilion-gym' && typeof 宝可梦赛事!=='undefined' ? 宝可梦赛事.识别对手赛事('马志士',{奖励账:全量['宝可梦_奖励账'],总徽章:全量['训练家_徽章'],指定地区:'关都'}) : null); if(显赛){ const 瘦赛=Object.assign({},显赛); delete 瘦赛.敌队; 态.赛事信息=JSON.parse(JSON.stringify(瘦赛)); } }",
+      "  if(态 && 包模式()==='pokemon'){ const 显赛=页.待遇?.赛事信息 || (页.待遇?.登记ID==='vermilion-gym' && typeof 宝可梦赛事!=='undefined' ? 宝可梦赛事.识别对手赛事('马志士',{奖励账:全量['宝可梦_奖励账'],总徽章:全量['训练家_徽章'],指定地区:'关都'}) : null); if(显赛){ const 瘦赛=Object.assign({},显赛); delete 瘦赛.敌队; 态.赛事信息=JSON.parse(JSON.stringify(瘦赛)); } const 阵提=页.待遇?.阵营提示 || (!态.赛事信息 && 态.训练家身份?.敌方?.名 && typeof 原著人物!=='undefined' && 原著人物.阵营简述 ? 原著人物.阵营简述(态.训练家身份.敌方.名) : ''); if(阵提)态.阵营提示=String(阵提); }",
       "  if(态 && !态.错 && 开战选项.敌方训练家装备)态.敌方训练家装备=JSON.parse(JSON.stringify(开战选项.敌方训练家装备));",
       '  if (!态 || 态.错) { 页.日志.push("开战失败：" + ((态 && 态.错) || "没返回态")); 画日志(); return }',
       '  /* ============================================================',
@@ -17917,7 +17919,8 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
        "        const 新训练家=草队?{名:草队.名,身份:'剧情训练家',等级:草队.等级,队伍:草队.队,id:(tp&&tp.身份&&tp.身份.敌方&&tp.身份.敌方.id)||''}:null;",
        "        if(本场赛事 && Array.isArray(本场赛事.机制) && 本场赛事.机制.length && !页.敌训练家装){ const 装={}; 本场赛事.机制.forEach(m=>{装[m]=true;}); 页.敌训练家装=装; }",
        "        let 瘦本场赛事 = null; if(本场赛事){ 瘦本场赛事=Object.assign({},本场赛事); delete 瘦本场赛事.敌队; }",
-       "        页.待遇 = { 消息: 消息.id, 敌: 编, 训练家:tp, ...(瘦本场赛事?{赛事信息:瘦本场赛事}:{}), ...(登记候选ID?{登记ID:登记候选ID,登记训练家ID:登记候选训练家ID}:{}), ...(动态野生?{动态野生}:{}), ...(新训练家?{新训练家}:{}), 会话: 消息会话 };",
+       "        const 本场阵营提示 = (!瘦本场赛事 && 命中赛名 && 命中赛名!=='野生' && typeof 原著人物!=='undefined' && 原著人物.阵营简述) ? 原著人物.阵营简述(命中赛名, 页.待发起赛事?.地区 || '') : '';",
+       "        页.待遇 = { 消息: 消息.id, 敌: 编, 训练家:tp, ...(瘦本场赛事?{赛事信息:瘦本场赛事}:{}), ...(本场阵营提示?{阵营提示:本场阵营提示}:{}), ...(登记候选ID?{登记ID:登记候选ID,登记训练家ID:登记候选训练家ID}:{}), ...(动态野生?{动态野生}:{}), ...(新训练家?{新训练家}:{}), 会话: 消息会话 };",
       "        if (预填包 === \"pokemon\")try{await 存首发状态();}catch(err){return 动作提示('开战候选未确认保存，请点击首发重试：'+err.message);}",
       '        await 开战();   /* 2026-10-29：AI 拍板就真开 —— 开战() 先取 页.待敌，玩家点按钮仍是同一入口的兜底 */',
       '        if (编.超员 && 编.截法 === "队") 页.日志.push(超员话(编));',
