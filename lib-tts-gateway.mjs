@@ -14,7 +14,8 @@
      4. 价格提示表显式标注「参考时间：2026-12，具体以各平台官网实时价目为准」。
    ============================================================ */
 
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { networkInterfaces } from 'node:os'
 import { basename, extname, join, resolve } from 'node:path'
@@ -126,7 +127,7 @@ export const TTS_PROVIDERS = [
     needsKey: true,
     supportsCloneSeed: false,
     supportsNativeSpeed: true,
-    priceRef: 'turbo 约 ¥20 / 万字，hd 约 ¥35 / 万字（资源包更低）',
+    priceRef: 'turbo 约 $60 / 百万字符（折合每万字约 ¥4.3），hd 约 $100 / 百万字符（资源包更低）',
     freeQuota: '开放平台新号含体验金',
     pros: '中文二次元少女/少年/御姐情绪张力极强，原生支持情绪枚举',
   },
@@ -139,7 +140,7 @@ export const TTS_PROVIDERS = [
     keyHint: '格式：appid|access_token',
     supportsCloneSeed: false,
     supportsNativeSpeed: true,
-    priceRef: '大模型音色约 ¥30~50 / 万字（首购流量包大幅优惠）',
+    priceRef: '大模型音色约 ¥1.4~4.5 / 万字（首购流量包大幅优惠）',
     freeQuota: '控制台开通赠送免费试用额度',
     pros: '抑扬顿挫与活人感顶尖，适合日常口语对白',
   },
@@ -226,20 +227,20 @@ const PRESET_VOICE_MAP = {
     M06_gentle_senior: 'FunAudioLLM/CosyVoice2-0.5B:charles',
   },
   bailian: {
-    F01_cool_girl: 'Chelsie',
+    F01_cool_girl: 'Vivian',
     F02_natural_warm_girl: 'Cherry',
-    F03_playful_junior: 'Cherry',
-    F04_crisp_sister: 'Cherry',
-    F05_mature_oneesan: 'Chelsie',
+    F03_playful_junior: 'Momo',
+    F04_crisp_sister: 'Chelsie',
+    F05_mature_oneesan: 'Maia',
     F06_elegant_elder_sister: 'Serena',
-    F07_cool_husky_girl: 'Chelsie',
+    F07_cool_husky_girl: 'Vivian',
     F08_gentle_healer: 'Serena',
-    M01_dry_cynical_boy: 'Ethan',
+    M01_dry_cynical_boy: 'Nofish',
     M02_sunny_youth: 'Ethan',
-    M03_cool_elegant_boy: 'Ethan',
+    M03_cool_elegant_boy: 'Moon',
     M04_energetic_hotblood: 'Ethan',
-    M05_steady_mentor: 'Ethan',
-    M06_gentle_senior: 'Ethan',
+    M05_steady_mentor: 'Aiden',
+    M06_gentle_senior: 'Kai',
   },
   minimax: {
     F01_cool_girl: 'female-yujie',
@@ -350,17 +351,38 @@ export function 读内置语音包(HERE) {
   return _内置包缓存
 }
 
-/* 严格男女分池 + 性格标签打分 + 同性别防撞车自动分配 */
+/* 严格男女分池 + 性格标签打分 + 同性别防撞车自动分配（免受「有妹妹/与女主同班」等亲属关系词误伤） */
 export function 推断角色性别(描述 = '', 角色名 = '') {
-  const 文 = String(描述 || '') + ' ' + String(角色名 || '')
-  if (/(?:性别\s*[:：=]\s*女|\b(?:female|girl|woman|heroine)\b|女主|少女|女学生|学妹|学姐|御姐|太太|母亲|妈妈|姐姐|妹妹|大小姐|千金|女仆|女皇|娘|巫女|修女|圣女|女教师|女侠)/i.test(文)) return '女'
-  if (/(?:性别\s*[:：=]\s*男|\b(?:male|boy|man|hero)\b|男主|少年|男学生|学弟|学长|大叔|父亲|爸爸|哥哥|弟弟|少爷|公子|世子|老爹|师父|壮汉|青年男)/i.test(文)) return '男'
-  const 她数 = (文.match(/她/g) || []).length
-  const 他数 = (文.match(/他/g) || []).length
-  if (她数 > 他数) return '女'
-  if (他数 > 她数) return '男'
-  if (/[雪乃结衣一色小町静阳乃彩羽诗羽英梨梨惠璃月樱奈香织凛琴美纱绫瑶萱嫣婉柔娜莉]/.test(角色名)) return '女'
-  if (/[八幡隼人材木座义辉户塚刚龙雄太郎健司浩二哲也玄武杰强博轩辰]/.test(角色名)) return '男'
+  const 名 = String(角色名 || '').trim()
+  const 简 = String(描述 || '').trim()
+  const 文 = 简 + ' ' + 名
+  if (/(?:性别\s*[:：=]\s*女|^[（(【\[]?\s*女\s*[）)】\]]|\b(?:female|heroine)\b)/i.test(文)) return '女'
+  if (/(?:性别\s*[:：=]\s*男|^[（(【\[]?\s*男\s*[）)】\]]|\b(?:male)\b)/i.test(文)) return '男'
+
+  let 女分 = 0
+  let 男分 = 0
+  /* 首句主语身份权重最高（避免后半句「照顾弟弟妹妹」「与女主同班」喧宾夺主） */
+  const 首句 = (简 || 名).split(/[，。；,.;！!？?\n]/)[0] || ''
+  if (/(?:女主|少女|女学生|学妹|学姐|御姐|太太|大小姐|千金|女仆|女皇|巫女|修女|圣女|女教师|女侠|女性)/.test(首句)) 女分 += 16
+  if (/(?:男主|少年|男学生|学弟|学长|大叔|少爷|公子|世子|老爹|壮汉|青年男|男性|馆主大兄|兄长)/.test(首句)) 男分 += 16
+
+  /* 剔除「有/照顾/保护/和/与/的 + 亲属词」后再统计身份词 */
+  const 去亲属从句 = 文.replace(/(?:有|有个|照顾|疼爱|保护|带着|陪着|和|与|跟|的)[一二两三四五六七八九十\d位个名]*(?:弟弟|妹妹|哥哥|姐姐|父亲|母亲|爸爸|妈妈|女儿|儿子|女主|男主)/g, ' ')
+  const 女词 = 去亲属从句.match(/女主|少女|女学生|学妹|学姐|御姐|太太|母亲|妈妈|姐姐|妹妹|大小姐|千金|女仆|女皇|巫女|修女|圣女|女教师|女侠|\b(?:girl|woman)\b/gi) || []
+  const 男词 = 去亲属从句.match(/男主|少年|男学生|学弟|学长|大叔|父亲|爸爸|哥哥|弟弟|少爷|公子|世子|老爹|壮汉|青年男|\b(?:boy|man)\b/gi) || []
+  女分 += 女词.length * 5
+  男分 += 男词.length * 5
+
+  女分 += ((文.match(/她/g) || []).length) * 3
+  男分 += ((文.match(/他/g) || []).length) * 3
+
+  const 净名 = 名.replace(/[（(].*?[)）]/g, '').trim()
+  const 末字 = 净名.slice(-1)
+  if (末字 && /[娟婷娜莉媛嫣婉柔瑶萱琳珊菲芸蕾薇倩妍娴姬妃娘妹姐婆婶嫂妈姨姑樱奈香织凛琴美纱绫惠璃]/.test(末字)) 女分 += 6
+  if (末字 && /[刚强勇军伟杰涛超鹏浩博轩辰峰磊彪虎龙雄霸豪震坤乾伯叔爷爹爸哥弟兄郎夫汉武辉太郎健司哲也凡柱]/.test(末字)) 男分 += 6
+
+  if (男分 > 女分) return '男'
+  if (女分 > 男分) return '女'
   return '女'
 }
 
@@ -795,7 +817,8 @@ export async function 合成角色语音(请求 = {}, HERE = '', 选项 = {}) {
   if (provider === 'minimax') {
     if (!apiKey) throw new Error('请填写 MiniMax API Key')
     const spk = 解析预设映射音色('minimax', voiceId, gender)
-    const r = await fetch(baseUrl, {
+    const mmUrl = baseUrl.endsWith('/t2a_v2') ? baseUrl : (baseUrl.endsWith('/v1') ? baseUrl + '/t2a_v2' : baseUrl + '/v1/t2a_v2')
+    const r = await fetch(mmUrl, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: 'Bearer ' + apiKey },
       body: JSON.stringify({
@@ -822,7 +845,8 @@ export async function 合成角色语音(请求 = {}, HERE = '', 选项 = {}) {
     if (!apiKey) throw new Error('请按 appid|access_token 格式填写火山豆包密钥')
     const [appid, token] = apiKey.includes('|') ? apiKey.split('|').map((s) => s.trim()) : ['', apiKey]
     const spk = 解析预设映射音色('volcengine', voiceId, gender)
-    const r = await fetch(baseUrl, {
+    const volcUrl = baseUrl.endsWith('/tts') ? baseUrl : (baseUrl.endsWith('/v1') ? baseUrl + '/tts' : baseUrl + '/api/v1/tts')
+    const r = await fetch(volcUrl, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -908,11 +932,19 @@ export function 找本机FFmpeg() {
   return ''
 }
 
-/* 作者工作台：将工程 media/ 下的大体积 WAV 一键转码为 128kbps MP3 */
-export function 压缩工程WAV素材(媒体目录, 指定文件名 = '') {
+/* 作者工作台：将工程 media/ 下的大体积 WAV 一键转码为 128kbps MP3，并无损同步更新媒体清单（保持 #M/#A 代号不变） */
+export function 压缩工程WAV素材(媒体目录, 指定文件名 = '', 选项 = {}) {
   const ffmpeg = 找本机FFmpeg()
   if (!ffmpeg) return { ok: false, error: '本机未检测到 ffmpeg，无法自动转码 WAV' }
-  if (!existsSync(媒体目录)) return { ok: true, converted: [], savedBytes: 0 }
+  if (!existsSync(媒体目录)) return { ok: true, converted: [], savedBytes: 0, manifestUpdated: 0 }
+  const { 清单路 = '', 媒体API = null, 删原WAV = false, 旧副本目录 = '' } = 选项 || {}
+  let 清单 = null
+  if (清单路 && existsSync(清单路)) {
+    try {
+      const raw = JSON.parse(readFileSync(清单路, 'utf8'))
+      清单 = 媒体API?.规范清单 ? 媒体API.规范清单(raw) : raw
+    } catch {}
+  }
   const 目标们 = readdirSync(媒体目录).filter((f) => {
     if (extname(f).toLowerCase() !== '.wav') return false
     if (指定文件名 && f !== basename(指定文件名)) return false
@@ -920,20 +952,55 @@ export function 压缩工程WAV素材(媒体目录, 指定文件名 = '') {
   })
   const converted = []
   let savedBytes = 0
+  let manifestUpdated = 0
   for (const wavName of 目标们) {
     const wavPath = join(媒体目录, wavName)
-    const mp3Name = wavName.replace(/\.wav$/i, '.mp3')
-    const mp3Path = join(媒体目录, mp3Name)
+    const tmpMp3Name = wavName.replace(/\.wav$/i, '.mp3')
+    const tmpMp3Path = join(媒体目录, tmpMp3Name)
     const before = statSync(wavPath).size
-    execFileSync(ffmpeg, ['-y', '-i', wavPath, '-codec:a', 'libmp3lame', '-b:a', '128k', '-ac', '2', mp3Path], {
+    execFileSync(ffmpeg, ['-y', '-i', wavPath, '-codec:a', 'libmp3lame', '-b:a', '128k', '-ac', '2', tmpMp3Path], {
       stdio: 'ignore',
       timeout: 60000,
       windowsHide: true,
     })
-    const after = existsSync(mp3Path) ? statSync(mp3Path).size : before
+    if (!existsSync(tmpMp3Path)) continue
+    const mp3Buf = readFileSync(tmpMp3Path)
+    const mp3Sha = createHash('sha256').update(mp3Buf).digest('hex')
+    let finalMp3Name = tmpMp3Name
+    let finalMp3Path = tmpMp3Path
+    if (/^author-[0-9a-f]{64}\.wav$/i.test(wavName)) {
+      finalMp3Name = `author-${mp3Sha}.mp3`
+      finalMp3Path = join(媒体目录, finalMp3Name)
+      if (finalMp3Path !== tmpMp3Path) {
+        writeFileSync(finalMp3Path, mp3Buf)
+        try { unlinkSync(tmpMp3Path) } catch {}
+      }
+    }
+    if (清单 && Array.isArray(清单.条目)) {
+      for (const 条 of 清单.条目) {
+        if (条 && (条.文件 === 'media/' + wavName || basename(String(条.文件 || '')) === wavName)) {
+          条.文件 = 'media/' + finalMp3Name
+          条.体积 = mp3Buf.length
+          条.扩展 = 'mp3'
+          条.哈希 = mp3Sha
+          manifestUpdated++
+        }
+      }
+    }
+    if (删原WAV && finalMp3Path !== wavPath) {
+      try { unlinkSync(wavPath) } catch {}
+      if (旧副本目录 && existsSync(join(旧副本目录, wavName))) {
+        try { unlinkSync(join(旧副本目录, wavName)) } catch {}
+      }
+    }
+    const after = mp3Buf.length
     const diff = Math.max(0, before - after)
     savedBytes += diff
-    converted.push({ from: wavName, to: mp3Name, beforeBytes: before, afterBytes: after, savedBytes: diff })
+    converted.push({ from: wavName, to: finalMp3Name, beforeBytes: before, afterBytes: after, savedBytes: diff, sha256: mp3Sha })
   }
-  return { ok: true, converted, savedBytes }
+  if (清单 && manifestUpdated > 0 && 清单路) {
+    const outObj = 媒体API?.规范Manifest ? 媒体API.规范Manifest(清单) : 清单
+    writeFileSync(清单路, JSON.stringify(outObj, null, 2) + '\n', 'utf8')
+  }
+  return { ok: true, converted, savedBytes, manifestUpdated }
 }

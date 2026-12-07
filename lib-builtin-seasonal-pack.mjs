@@ -250,7 +250,7 @@ export function 挂载内置四季场景包({
   if (existsSync(varsPath)) {
     try {
       const vjson = JSON.parse(readFileSync(varsPath, 'utf8'))
-      const vlist = Array.isArray(vjson?.variables) ? vjson.variables : []
+      const vlist = Array.isArray(vjson) ? vjson : (Array.isArray(vjson?.variables) ? vjson.variables : [])
       工程有季节变量 = vlist.some(v => v && v.enabled !== false && String(v.title ?? v.name ?? v.名 ?? '').trim() === '季节')
     } catch {}
   }

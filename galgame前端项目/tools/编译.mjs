@@ -2944,15 +2944,42 @@ export function 编译(工程目录, 选项) {
     try {
       const 内置包 = 读内置语音包(STUDIO_ROOT)
       const 声线表 = Array.isArray(内置包?.voices) ? 内置包.voices : []
-      const 作者声设 = Object.assign({}, (故事图 || 图)?.角色语音 || {}, 图?.角色语音 || {}, 素材清单?.voiceCards || {})
-      const 条目表 = Array.isArray(卡?.setting_library?.entries) ? 卡.setting_library.entries : []
+      const 原始声配 = Object.assign({}, (故事图 || 图)?.角色语音 || {}, 图?.角色语音 || {})
+      const 保留顶层键 = new Set(['enabled', '默认开启', 'provider', 'baseUrl', 'apiKey', 'lang', 'speakProtagonist', '主角配音', 'characters', '角色', 'bindings', 'version'])
+      const 作者声设 = Object.assign({}, 素材清单?.voiceCards || {})
+      for (const 容器 of [原始声配.characters, 原始声配.角色, 原始声配.bindings, 原始声配]) {
+        if (!容器 || typeof 容器 !== 'object' || Array.isArray(容器)) continue
+        for (const [k, v] of Object.entries(容器)) {
+          if (保留顶层键.has(k) || !v || typeof v !== 'object' || Array.isArray(v)) continue
+          作者声设[k] = Object.assign({}, 作者声设[k] || {}, v)
+        }
+      }
+      const voiceDefaults = {}
+      if (typeof (原始声配.enabled ?? 原始声配.默认开启) === 'boolean') voiceDefaults.enabled = !!(原始声配.enabled ?? 原始声配.默认开启)
+      if (typeof 原始声配.provider === 'string' && 原始声配.provider.trim()) voiceDefaults.provider = 原始声配.provider.trim()
+      if (typeof 原始声配.lang === 'string' && 原始声配.lang.trim()) voiceDefaults.lang = 原始声配.lang.trim()
+      if (typeof (原始声配.speakProtagonist ?? 原始声配.主角配音) === 'boolean') voiceDefaults.speakProtagonist = !!(原始声配.speakProtagonist ?? 原始声配.主角配音)
+      if (Object.keys(voiceDefaults).length) 素材清单.voiceDefaults = voiceDefaults
+      const 仓词条原 = 读json(join(工程目录, 'vault', 'entries.json'), null)
+      const 仓词条表 = Array.isArray(仓词条原)
+        ? 仓词条原
+        : (Array.isArray(仓词条原?.entries) ? 仓词条原.entries : (Array.isArray(仓词条原?.items) ? 仓词条原.items : []))
+      const 条目表 = [
+        ...(Array.isArray(库?.versions) ? 库.versions.flatMap((v) => Array.isArray(v?.entries) ? v.entries : []) : []),
+        ...仓词条表,
+        ...(Array.isArray(池?.候选) ? 池.候选 : []),
+        ...(Array.isArray(池?.条目) ? 池.条目 : []),
+      ]
       const 角色名池 = []
       const 收名 = (raw) => {
         const s = String(raw || '').trim()
-        if (s && s !== '旁白' && s !== '系统' && !角色名池.includes(s)) 角色名池.push(s)
+        if (s && s !== '旁白' && s !== '系统' && s !== '主角' && s !== '玩家' && !角色名池.includes(s)) 角色名池.push(s)
       }
       Object.keys(素材清单?.chars || {}).forEach(收名)
       ;(Array.isArray(页面图?.关系) ? 页面图.关系 : []).forEach((r) => 收名(r?.人物))
+      ;(Array.isArray(页面图?.节点) ? 页面图.节点 : []).forEach((n) => {
+        ;(Array.isArray(n?.人物) ? n.人物 : []).forEach((p) => 收名(typeof p === 'string' ? p : p?.名))
+      })
       Object.keys(作者声设).forEach(收名)
 
       const 已占 = new Set()
@@ -2960,10 +2987,15 @@ export function 编译(工程目录, 选项) {
       for (const 名 of 角色名池) {
         const 手配 = (作者声设[名] && typeof 作者声设[名] === 'object') ? 作者声设[名] : {}
         const 匹配条 = 条目表.find((e) => {
-          const t = String(e?.title || '').trim()
-          return t === 名 || t.startsWith(名 + '·') || t.startsWith(名 + ' ') || t.includes('【' + 名 + '】')
+          const t = String(e?.title ?? e?.标题 ?? e?.name ?? '').trim()
+          if (!t) return false
+          const 去前 = t.replace(/^(?:人物|角色|人设|档案|同伴|伙伴)[·：:\s\-_/]+/, '').trim()
+          const 主名 = 去前.split(/[·（(：:\s]/)[0]
+          return t === 名 || 去前 === 名 || 主名 === 名
+            || t.startsWith(名 + '·') || t.startsWith(名 + ' ') || t.startsWith(名 + '（') || t.startsWith(名 + '(')
+            || t.endsWith('·' + 名) || t.endsWith('：' + 名) || t.includes('【' + 名 + '】')
         })
-        const 正文摘 = String(匹配条?.content || '')
+        const 正文摘 = String(匹配条?.content ?? 匹配条?.正文 ?? '')
           .replace(/<%[\s\S]*?%>/g, ' ')
           .replace(/[#*`>\-\r\n]+/g, ' ')
           .replace(/\s+/g, ' ')
@@ -2992,13 +3024,17 @@ export function 编译(工程目录, 选项) {
   }
   /* 省 Token 与注意力软体检（100% 软提醒，绝不阻断导出，常驻仅按字数/Token 评估） */
   try {
-    const 体检条 = Array.isArray(卡?.setting_library?.entries) ? 卡.setting_library.entries : []
-    const 体检变 = Array.isArray(卡?.variable_config?.variables) ? 卡.variable_config.variables : []
+    const 体检条 = Array.isArray(库?.versions)
+      ? 库.versions.flatMap((v) => Array.isArray(v?.entries) ? v.entries : [])
+      : []
+    const 体检变 = Array.isArray(变量表) ? 变量表 : []
+    let 已编变配 = null
+    try { 已编变配 = typeof 卡?.variable_config === 'string' ? JSON.parse(卡.variable_config) : 卡?.variable_config } catch {}
     报告.注意力参考 = 评估注意力与Token体检({
       条目们: 体检条,
       变量们: 体检变,
       导图: 故事图 || 图,
-      schemaCode: 卡?.variable_config?.schema_code || '',
+      schemaCode: 已编变配?.schema_code || 已编变配?.schemaCode || '',
     })
   } catch {}
   const 果 = { 卡: 卡, 模式: 图.模式, 页面图: 页面图, 素材清单: 素材清单, 报告: 报告, 映射: 映射, 工程目录: resolve(工程目录), 素材文件: 素材文件 }

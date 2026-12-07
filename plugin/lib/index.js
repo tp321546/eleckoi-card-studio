@@ -2406,7 +2406,7 @@ export function apply(ctx) {
       ['/dsh-card-studio/tts/scan-local', '/api/tts/scan-local'],
       ['/dsh-card-studio/tts/voices', '/api/tts/voices'],
       ['/dsh-card-studio/tts/speech', '/api/tts/speech'],
-      ['/dsh-card-studio/tts/seed', null],
+      ['/dsh-card-studio/tts/seed', '/api/tts/seed'],
     ]
     const 卸TTS们 = tts路由表.map(function (对) {
       return c2.webServer.register({
@@ -2417,6 +2417,7 @@ export function apply(ctx) {
             'Access-Control-Allow-Origin': '*',
             'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
             'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+            'Access-Control-Allow-Private-Network': 'true',
             'Cache-Control': 'no-store',
           }
           if (req.method === 'OPTIONS') {
@@ -2426,16 +2427,10 @@ export function apply(ctx) {
           try {
             const st = studio.状态行()
             const 基 = (st && st.址) ? st.址.replace(/\/+$/, '') : ('http://127.0.0.1:' + (studio.端口 || 7317))
-            let 目标路 = 对[1]
-            if (!目标路) {
-              const u = new URL(req.url || '/', 'http://127.0.0.1')
-              const id = String(u.searchParams.get('id') || '').replace(/[^A-Za-z0-9_-]/g, '')
-              if (!id) {
-                res.writeHead(400, Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, cors))
-                return res.end(JSON.stringify({ ok: false, error: 'missing seed id' }))
-              }
-              目标路 = '/内置语音包/mp3/' + id + '.mp3'
-            }
+            const 原始路 = String(req.url || '')
+            const 问号位 = 原始路.indexOf('?')
+            const 查询串 = 问号位 >= 0 ? 原始路.slice(问号位) : ''
+            const 目标路 = 对[1] + 查询串
             const chunks = []
             if (req.method === 'POST') {
               for await (const ch of req) chunks.push(Buffer.isBuffer(ch) ? ch : Buffer.from(ch))

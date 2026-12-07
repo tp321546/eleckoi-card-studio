@@ -570,9 +570,35 @@
   .f-tts-panel { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; font-size: 12.5px; }
   .f-tts-row { display: flex; flex-direction: column; gap: 4px; }
   .f-tts-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-  .f-tts-inline > input[type="text"],
-  .f-tts-inline > input[type="password"],
-  .f-tts-inline > select { flex: 1 1 160px; min-width: 0; font-size: 12.5px; padding: 6px 8px; }
+  :is(#form, #ttsmodal) .f-tts-inline > input[type="text"],
+  :is(#form, #ttsmodal) .f-tts-inline > input[type="password"],
+  :is(#form, #ttsmodal) .f-tts-inline > select { width: auto; flex: 1 1 160px; min-width: 0; min-height: 34px; font-size: 12.5px; padding: 6px 8px; }
+  :is(#form, #ttsmodal) .f-tts-panel input[type="checkbox"] {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    flex: 0 0 auto;
+    accent-color: #c58a3a;
+    cursor: pointer;
+    vertical-align: middle;
+  }
+  :is(#form, #ttsmodal) .f-tts-panel input[type="range"] {
+    display: block;
+    width: auto;
+    flex: 1 1 60px;
+    min-width: 50px;
+    min-height: 0;
+    height: 20px;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    accent-color: #c58a3a;
+  }
   .f-tts-btn {
     padding: 5px 10px;
     border-radius: 8px;
@@ -634,12 +660,14 @@
   .ttsmodal-card header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
   .ttsmodal-card .f-tts-btn,
   .ttsmodal-card .f-tts-help,
-  .ttsmodal-card .f-tts-char { background: rgba(255,255,255,.06); border-color: var(--line); color: var(--tx); }
+  .ttsmodal-card .f-tts-char { background: var(--ask-choice, rgba(255,255,255,.06)); border-color: var(--ask-line, var(--line)); color: var(--tx); }
   .ttsmodal-card input[type="text"],
   .ttsmodal-card input[type="password"],
-  .ttsmodal-card select { background: rgba(0,0,0,.32); border: 1px solid var(--line); border-radius: 7px; color: var(--tx); }
+  .ttsmodal-card select { background: var(--ask-input, rgba(0,0,0,.32)); border: 1px solid var(--ask-line, var(--line)); border-radius: 7px; color: var(--tx); }
   .ttsmodal-card .f-tts-gender.f { color: #ff9cbc; }
   .ttsmodal-card .f-tts-gender.m { color: #8ec5ff; }
+  :is(html,body)[data-author-skin="summer"] .ttsmodal-card .f-tts-gender.f { color: #a8325a; }
+  :is(html,body)[data-author-skin="summer"] .ttsmodal-card .f-tts-gender.m { color: #245896; }
 
   #form input::placeholder {
     color: rgba(66, 101, 99, 0.68);
@@ -1324,8 +1352,8 @@
   :is(html,body)[data-author-skin] #nscene button{border-color:var(--ask-line);background:var(--ask-choice);color:var(--tx)}
 
   /* 回看、历史、存读档、设置、CG/BGM 收集仍使用原节点与原按钮。 */
-  :is(html,body)[data-author-skin] :is(#setbox,#logbox,#backlogbox,#savebox,#aboutbox,#collectbox){background:var(--ask-overlay)}
-  :is(html,body)[data-author-skin] .logcard{border-color:var(--ask-line);background:linear-gradient(180deg,var(--elc-panel),var(--elc-panel2));color:var(--tx);box-shadow:var(--ask-shadow)}
+  :is(html,body)[data-author-skin] :is(#setbox,#ttsmodal,#logbox,#backlogbox,#savebox,#aboutbox,#collectbox){background:var(--ask-overlay)}
+  :is(html,body)[data-author-skin] :is(.logcard,.ttsmodal-card){border-color:var(--ask-line);background:linear-gradient(180deg,var(--elc-panel),var(--elc-panel2));color:var(--tx);box-shadow:var(--ask-shadow)}
   :is(html,body)[data-author-skin] .logcard>header{border-bottom-color:var(--ask-line)}
   :is(html,body)[data-author-skin] .logcard>header b,:is(html,body)[data-author-skin] .logpart{color:var(--gold2)}
   :is(html,body)[data-author-skin] .logcard>header span,:is(html,body)[data-author-skin] .settip{color:var(--dim)}
@@ -2231,8 +2259,8 @@
             <tr><td><b>阿里云百炼 (Qwen3-TTS)</b></td><td>约 ¥15~45 / 百万字</td><td>免显卡同源人声，新开通含免费体验额度</td></tr>
             <tr><td><b>硅基流动 (CosyVoice2)</b></td><td>约 ¥35~50 / 百万字</td><td>国内直连快、单价低（每万字约 ¥0.35~0.5），新号常送体验金</td></tr>
             <tr><td><b>Fish Audio 云端</b></td><td>约 $15 / 百万字节</td><td>折合每万中文字约 ¥1.1，支持内置 14 种子声线免上传克隆</td></tr>
-            <tr><td><b>MiniMax 海螺语音</b></td><td>约 ¥20~35 / 万字</td><td>中文二次元少女/少年情绪张力强，开放平台含体验金</td></tr>
-            <tr><td><b>火山引擎·豆包语音</b></td><td>约 ¥30~50 / 万字</td><td>口语活人感顶尖，首购流量包大幅优惠（密钥填 appid|token）</td></tr>
+            <tr><td><b>MiniMax 海螺语音</b></td><td>约 ¥4.3~7.5 / 万字</td><td>中文二次元少女/少年情绪张力强，开放平台含体验金</td></tr>
+            <tr><td><b>火山引擎·豆包语音</b></td><td>约 ¥1.4~4.5 / 万字</td><td>口语活人感顶尖，首购流量包大幅优惠（密钥填 appid|token）</td></tr>
             <tr><td><b>OpenAI / ElevenLabs</b></td><td>$15~$160 / 百万字</td><td>OpenAI 中转站可复用聊天 Key；ElevenLabs 跨语种强但单价偏高</td></tr>
           </tbody>
         </table>
@@ -6974,7 +7002,7 @@
       }
       return 可见($("setbox")) ? $("setbody") : null;
     }
-    var 盖层 = ["titlebox", "form", "preload", "gal-window-mask", "setbox", "自定义设置层",
+    var 盖层 = ["titlebox", "form", "preload", "gal-window-mask", "setbox", "ttsmodal", "自定义设置层",
       "logbox", "backlogbox", "savebox", "aboutbox", "collectbox", "cgview", "st-node-video"];
     function 同步() {
       if (document.hidden) { 媒体.forEach(function (_, id) { 收(id); }); return; }
@@ -8185,7 +8213,7 @@
   }
   function 面板开着() {
     if (历史逐句播放器 && 历史逐句播放器.isOpen()) return true;
-    var ids = ["titlebox", "setbox", "savebox", "logbox", "backlogbox", "aboutbox", "collectbox", "cgview"];
+    var ids = ["titlebox", "setbox", "ttsmodal", "savebox", "logbox", "backlogbox", "aboutbox", "collectbox", "cgview"];
     for (var i = 0; i < ids.length; i++) {
       var el = $(ids[i]);
       if (el && el.className.indexOf("hide") < 0) return true;
@@ -14226,10 +14254,26 @@ function 挂Galgame() {
   var tts面板已绑 = false;
 
   function tts卡存储键() {
-    var id = String((作品标识 && 作品标识.作品id) || 工程名 || "galgame").trim();
+    var id = String((作品标识 && (作品标识.作品id || 作品标识.作品ID)) || 工程名 || "galgame").trim();
     return "eleckoi.gal.tts.card." + id;
   }
   function 载入TTS设置() {
+    try {
+      var 作者默认 = (清单 && 清单.voiceDefaults) || (图 && 图.角色语音) || null;
+      if (作者默认 && typeof 作者默认 === "object") {
+        if (typeof (作者默认.enabled != null ? 作者默认.enabled : 作者默认.默认开启) === "boolean") {
+          语音配置.enabled = !!(作者默认.enabled != null ? 作者默认.enabled : 作者默认.默认开启);
+        }
+        if (typeof 作者默认.provider === "string" && 作者默认.provider.trim()) {
+          语音配置.provider = 作者默认.provider.trim();
+          语音配置.baseUrl = 平台默认地址表[语音配置.provider] || 语音配置.baseUrl;
+        }
+        if (typeof 作者默认.lang === "string" && 作者默认.lang.trim()) 语音配置.lang = 作者默认.lang.trim();
+        if (typeof (作者默认.speakProtagonist != null ? 作者默认.speakProtagonist : 作者默认.主角配音) === "boolean") {
+          语音配置.speakProtagonist = !!(作者默认.speakProtagonist != null ? 作者默认.speakProtagonist : 作者默认.主角配音);
+        }
+      }
+    } catch (e0) {}
     try {
       var 全局 = JSON.parse(localStorage.getItem("eleckoi.gal.tts.global") || "{}");
       if (全局 && typeof 全局 === "object") {
@@ -14307,12 +14351,24 @@ function 挂Galgame() {
     return "";
   }
   function 前端猜性别(名, 简述) {
-    var 文 = String(简述 || "") + " " + String(名 || "");
-    if (/(?:女主|少女|学妹|学姐|御姐|姐姐|妹妹|千金|女|她)/.test(文)) return "女";
-    if (/(?:男主|少年|学弟|学长|大叔|哥哥|弟弟|少爷|男|他)/.test(文)) return "男";
-    if (/[雪乃结衣一色小町静阳乃彩羽诗羽英梨梨惠璃月樱奈香织凛琴美纱绫瑶萱嫣婉柔娜莉]/.test(名)) return "女";
-    if (/[八幡隼人材木座义辉户塚刚龙雄太郎健司浩二哲也玄武杰强博轩辰]/.test(名)) return "男";
-    return "女";
+    var 名串 = String(名 || "").trim(), 简 = String(简述 || "").trim();
+    var 文 = 简 + " " + 名串;
+    if (/(?:性别\s*[:：=]\s*女|^[（(【\[]?\s*女\s*[）)】\]]|\b(?:female|heroine)\b)/i.test(文)) return "女";
+    if (/(?:性别\s*[:：=]\s*男|^[（(【\[]?\s*男\s*[）)】\]]|\b(?:male)\b)/i.test(文)) return "男";
+    var 女分 = 0, 男分 = 0;
+    var 首句 = (简 || 名串).split(/[，。；,.;！!？?\n]/)[0] || "";
+    if (/(?:女主|少女|女学生|学妹|学姐|御姐|太太|大小姐|千金|女仆|女皇|巫女|修女|圣女|女教师|女侠|女性)/.test(首句)) 女分 += 16;
+    if (/(?:男主|少年|男学生|学弟|学长|大叔|少爷|公子|世子|老爹|壮汉|青年男|男性)/.test(首句)) 男分 += 16;
+    var 去亲属 = 文.replace(/(?:有|有个|照顾|疼爱|保护|带着|陪着|和|与|跟|的)[一二两三四五六七八九十\d位个名]*(?:弟弟|妹妹|哥哥|姐姐|父亲|母亲|爸爸|妈妈|女儿|儿子|女主|男主)/g, " ");
+    女分 += ((去亲属.match(/女主|少女|女学生|学妹|学姐|御姐|太太|母亲|妈妈|姐姐|妹妹|大小姐|千金|女仆|巫女|修女|圣女|女教师|女侠/g) || []).length) * 5;
+    男分 += ((去亲属.match(/男主|少年|男学生|学弟|学长|大叔|父亲|爸爸|哥哥|弟弟|少爷|公子|世子|老爹|壮汉|青年男/g) || []).length) * 5;
+    女分 += ((文.match(/她/g) || []).length) * 3;
+    男分 += ((文.match(/他/g) || []).length) * 3;
+    var 净名 = 名串.replace(/[（(].*?[)）]/g, "").trim();
+    var 末字 = 净名.slice(-1);
+    if (末字 && /[娟婷娜莉媛嫣婉柔瑶萱琳珊菲芸蕾薇倩妍娴姬妃娘妹姐婆婶嫂妈姨姑樱奈香织凛琴美纱绫惠璃]/.test(末字)) 女分 += 6;
+    if (末字 && /[刚强勇军伟杰涛超鹏浩博轩辰峰磊彪虎龙雄霸豪震坤乾伯叔爷爹爸哥弟兄郎夫汉武辉太郎健司哲也凡柱]/.test(末字)) 男分 += 6;
+    return 男分 > 女分 ? "男" : "女";
   }
   function 前端配声型(名, gender, 简述, 已占) {
     var 池 = 可用音色池.filter(function (v) { return v.gender === gender; });
@@ -14498,31 +14554,36 @@ function 挂Galgame() {
     if (!/[\u4e00-\u9fff\u3040-\u30ffA-Za-z0-9]/.test(s)) return "";
     return s.slice(0, 500);
   }
+  /* 与 lib-tts-gateway.mjs PRESET_VOICE_MAP 1:1 对齐，确保 PC 网关与安卓/独立端直连音色完全一致 */
   var 直连预设音色表 = {
     siliconflow: {
       F01: "FunAudioLLM/CosyVoice2-0.5B:claire", F02: "FunAudioLLM/CosyVoice2-0.5B:anna",
-      F03: "FunAudioLLM/CosyVoice2-0.5B:bella", F04: "FunAudioLLM/CosyVoice2-0.5B:diana",
-      F05: "FunAudioLLM/CosyVoice2-0.5B:claire", F06: "FunAudioLLM/CosyVoice2-0.5B:diana",
-      F07: "FunAudioLLM/CosyVoice2-0.5B:bella", F08: "FunAudioLLM/CosyVoice2-0.5B:anna",
+      F03: "FunAudioLLM/CosyVoice2-0.5B:bella", F04: "FunAudioLLM/CosyVoice2-0.5B:bella",
+      F05: "FunAudioLLM/CosyVoice2-0.5B:diana", F06: "FunAudioLLM/CosyVoice2-0.5B:claire",
+      F07: "FunAudioLLM/CosyVoice2-0.5B:diana", F08: "FunAudioLLM/CosyVoice2-0.5B:anna",
       M01: "FunAudioLLM/CosyVoice2-0.5B:alex", M02: "FunAudioLLM/CosyVoice2-0.5B:david",
-      M03: "FunAudioLLM/CosyVoice2-0.5B:charles", M04: "FunAudioLLM/CosyVoice2-0.5B:alex",
+      M03: "FunAudioLLM/CosyVoice2-0.5B:charles", M04: "FunAudioLLM/CosyVoice2-0.5B:david",
       M05: "FunAudioLLM/CosyVoice2-0.5B:benjamin", M06: "FunAudioLLM/CosyVoice2-0.5B:charles"
     },
     openai_compat: {
-      F01: "sage", F02: "nova", F03: "coral", F04: "shimmer", F05: "alloy", F06: "ballad", F07: "nova", F08: "coral",
+      F01: "sage", F02: "nova", F03: "coral", F04: "shimmer", F05: "alloy", F06: "shimmer", F07: "alloy", F08: "ballad",
       M01: "ash", M02: "echo", M03: "verse", M04: "fable", M05: "onyx", M06: "echo"
     },
+    bailian: {
+      F01: "Vivian", F02: "Cherry", F03: "Momo", F04: "Chelsie", F05: "Maia", F06: "Serena", F07: "Vivian", F08: "Serena",
+      M01: "Nofish", M02: "Ethan", M03: "Moon", M04: "Ethan", M05: "Aiden", M06: "Kai"
+    },
     minimax: {
-      F01: "female-yujie", F02: "female-shaonv", F03: "female-tianmei", F04: "female-chengshu",
-      F05: "presenter_female", F06: "female-chengshu", F07: "cute_boy", F08: "female-tianmei-jingpin",
-      M01: "male-qn-qingse", M02: "male-qn-jingying", M03: "audiobook_male_1", M04: "male-qn-huoli",
-      M05: "male-qn-badao", M06: "presenter_male"
+      F01: "female-yujie", F02: "female-shaonv", F03: "female-tianmei", F04: "female-shaonv",
+      F05: "female-chengshu", F06: "female-yujie", F07: "female-chengshu", F08: "female-tianmei-jingpin",
+      M01: "male-qn-qingse", M02: "male-qn-daxuesheng", M03: "male-qn-jingying", M04: "male-qn-daxuesheng",
+      M05: "male-qn-badao", M06: "male-qn-jingying"
     },
     elevenlabs: {
-      F01: "EXAVITQu4vr4xnSDxMaL", F02: "cgSgspJ2msm6clMCkdW9", F03: "FGY2WhTYpPnrIDTdsKH5", F04: "Xb7hH8MSUJpSbSDYk0k2",
-      F05: "pFZP5JQG7iQjIQuC4Bku", F06: "XrExE9yKIg1WjnnlVkGX", F07: "cgSgspJ2msm6clMCkdW9", F08: "EXAVITQu4vr4xnSDxMaL",
+      F01: "EXAVITQu4vr4xnSDxMaL", F02: "Xb7hH8MSUJpSbSDYk0k2", F03: "cgSgspJ2msm6clMCkdW9", F04: "cgSgspJ2msm6clMCkdW9",
+      F05: "21m00Tcm4TlvDq8ikWAM", F06: "FGY2WhTYpPnrIDTdsKH5", F07: "21m00Tcm4TlvDq8ikWAM", F08: "Xb7hH8MSUJpSbSDYk0k2",
       M01: "TX3LPaxmHKxFdv7VOQHJ", M02: "IKne3meq5aSn9XLyUdCD", M03: "JBFqnCBsd6RMkjVDRZzb", M04: "N2lVS1w4EtoT3dr4eOWO",
-      M05: "onwK4e9ZLuTAKqWW03F9", M06: "cjVigY5qzO86Huf0OWal"
+      M05: "pqHfZKP75CvOlQylNhV4", M06: "cjVigY5qzO86Huf0OWal"
     }
   };
   function 解析直连音色(prov, voiceId, gender) {
@@ -14532,7 +14593,7 @@ function 挂Galgame() {
     var 槽 = /^[FM]0[1-8]/.test(s) ? s.slice(0, 3) : "";
     if (槽 && 表[槽]) return 表[槽];
     if (s && !/^[FM]0[1-8]_/.test(s)) return s;
-    return 表[gender === "男" ? "M01" : "F01"];
+    return 表[gender === "男" ? "M01" : "F02"];
   }
   async function 请求语音字节(名, 文, mood) {
     var 净 = 清洗前端朗读文(文);
@@ -14573,7 +14634,8 @@ function 挂Galgame() {
         var 头 = { "content-type": "application/json" };
         if (prov === "minimax") {
           if (语音配置.apiKey) 头.authorization = "Bearer " + 语音配置.apiKey;
-          r = await fetch(基.endsWith("/t2a_v2") ? 基 : (基 + "/t2a_v2"), {
+          var mmUrl = 基.endsWith("/t2a_v2") ? 基 : (基.endsWith("/v1") ? (基 + "/t2a_v2") : (基 + "/v1/t2a_v2"));
+          r = await fetch(mmUrl, {
             method: "POST",
             headers: 头,
             body: JSON.stringify({
@@ -14592,6 +14654,32 @@ function 挂Galgame() {
             for (var hi = 0; hi < u8.length; hi++) u8[hi] = parseInt(hex.substr(hi * 2, 2), 16);
             buf = u8.buffer;
           }
+        } else if (prov === "bailian") {
+          if (语音配置.apiKey) 头.authorization = "Bearer " + 语音配置.apiKey;
+          var blUrl = 基.indexOf("multimodal-generation") >= 0 ? 基 : (基 + "/services/aigc/multimodal-generation/generation");
+          r = await fetch(blUrl, {
+            method: "POST",
+            headers: 头,
+            body: JSON.stringify({ model: "qwen3-tts-flash", input: { text: 净, voice: spk } })
+          });
+          if (r && r.ok) {
+            var blj = await r.json();
+            var blAud = (blj && blj.output && blj.output.audio) || {};
+            if (blAud.data) {
+              var binStr = atob(blAud.data);
+              var bu8 = new Uint8Array(binStr.length);
+              for (var bi = 0; bi < binStr.length; bi++) bu8[bi] = binStr.charCodeAt(bi);
+              buf = bu8.buffer;
+              mime = "audio/wav";
+            } else if (blAud.url) {
+              var ar = await fetch(blAud.url);
+              if (!ar.ok) throw new Error("百炼音频下载失败 HTTP " + ar.status);
+              buf = await ar.arrayBuffer();
+              mime = ar.headers.get("content-type") || "audio/wav";
+            } else {
+              throw new Error("阿里云百炼未返回有效音频字段");
+            }
+          }
         } else if (prov === "elevenlabs") {
           if (语音配置.apiKey) 头["xi-api-key"] = 语音配置.apiKey;
           r = await fetch(基 + "/text-to-speech/" + encodeURIComponent(spk), {
@@ -14600,24 +14688,27 @@ function 挂Galgame() {
             body: JSON.stringify({
               text: 净,
               model_id: "eleven_flash_v2_5",
-              voice_settings: { stability: 0.45, similarity_boost: 0.78, speed: spd }
+              voice_settings: { stability: 0.52, similarity_boost: 0.78, speed: spd }
             })
           });
         } else if (prov === "fish_cloud" || prov === "fish_local") {
           if (语音配置.apiKey) 头.authorization = "Bearer " + 语音配置.apiKey;
-          r = await fetch(基.endsWith("/tts") ? 基 : (基 + "/v1/tts"), {
+          var fishBody = { text: 净, format: "mp3", prosody: { speed: spd } };
+          if (spk && !/^[FM]0[1-8]_/.test(spk)) fishBody.reference_id = spk;
+          r = await fetch(基.endsWith("/tts") ? 基 : (基.indexOf("/v1") >= 0 ? (基 + "/tts") : (基 + "/v1/tts")), {
             method: "POST",
             headers: 头,
-            body: JSON.stringify({ text: 净, format: "mp3" })
+            body: JSON.stringify(fishBody)
           });
         } else {
           if (语音配置.apiKey) 头.authorization = "Bearer " + 语音配置.apiKey;
           var 直址 = 基.endsWith("/audio/speech") ? 基 : (基.endsWith("/v1") ? 基 + "/audio/speech" : 基 + "/v1/audio/speech");
           var 模型名 = prov === "siliconflow" ? "FunAudioLLM/CosyVoice2-0.5B" : (prov === "openai_compat" ? "gpt-4o-mini-tts" : "qwen3-tts-1.7b-base");
+          var 语言名 = 语音配置.lang === "ja" ? "Japanese" : (语音配置.lang === "en" ? "English" : (语音配置.lang === "zh" ? "Chinese" : "Auto"));
           r = await fetch(直址, {
             method: "POST",
             headers: 头,
-            body: JSON.stringify({ input: 净, model: 模型名, voice: spk, mood: mood || "平静", speed: spd, response_format: "mp3" })
+            body: JSON.stringify({ input: 净, model: 模型名, voice: spk, language: 语言名, mood: mood || "平静", speed: spd, response_format: "mp3" })
           });
         }
       }
@@ -14644,10 +14735,12 @@ function 挂Galgame() {
     停止当前台词语音();
     var 本次号 = ++tts播放序号;
     var bind = 确保人物声线绑定(名);
+    /* 在 await 网络请求前同步解锁 AudioContext，避免移动端/WebView 用户手势窗口过期导致静音 */
+    var 音 = 确保TTS音频图(false);
     try {
       var 包 = await 请求语音字节(名, 文, mood);
       if (!包 || 本次号 !== tts播放序号) return;
-      var 音 = 确保TTS音频图();
+      音 = 确保TTS音频图(false);
       应用实时声线滤波(bind);
       tts当前BlobUrl = URL.createObjectURL(new Blob([包.buf], { type: 包.mime }));
       音.src = tts当前BlobUrl;
@@ -14689,14 +14782,16 @@ function 挂Galgame() {
     if (静态键 && 清单 && 清单.audio && 清单.audio.voice && 清单.audio.voice[静态键]) {
       var 静态路 = 素材路("audio", "voice:" + 静态键);
       if (静态路) {
-        var 音 = 确保TTS音频图();
+        var 静态序号 = ++tts播放序号;
+        var 音 = 确保TTS音频图(false);
         tts音频元.playbackRate = 1.0;
         if (ttsLowShelf && ttsHighShelf) { ttsLowShelf.gain.value = 0; ttsHighShelf.gain.value = 0; }
         音.src = 静态路;
         tts发声中 = true;
         调整页面场景音量();
-        音.onended = function () { tts发声中 = false; 调整页面场景音量(); 排自动(); };
-        音.play().catch(function () { tts发声中 = false; 调整页面场景音量(); });
+        音.onended = function () { if (静态序号 !== tts播放序号) return; tts发声中 = false; 调整页面场景音量(); 排自动(); };
+        音.onerror = function () { if (静态序号 !== tts播放序号) return; tts发声中 = false; 调整页面场景音量(); };
+        音.play().catch(function () { if (静态序号 !== tts播放序号) return; tts发声中 = false; 调整页面场景音量(); });
         return;
       }
     }
@@ -14809,7 +14904,8 @@ function 挂Galgame() {
               if (内包r && 内包r.ok) {
                 var 内包 = await 内包r.json();
                 var 映射 = (内包 && (内包.seeds || 内包.audio || 内包.voicesMap)) || {};
-                var 音频源 = 映射[bind.voiceId] || ((Array.isArray(内包 && 内包.voices) ? (内包.voices.find(function (x) { return x && x.id === bind.voiceId; }) || {}) : {}).audioData || "");
+                var 匹配项 = Array.isArray(内包 && 内包.voices) ? (内包.voices.find(function (x) { return x && x.id === bind.voiceId; }) || {}) : {};
+                var 音频源 = 映射[bind.voiceId] || 匹配项.audioData || 匹配项.mp3_b64 || 匹配项.b64 || "";
                 if (音频源) {
                   var 音0 = 确保TTS音频图(false);
                   应用实时声线滤波(bind);
@@ -14826,9 +14922,7 @@ function 挂Galgame() {
             try {
               var 音 = 确保TTS音频图(true);
               应用实时声线滤波(bind);
-              音.src = 网关.indexOf("/dsh-card-studio/tts") >= 0
-                ? (网关 + "/seed?id=" + encodeURIComponent(bind.voiceId))
-                : (网关.replace(/\/api\/tts$/, "") + "/内置语音包/mp3/" + encodeURIComponent(bind.voiceId) + ".mp3");
+              音.src = 网关 + "/seed?id=" + encodeURIComponent(bind.voiceId);
               await 音.play();
               if (状) 状.textContent = "♪ 已播放内置声型母带预览（启动语音引擎后即可实时朗读任意台词）";
               return;
@@ -14896,6 +14990,12 @@ function 挂Galgame() {
     });
   }
 
+  function 关闭TTS弹窗() {
+    if ($("ttsmodal")) $("ttsmodal").className = "hide";
+    if ($("f-tts-panel") && $("f-tts-box") && $("f-tts-panel").parentNode !== $("f-tts-box")) {
+      $("f-tts-box").appendChild($("f-tts-panel"));
+    }
+  }
   function 初始化语音配置面板(进弹窗) {
     载入TTS设置();
     var 面板 = $("f-tts-panel"), 开场盒 = $("f-tts-box"), 弹窗体 = $("ttsmodal-body");
@@ -14915,10 +15015,26 @@ function 挂Galgame() {
 
     if (tts面板已绑) return;
     tts面板已绑 = true;
+    /* 移动端/WebView 首次点击或按键时若配音已开，被动唤醒 AudioContext */
+    var 被动唤醒TTS = function () {
+      if (语音配置.enabled) { try { 确保TTS音频图(false); } catch (eU) {} }
+    };
+    document.addEventListener("pointerdown", 被动唤醒TTS, { capture: true, passive: true });
+    document.addEventListener("keydown", 被动唤醒TTS, { capture: true, passive: true });
     var vb = $("dlgvoice");
     if (vb) {
+      var 挡冒泡 = function (ev) { ev.stopPropagation(); };
+      vb.addEventListener("pointerdown", 挡冒泡);
+      vb.addEventListener("touchstart", 挡冒泡, { passive: true });
+      vb.addEventListener("touchend", function (ev) {
+        ev.stopPropagation();
+        ev.preventDefault();
+        上次触摸 = Date.now();
+        if (tts最近重播项) 播放合成语音(tts最近重播项.who, tts最近重播项.text, tts最近重播项.mood, true);
+      });
       vb.addEventListener("click", function (ev) {
         ev.stopPropagation();
+        if (Date.now() - 上次触摸 < 500) return;
         if (tts最近重播项) 播放合成语音(tts最近重播项.who, tts最近重播项.text, tts最近重播项.mood, true);
       });
     }
@@ -14929,9 +15045,11 @@ function 挂Galgame() {
       });
     }
     if ($("ttsmodal-close")) {
-      $("ttsmodal-close").addEventListener("click", function () {
-        if ($("ttsmodal")) $("ttsmodal").className = "hide";
-        if ($("f-tts-panel") && $("f-tts-box")) $("f-tts-box").appendChild($("f-tts-panel"));
+      $("ttsmodal-close").addEventListener("click", 关闭TTS弹窗);
+    }
+    if ($("ttsmodal")) {
+      $("ttsmodal").addEventListener("click", function (ev) {
+        if (ev.target === $("ttsmodal")) 关闭TTS弹窗();
       });
     }
     if ($("f-tts-enable")) {
@@ -17734,7 +17852,7 @@ function 挂Galgame() {
       /* 只把宿主接口交给「存档前情」用于核对无消息摘要能力；
          自动续读不依赖它，也不会因此改走 chat.send 假发消息。 */
       try { if (window.存档前情 && typeof window.存档前情.认宿主 === 'function') window.存档前情.认宿主(api); } catch (e认宿主) { }
-      if (!api) { $("form").className = ""; $("f-tip").textContent = "这个页面要在 ElecKoi 里打开才有效。"; $("f-go").disabled = true; 画HUD(); return; }
+      if (!api) { try { 初始化语音配置面板(false); } catch (eNoApi) {} $("form").className = ""; $("f-tip").textContent = "这个页面要在 ElecKoi 里打开才有效。"; $("f-go").disabled = true; 画HUD(); return; }
       var 变量桥会话 = null;
       /* T36：宿主变量路径桥。只在这里取一次 getConfig/getState；
          之后引擎的读条件和写补丁共用同一张真实路径表。 */
@@ -17926,6 +18044,7 @@ function 挂Galgame() {
   /* Esc：从最上层往下关（和上面的弹层层级表同一个顺序） */
   document.addEventListener("keydown", function (e) {
     if (e.key !== "Escape") return;
+    if ($("ttsmodal") && $("ttsmodal").className.indexOf("hide") < 0) { 关闭TTS弹窗(); e.preventDefault(); return; }
     if (自定义设置层 && 自定义设置层.style.display !== "none") { 关自定义设置页(); e.preventDefault(); return; }
     if ($("setbox").className.indexOf("hide") < 0) { 关设置面板(); e.preventDefault(); return; }
     if ($("cgview").className.indexOf("hide") < 0) { 关闭大图(); e.preventDefault(); return; }

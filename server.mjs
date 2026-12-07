@@ -14746,17 +14746,30 @@ function 读取内置素材() {
   const 目录 = readJson(join(内置素材目录, '目录.json'), null)
   if (!Array.isArray(目录?.素材)) return []
   const 已收 = new Set()
-  return 目录.素材.filter(条 => {
-    if (!条 || typeof 条.id !== 'string' || !/^[a-z0-9_-]+$/.test(条.id) || 已收.has(条.id)) return false
-    if (!作者素材类别.has(条.类别) || typeof 条.名称 !== 'string' || !条.名称.trim()) return false
+  const 出 = []
+  for (const 条 of 目录.素材) {
+    if (!条 || typeof 条.id !== 'string' || !/^[a-z0-9_-]+$/.test(条.id) || 已收.has(条.id)) continue
+    if (!作者素材类别.has(条.类别) || typeof 条.名称 !== 'string' || !条.名称.trim()) continue
     if (typeof 条.文件 !== 'string' || !/^[^\\/:*?"<>|]+$/.test(条.文件) ||
-        !作者素材扩展[条.类别].test(extname(条.文件).slice(1))) return false
+        !作者素材扩展[条.类别].test(extname(条.文件).slice(1))) continue
+    /* 硬过滤违背常识的春/夏/秋雪天背景 */
+    if (条.类别 === '背景' && ['春', '夏', '秋'].includes(String(条.季节 || '').trim())) {
+      const 天 = [条.天气, 条.条件?.天气].flat().filter(Boolean).join(' ')
+      if (/雪|霜/.test(天)) continue
+    }
+    let 实际文件 = 条.文件
+    if ((条.类别 === 'BGM' || 条.类别 === '环境音') && /\.wav$/i.test(实际文件)) {
+      const mp3名 = 实际文件.replace(/\.wav$/i, '.mp3')
+      const mp3路 = join(内置素材目录, mp3名)
+      if (existsSync(mp3路) && statSync(mp3路).size > 0) 实际文件 = mp3名
+    }
     /* 内置视频只在目录里确实有正式成品文件时登记：空文件/待绑定占位都不进作者可见列表。 */
-    const 文件路 = join(内置素材目录, 条.文件)
-    if (!existsSync(文件路) || !statSync(文件路).size) return false
+    const 文件路 = join(内置素材目录, 实际文件)
+    if (!existsSync(文件路) || !statSync(文件路).size) continue
     已收.add(条.id)
-    return true
-  })
+    出.push(实际文件 === 条.文件 ? 条 : { ...条, 文件: 实际文件 })
+  }
+  return 出
 }
 
 function 读作者素材分类库() {
@@ -16017,6 +16030,15 @@ const server = createServer(async (req, res) => {
         }
         if (path === '/api/tts/pack' && req.method === 'GET') {
           return 送TTS(200, { ok: true, ...读内置语音包(HERE) })
+        }
+        if (path === '/api/tts/seed' && req.method === 'GET') {
+          const id = String(url.searchParams.get('id') || '').replace(/[^A-Za-z0-9_-]/g, '')
+          if (!id) return 送TTS(400, { ok: false, error: 'missing seed id' })
+          const mp3Path = join(HERE, 'prototype', '内置语音包', 'mp3', id + '.mp3')
+          if (!existsSync(mp3Path)) return 送TTS(404, { ok: false, error: 'seed not found: ' + id })
+          const mp3Buf = readFileSync(mp3Path)
+          res.writeHead(200, { ...ttsCors, 'content-type': 'audio/mpeg', 'content-length': mp3Buf.length })
+          return res.end(mp3Buf)
         }
         if (path === '/api/tts/scan-local' && req.method === 'GET') {
           return 送TTS(200, await 扫描本机TTS())
@@ -19859,7 +19881,12 @@ async function 助手兼容模型目录(cfg) {
 
       if (path === '/api/media/compress-wav' && req.method === 'POST') {
         try {
-          const 结果 = 压缩工程WAV素材(MEDIA, String(body?.文件名 || '').trim())
+          const 结果 = 压缩工程WAV素材(MEDIA, String(body?.文件名 || '').trim(), {
+            清单路: 媒体清单绝对路径(),
+            媒体API: 取媒体清单()?.api || null,
+            删原WAV: body?.保留原WAV !== true,
+            旧副本目录: join(VAULT, 'media'),
+          })
           return json(res, 结果.ok ? 200 : 400, 结果)
         } catch (e) {
           return json(res, 400, { ok: false, error: String(e?.message || e) })
