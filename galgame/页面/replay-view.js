@@ -164,10 +164,16 @@
 
     var footer = makeElement('footer', 'ek-replay-view__footer');
     var readOnlyNote = makeElement('span', 'ek-replay-view__readonly', '只读回看，不会更改剧情、变量或存档');
+    var navGroup = makeElement('div', 'ek-replay-view__nav');
+    var prevButton = makeElement('button', 'ek-replay-view__button ek-replay-view__prev', '上一句');
+    prevButton.type = 'button';
+    prevButton.setAttribute('aria-label', '返回上一句记录');
     var nextButton = makeElement('button', 'ek-replay-view__button ek-replay-view__next', '下一句');
     nextButton.type = 'button';
+    navGroup.appendChild(prevButton);
+    navGroup.appendChild(nextButton);
     footer.appendChild(readOnlyNote);
-    footer.appendChild(nextButton);
+    footer.appendChild(navGroup);
 
     panel.appendChild(header);
     panel.appendChild(stage);
@@ -216,6 +222,7 @@
       '.ek-replay-view__choice-text{white-space:pre-wrap;overflow-wrap:anywhere}',
       '.ek-replay-view__selected{flex:0 0 auto;font-size:.82em;color:var(--replay-selected,var(--accent-color,inherit))}',
       '.ek-replay-view__readonly{font-size:.8em;opacity:.65}',
+      '.ek-replay-view__nav{display:flex;align-items:center;gap:8px;flex:0 0 auto}',
       '@media(max-width:600px){.ek-replay-view{padding:0}.ek-replay-view__panel{width:100%;height:100%;max-height:none;border-radius:0}.ek-replay-view__stage{height:38vh;min-height:150px}.ek-replay-view__header,.ek-replay-view__footer{padding:10px 12px}.ek-replay-view__readonly{max-width:55%}.ek-replay-view__choice{align-items:flex-start;flex-direction:column;gap:4px}}',
       '@media(prefers-reduced-motion:reduce){.ek-replay-view *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}'
     ].join('\n');
@@ -275,6 +282,7 @@
       renderChoices(line);
       voiceButton.hidden = !(typeof state.onSpeakLine === 'function' && length > 0 && asText(line.text) && line.speakable !== false);
 
+      prevButton.disabled = length === 0 || state.index <= 0;
       nextButton.disabled = length === 0;
       nextButton.textContent = length && state.index === length - 1 ? '结束回看' : '下一句';
       nextButton.setAttribute('aria-label', length && state.index === length - 1 ? '结束并退出回看' : '显示下一句记录');
@@ -370,6 +378,12 @@
       close('exit');
     });
 
+    prevButton.addEventListener('click', function () {
+      if (!state.open || !state.lines.length || state.index <= 0) return;
+      state.index -= 1;
+      render();
+    });
+
     nextButton.addEventListener('click', function () {
       if (!state.open || !state.lines.length) return;
       if (state.index >= state.lines.length - 1) {
@@ -386,6 +400,20 @@
         event.preventDefault();
         event.stopPropagation();
         close('escape');
+        return;
+      }
+      if (event.key === 'ArrowLeft' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+        if (state.index > 0) {
+          event.preventDefault();
+          state.index -= 1;
+          render();
+        }
+        return;
+      }
+      if (event.key === 'ArrowRight' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+        event.preventDefault();
+        if (state.index >= state.lines.length - 1) close('finished');
+        else { state.index += 1; render(); }
         return;
       }
       trapFocus(event);

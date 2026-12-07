@@ -1196,12 +1196,15 @@ export async function 批量合成角色语音(请求 = {}, HERE = '', 选项 = 
           throw new Error(`本机 Qwen3-TTS 批量接口返回 HTTP ${r.status}`)
         } else {
           const j = await r.json()
-          const 返回项 = (Array.isArray(j?.items) ? j.items : []).map((row, idx) => ({
-            index: 索引映射[idx] ?? row.index ?? idx,
-            mime: row.mime || 'audio/wav',
-            audio_b64: row.audio_b64 || '',
-            duration_sec: row.duration_sec || 0,
-          })).filter((x) => x.audio_b64)
+          const 返回项 = (Array.isArray(j?.items) ? j.items : []).map((row, idx) => {
+            const subIdx = Number.isInteger(row?.index) ? row.index : idx
+            return {
+              index: 索引映射[subIdx] ?? subIdx,
+              mime: row.mime || 'audio/wav',
+              audio_b64: row.audio_b64 || '',
+              duration_sec: row.duration_sec || 0,
+            }
+          }).filter((x) => x.audio_b64)
           return { ok: true, latencyMs: Date.now() - t0, batchMode: 'gpu_batch', items: 返回项 }
         }
       } finally {
@@ -1238,8 +1241,12 @@ export async function 批量合成角色语音(请求 = {}, HERE = '', 选项 = 
           const i = 游标++
           const it = 原始列表[i]
           if (!it || !清洗朗读台词(it.text || '')) continue
-          const 单 = await 合成角色语音({ ...it, provider, baseUrl, apiKey, lang: targetLang }, HERE, { ...选项, priority: 'prefetch' })
-          槽结果[i] = { index: i, mime: 单.mime || 'audio/mpeg', audio_b64: 单.audio.toString('base64') }
+          try {
+            const 单 = await 合成角色语音({ ...it, provider, baseUrl, apiKey, lang: targetLang }, HERE, { ...选项, priority: 'prefetch' })
+            槽结果[i] = { index: i, mime: 单.mime || 'audio/mpeg', audio_b64: 单.audio.toString('base64') }
+          } catch (err) {
+            if (err?.name === 'AbortError' || 外部信号?.aborted) throw err
+          }
         }
       })())
     }

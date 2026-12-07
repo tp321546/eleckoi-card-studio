@@ -2441,7 +2441,7 @@ export function apply(ctx) {
             }
             const 转发头 = req.method === 'POST' ? { 'content-type': req.headers['content-type'] || 'application/json' } : {}
             if (req.headers['x-tts-priority']) 转发头['x-tts-priority'] = String(req.headers['x-tts-priority'])
-            const 信号 = typeof AbortSignal.any === 'function' ? AbortSignal.any([ac.signal, AbortSignal.timeout(58000)]) : ac.signal
+            const 信号 = typeof AbortSignal.any === 'function' ? AbortSignal.any([ac.signal, AbortSignal.timeout(78000)]) : ac.signal
             const 转发 = await fetch(基 + 目标路, {
               method: req.method,
               headers: 转发头,

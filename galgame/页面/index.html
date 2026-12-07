@@ -8459,15 +8459,18 @@
   }
   var 历史逐句播放器 = null;
   /* 只投影记录中的台词和画面，回看组件不接真实舞台、变量或写入接口。
-     同时按 屏.回复组 识别「本次 AI 回复范围 [i .. 区间.止]」：若旧录音已被淘汰，进入回看即按同规则限定在本次 AI 回复范围内自动重新生成与批预载。 */
+     同时按 屏.回复组 识别「本次 AI 回复完整范围 [区间.起 .. 区间.止]」（以 i 所在屏首句为 startIndex）：
+     支持在整次 AI 回复内「上一句 / 下一句」自由回看，且若旧录音已被淘汰，自动限定在 [startIndex .. 本次 AI 回复末尾] 补生成与批预载。 */
   function 跳到历史(i, 按钮) {
     i = Math.floor(Number(i));
     if (!isFinite(i) || i < 0 || i >= 已读屏.length) return false;
     if (!window.ElecKoiReplayView || typeof window.ElecKoiReplayView.create !== "function") return false;
     停止加速();
     var 区间 = 取同次回复屏区间(i);
-    var 行们 = [], 首快 = E.取快照(已读屏[i]) || {};
-    for (var sIdx = i; sIdx <= 区间.止; sIdx++) {
+    var 行们 = [], 起始行 = 0, 首快 = E.取快照(已读屏[i]) || {};
+    var 起屏 = 区间.起 >= 0 ? 区间.起 : i, 止屏 = 区间.止 >= i ? 区间.止 : i;
+    for (var sIdx = 起屏; sIdx <= 止屏; sIdx++) {
+      if (sIdx === i) 起始行 = 行们.length;
       var 屏 = 已读屏[sIdx];
       var 快 = E.取快照(屏) || {};
       var 背景 = String(快.背景路 || "");
@@ -8508,6 +8511,7 @@
     var 启用回看音 = !!(typeof 语音配置 !== "undefined" && 语音配置 && 语音配置.enabled);
     历史逐句播放器.open({
       lines: 行们,
+      startIndex: 起始行,
       returnFocus: 按钮 || $("backlogclose"),
       onLineChange: 启用回看音 && typeof 处理逐句回看换行语音 === "function"
         ? function (当前行, 下标, 全部行) { 处理逐句回看换行语音(当前行, 下标, 全部行, false); }
@@ -15122,10 +15126,10 @@ function 挂Galgame() {
   function 取消后台预取(保留键) {
     tts预载代次++;
     tts在途.forEach(function (项, 键) {
-      if (项 && 项.priority === "prefetch" && !项.promoted && 键 !== 保留键) {
-        try { if (项.ac) 项.ac.abort(); } catch (eA) {}
-        tts在途.delete(键);
-      }
+      if (!项 || 项.priority !== "prefetch" || 项.promoted) return;
+      if (保留键 && (键 === 保留键 || (项.keys && 项.keys.has(保留键)))) return;
+      try { if (项.ac) 项.ac.abort(); } catch (eA) {}
+      tts在途.delete(键);
     });
   }
   function 停止当前台词语音() {
@@ -15283,7 +15287,15 @@ function 挂Galgame() {
           选项.signal.addEventListener("abort", function () { try { 在途项.ac.abort(); } catch (e) {} }, { once: true });
         }
       }
-      return 在途项.promise;
+      return 在途项.promise.then(function (果) {
+        if (果) return 果;
+        if (tts缓存.has(键)) {
+          var 批存 = tts缓存.get(键);
+          if (批存) 批存.代 = tts屏代次;
+          return 批存;
+        }
+        return null;
+      });
     }
 
     var ac = new AbortController();
@@ -15565,7 +15577,9 @@ function 挂Galgame() {
       }
       return "ok";
     })();
-    var 占位 = { promise: 批任务.then(function () { return null; }), ac: ac, priority: "prefetch", promoted: false, isBatch: true };
+    var 批键集 = new Set();
+    for (var k0 = 0; k0 < 待发.length; k0++) 批键集.add(待发[k0].键);
+    var 占位 = { promise: 批任务.then(function () { return null; }), ac: ac, priority: "prefetch", promoted: false, isBatch: true, keys: 批键集, startedAt: Date.now() };
     for (var k = 0; k < 待发.length; k++) tts在途.set(待发[k].键, 占位);
     try {
       var 态 = await 批任务;
@@ -15751,7 +15765,8 @@ function 挂Galgame() {
     }
   }
   function 点播历史回看单句(屏下标, 行下标, 按钮元) {
-    if (!语音配置.enabled || Number(设置.音量语音) <= 0) return;
+    if (!语音配置.enabled) return;
+    if (Number(设置.音量语音) <= 0) { 提示("当前语音音量为 0%，请在设置中调高语音音量", "通知"); return; }
     var 屏 = 已读屏[屏下标];
     if (!屏) return;
     var 行们 = E.回看行(屏);
@@ -15791,7 +15806,11 @@ function 挂Galgame() {
     跳到历史(区间.起 >= 0 ? 区间.起 : 起屏下标, 按钮元 || $("backlogclose"));
   }
   function 处理逐句回看换行语音(当前行, 下标, 全部行, 强制朗读) {
-    if (!语音配置.enabled || Number(设置.音量语音) <= 0) return;
+    if (!语音配置.enabled) return;
+    if (Number(设置.音量语音) <= 0) {
+      if (强制朗读) 提示("当前语音音量为 0%，请在设置中调高语音音量", "通知");
+      return;
+    }
     停止当前台词语音();
     var 假回看行 = 当前行 && 当前行.isSay
       ? { 种: "say", 谁: 当前行.character || "", 文: 当前行.text || "", 心情: 当前行.mood || "平静", 玩家代言: !!当前行.playerProxy }
@@ -15892,10 +15911,11 @@ function 挂Galgame() {
     var 首键 = 计算语音缓存键(名, 句们[0], mood);
     var 已命中缓存 = tts缓存.has(首键);
     /* 铁律 1：命中内存缓存槽位时，只切喇叭外放、绝不打断后台正在并行跑的下一锅 Batch！
-       铁律 2：仅当玩家跳到了尚未算完的新句时，才 50ms 瞬断后台过期预取锅，优先单算当前这句！ */
+       铁律 2：若当前句已在后台 GPU Batch 锅里跑了 >= 2.2 秒（即将整锅出炉），直接复用承接该锅不白费算力；仅当跳到无关新句或刚入锅时才 50ms 瞬断优先单算当前句！ */
     if (!已命中缓存 && 是本地语音引擎()) {
       var 在途首 = tts在途.get(首键);
-      取消后台预取(在途首 && !在途首.isBatch ? 首键 : "");
+      var 复用在途 = !!(在途首 && (!在途首.isBatch || (Date.now() - (在途首.startedAt || 0) >= 2200)));
+      取消后台预取(复用在途 ? 首键 : "");
     }
     var 本次号 = ++tts播放序号;
     var liveAC = new AbortController();
@@ -16014,16 +16034,16 @@ function 挂Galgame() {
       /* 当前行不发声（如默认不读旁白或默认不读主角）：趁玩家阅读本行的时间，后台立即顺序预合成后续角色台词！ */
       tts最近重播项 = null;
       更新语音按钮态("hide");
-      调度整屏语音预载(当前行队, 下标);
+      调度整屏语音预载(当前行队, Number(下标) + 1);
       return;
     }
     tts最近重播项 = { who: 目标.who, text: 目标.text, mood: 目标.mood };
     if (vb) vb.className = "dlgvoice";
     播放合成语音(目标.who, 目标.text, 目标.mood, true, function (命中缓存) {
-      调度整屏语音预载(当前行队, 下标, !!命中缓存);
+      调度整屏语音预载(当前行队, Number(下标) + 1, !!命中缓存);
     });
     if (!是本地语音引擎()) {
-      调度整屏语音预载(当前行队, 下标, true);
+      调度整屏语音预载(当前行队, Number(下标) + 1, true);
     }
   }
 
