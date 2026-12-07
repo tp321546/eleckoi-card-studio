@@ -836,6 +836,11 @@ async function 读取兼容模型流(响应, 选定模型) {
     }
     const 片 = Array.isArray(包?.choices) ? 包.choices.find(x => x?.index === 0 || x?.index === undefined) : null
     if (typeof 片?.delta?.content === 'string') 正文 += 片.delta.content
+    else if (Array.isArray(片?.delta?.content)) {
+      正文 += 片.delta.content
+        .filter(c => c && c.type !== 'thinking' && c.type !== 'reasoning' && typeof c.text === 'string')
+        .map(c => c.text).join('')
+    }
     if (片?.finish_reason) 结束原因 = 片.finish_reason
     if (包?.usage) 用量 = 包.usage
   }
@@ -927,9 +932,44 @@ async function 调模型(cfg, 消息, 温度, 上限, 超时, 信号) {
     }
     return { appliedThinking: 实际档(), 文本: String(文本), 模型: j.model || cfg.model, 用量: j.usage || null }
   }
-  文本 = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || ''
+  const 取兼容正文 = function (msg) {
+    const raw = msg && msg.content
+    if (typeof raw === 'string') return raw
+    if (Array.isArray(raw)) {
+      return raw
+        .filter(function (c) { return c && c.type !== 'thinking' && c.type !== 'reasoning' && (c.type === 'text' || typeof c.text === 'string') })
+        .map(function (c) { return c.text || '' }).join('')
+    }
+    return ''
+  }
+  文本 = 取兼容正文(j.choices && j.choices[0] && j.choices[0].message)
+  var 兼容结束 = (j.choices && j.choices[0] && j.choices[0].finish_reason) || ''
+  /* 兼容端推理模型（如 deepseek-reasoner / Qwen3 / o3）在 max_tokens 偏小时会把额度全花在 reasoning_content 上导致 content 为空 */
+  if (!String(文本).trim() && (兼容结束 === 'length' || 兼容结束 === 'max_tokens')) {
+    try {
+      var 体兼容2 = Object.assign({}, 体, { max_tokens: Math.min(Math.max((Number(体.max_tokens) || 8192) * 2, 16384), 65536) })
+      if (/^(medium|high|max|xhigh)$/i.test(String(体兼容2.reasoning_effort || ''))) 体兼容2.reasoning_effort = 'low'
+      var r兼容2 = await fetch(url, { method: 'POST', headers: 头, body: JSON.stringify(体兼容2), signal: 控 })
+      var t兼容2 = await r兼容2.text()
+      if (r兼容2.ok) {
+        var j兼容2 = JSON.parse(t兼容2)
+        var 文兼容2 = 取兼容正文(j兼容2.choices && j兼容2.choices[0] && j兼容2.choices[0].message)
+        if (String(文兼容2).trim()) {
+          return {
+            appliedThinking: 体兼容2.reasoning_effort || '',
+            文本: String(文兼容2),
+            模型: j兼容2.model || cfg.model,
+            用量: j兼容2.usage || null,
+            结束原因: j兼容2.choices?.[0]?.finish_reason || '',
+            HTTP: r兼容2.status,
+            传输: 'JSON',
+          }
+        }
+      }
+    } catch (e2) {}
+  }
   return { appliedThinking: 实际档(), 文本: String(文本), 模型: j.model || cfg.model, 用量: j.usage || null,
-    结束原因: j.choices?.[0]?.finish_reason || '', HTTP: r.status, 传输: 'JSON' }
+    结束原因: 兼容结束, HTTP: r.status, 传输: 'JSON' }
 }
 /* ============================================================
    **皮肤：作者自己传的图，存在磁盘上。**

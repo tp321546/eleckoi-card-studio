@@ -30,6 +30,7 @@ import {
   校验世界与招式契约,
   创建事务任务仓,
   算输入指纹,
+  剥离思考块,
   提取JSON,
   构造效果原子速查文本,
   构造步骤提示词,
@@ -132,6 +133,19 @@ function 判直连兜底思考能力() {
   }
 }
 
+function 挑降级思考档(modelInfo, currentThinking = '') {
+  const 候选 = ['off', 'none', 'disabled', '', 'minimal', 'low']
+  if (!modelInfo || !modelInfo.supportsThinking || !Array.isArray(modelInfo.thinkingOptions) || !modelInfo.thinkingOptions.length) {
+    return ''
+  }
+  const opts = modelInfo.thinkingOptions
+  for (const id of 候选) {
+    if (opts.some(o => o.id === id) && id !== currentThinking) return id
+  }
+  const hit = 候选.find(id => opts.some(o => o.id === id))
+  return hit !== undefined ? hit : (opts[0]?.id ?? '')
+}
+
 function 分类错因(err) {
   const msg = String(err?.message || err || '未知错误')
   const low = msg.toLowerCase()
@@ -147,8 +161,11 @@ function 分类错因(err) {
   if (/401|403|auth|api[_ ]?key|钥匙|未配置提供方/.test(low)) {
     return { code: 'AUTH', category: '模型凭据或权限异常', message: msg, hint: '请去手机 ElecKoi 底部「模型」页确认已填入有效 API Key 并启用该模型。' }
   }
-  if (/(?:invalid|unexpected|parse|syntax).{0,20}json|json.{0,20}(?:解析|格式|错误|syntax|error)|模型返回.{0,10}格式|解析失败/.test(low)) {
-    return { code: 'BAD_JSON', category: '模型返回格式异常', message: msg, hint: '直接点「重试当前步骤」，或换一个更稳的模型。' }
+  if (err?.code === 'THINKING_TRUNCATED' || /仅输出了思考过程|思考过程未结束/.test(msg)) {
+    return { code: 'THINKING_LIMIT', category: '思考过长未输出正文', message: msg, hint: '可在顶部模型栏将思考档位调为「关闭 / Low / 默认」，或直接点「重试当前步骤」（重试会自动压缩思考）。' }
+  }
+  if (err?.code === 'BAD_JSON' || /(?:invalid|unexpected|parse|syntax).{0,24}json|json.{0,24}(?:解析|格式|错误|对象|缺少|syntax|error)|未包含合法\s*json|模型返回(?:内容)?为空|模型返回空内容|模型返回.{0,12}格式|解析失败/.test(low)) {
+    return { code: 'BAD_JSON', category: '模型返回格式异常', message: msg, hint: '点「重试当前步骤」自动按降级思考续跑，或在顶部切换另一个模型。' }
   }
   if (/效果|落点|红线|契约/.test(low)) {
     return { code: 'CONTRACT', category: '引擎契约校验未通过', message: msg, hint: '点「重试当前步骤」让 AI 自动按引擎白名单修正。' }
@@ -473,7 +490,7 @@ export function 创建手机工作台路由(deps) {
     }
   }
 
-  async function 调用已选模型({ system, prompt, sessionId, override = null, maxTokens = 8000, timeoutMs = 180000, signal }) {
+  async function 调用已选模型({ system, prompt, sessionId, override = null, downgradeThinking = false, maxTokens = 8000, timeoutMs = 180000, signal }) {
     signal?.throwIfAborted()
     const pref = 读偏好()
     if (Boolean(override?.provider) !== Boolean(override?.model)) {
@@ -495,23 +512,26 @@ export function 创建手机工作台路由(deps) {
         ? '所选模型暂不可用，请确认该提供方仍启用此模型，或手动另选'
         : '未找到可用模型，请先在 ElecKoi「模型」页配置并启用模型')
     }
-    const { appliedThinking: effectiveThinking } = 匹配模型思考档(target, wantThinking)
+    const { appliedThinking: matchedThinking } = 匹配模型思考档(target, wantThinking)
+    const effectiveThinking = downgradeThinking ? 挑降级思考档(target, matchedThinking) : matchedThinking
     const isHeavyThinking = /^(medium|high|max|xhigh)$/i.test(effectiveThinking)
     const effectiveTimeoutMs = isHeavyThinking ? Math.max(timeoutMs, 300000) : Math.max(timeoutMs, 180000)
 
     if (target.channel === 'host') {
       let lastErr = null
+      let curThinking = effectiveThinking
       for (let attempt = 1; attempt <= 2; attempt++) {
         signal?.throwIfAborted()
         try {
+          const baseSession = sessionId || ('eleckoi-mobile:' + Date.now())
           const resp = await 调角色资产桥('/assistant-generate', {
             provider: target.provider,
             model: target.model,
             prompt: String(prompt || ''),
             system: String(system || ''),
-            thinking: effectiveThinking,
-            reasoningEffort: effectiveThinking,
-            sessionId: sessionId || ('eleckoi-mobile:' + Date.now()),
+            thinking: curThinking,
+            reasoningEffort: curThinking,
+            sessionId: attempt > 1 ? `${baseSession}:r${attempt}` : baseSession,
           }, effectiveTimeoutMs, signal)
           signal?.throwIfAborted()
           if (!resp || resp.ok !== true || !String(resp.text || '').trim()) {
@@ -522,7 +542,7 @@ export function 创建手机工作台路由(deps) {
             provider: target.provider,
             model: target.model,
             requestedThinking: wantThinking,
-            appliedThinking: resp.appliedThinking ?? '',
+            appliedThinking: resp.appliedThinking ?? curThinking ?? '',
             channel: 'host',
           }
         } catch (err) {
@@ -531,11 +551,17 @@ export function 创建手机工作台路由(deps) {
           const catalogUnavailable = err?.code === 'ASSISTANT_CATALOG_UNAVAILABLE'
           const isTimeout = !catalogUnavailable && (err?.name === 'TimeoutError' || /aborted due to timeout|timed?\s*out|超时/i.test(rawMsg))
           if (isTimeout) {
-            throw new Error(`模型响应超时（已等待 ${Math.round(effectiveTimeoutMs / 1000)} 秒，思考等级：${effectiveThinking || '默认'}）。建议选择「默认」或更低的思考档位后重试。`)
+            throw new Error(`模型响应超时（已等待 ${Math.round(effectiveTimeoutMs / 1000)} 秒，思考等级：${curThinking || '默认'}）。建议选择「默认」或更低的思考档位后重试。`)
           }
           lastErr = err
+          const thinkingExhausted = /仅输出了思考过程|模型未返回可展示文本|返回空内容/i.test(rawMsg)
+          if (attempt === 1 && thinkingExhausted) {
+            curThinking = 挑降级思考档(target, curThinking)
+            await new Promise(r => setTimeout(r, 600))
+            continue
+          }
           const retryable = attempt === 1 && (catalogUnavailable
-            || !/401|403|400|invalid|token|key|不在宿主允许目录|仅输出了思考过程/i.test(rawMsg))
+            || !/401|403|400|invalid|token|key|不在宿主允许目录/i.test(rawMsg))
           if (retryable) {
             await new Promise(r => setTimeout(r, 1200))
             continue
@@ -549,7 +575,7 @@ export function 创建手机工作台路由(deps) {
     const msgs = system
       ? [{ role: 'system', content: String(system) }, { role: 'user', content: String(prompt) }]
       : [{ role: 'user', content: String(prompt) }]
-    const out = await 调模型({
+    let out = await 调模型({
       baseURL: target.baseURL,
       key: target.key,
       model: target.model,
@@ -558,7 +584,19 @@ export function 创建手机工作台路由(deps) {
       thinking: effectiveThinking,
     }, msgs, 0.3, maxTokens, effectiveTimeoutMs, signal)
     signal?.throwIfAborted()
-    const text = String(out?.文本 || out?.text || '').trim()
+    let text = String(out?.文本 || out?.text || '').trim()
+    if (!text && effectiveThinking && effectiveThinking !== 'off') {
+      out = await 调模型({
+        baseURL: target.baseURL,
+        key: target.key,
+        model: target.model,
+        要会话头: target.要会话头,
+        精确模型: true,
+        thinking: 'off',
+      }, msgs, 0.3, Math.max(maxTokens, 12000), effectiveTimeoutMs, signal)
+      signal?.throwIfAborted()
+      text = String(out?.文本 || out?.text || '').trim()
+    }
     if (!text) throw new Error('模型返回空内容')
     return {
       text,
@@ -567,6 +605,57 @@ export function 创建手机工作台路由(deps) {
       requestedThinking: wantThinking,
       appliedThinking: out.appliedThinking ?? '',
       channel: 'direct',
+    }
+  }
+
+  async function 调用并提取JSON({ 必填键 = [], 允许截断抢救 = false, ...callOpts }) {
+    const 校验字段 = obj => {
+      if (!必填键.length) return obj
+      if (必填键.some(k => obj[k] !== undefined)) return obj
+      throw Object.assign(
+        new Error(`模型输出的 JSON 对象缺少当前步骤必需结构（需含 ${必填键.join(' / ')}）`),
+        { code: 'BAD_JSON' }
+      )
+    }
+    let firstText = ''
+    try {
+      const res1 = await 调用已选模型(callOpts)
+      firstText = res1.text
+      const parsed1 = 校验字段(提取JSON(res1.text, { 允许截断抢救: false }))
+      return { parsed: parsed1, res: res1 }
+    } catch (err1) {
+      callOpts.signal?.throwIfAborted()
+      const msg1 = String(err1?.message || err1 || '')
+      const isJsonOrThinkingIssue = err1?.code === 'BAD_JSON'
+        || err1?.code === 'THINKING_TRUNCATED'
+        || /未包含合法\s*JSON|模型返回(?:内容)?为空|模型返回空内容|仅输出了思考过程|思考过程未结束|unexpected token|json/i.test(msg1)
+      if (!isJsonOrThinkingIssue) throw err1
+
+      // 自动自愈重试一次：降级思考档位 + 独立新 sessionId + 明确纠偏只输出 JSON 对象
+      const 摘录 = firstText ? 剥离思考块(firstText).净文.slice(0, 1200).trim() : ''
+      const 纠偏附言 = 摘录
+        ? `\n\n【格式纠偏重试】你上一轮回复未能解析为合法 JSON 对象（原因：${msg1}）。上一轮回复摘录：\n${摘录}\n\n请不要反问、不要寒暄、不要输出任何说明文字，立即将结果整理并严格只输出一个以 { 开头、以 } 结尾的合法 JSON 对象！`
+        : `\n\n【格式纠偏重试】上一轮因思考过长或未给正文未能输出合法 JSON（${msg1}）。本轮请压缩思考、不要任何铺垫解释，立即以 { 开头、以 } 结尾直接输出完整合法的 JSON 对象！`
+      try {
+        const res2 = await 调用已选模型({
+          ...callOpts,
+          prompt: String(callOpts.prompt || '') + 纠偏附言,
+          downgradeThinking: true,
+          sessionId: (callOpts.sessionId || ('eleckoi-mobile:' + Date.now())) + ':jsonfix',
+          maxTokens: Math.max(callOpts.maxTokens || 8000, 12000),
+        })
+        const parsed2 = 校验字段(提取JSON(res2.text, { 允许截断抢救 }))
+        return { parsed: parsed2, res: res2 }
+      } catch (err2) {
+        callOpts.signal?.throwIfAborted()
+        if (允许截断抢救 && firstText) {
+          try {
+            const salvaged = 校验字段(提取JSON(firstText, { 允许截断抢救: true }))
+            return { parsed: salvaged, res: { text: firstText } }
+          } catch {}
+        }
+        throw err2
+      }
     }
   }
 
@@ -901,18 +990,34 @@ export function 创建手机工作台路由(deps) {
 
         const { system, prompt } = 构造步骤提示词(s.id, { 输入, 世界模式, 卡型, 档位, 内置场景包, 前置 })
         const model = job0.modelInfo
-        const 上轮失败 = job0.error?.stepId === s.id && job0.error?.code === 'CONTRACT' ? job0.error.message : ''
-        const res = await 调用已选模型({
+        const 上轮契约失败 = job0.error?.stepId === s.id && job0.error?.code === 'CONTRACT' ? job0.error.message : ''
+        const 上轮格式失败 = job0.error?.stepId === s.id && ['BAD_JSON', 'THINKING_LIMIT'].includes(job0.error?.code) ? job0.error.message : ''
+        const 是步骤重试 = job0.error?.stepId === s.id
+        const 步骤必填键 = {
+          world_decision: ['mode', 'cardType'],
+          world_architect: ['世界定义'],
+          combat_designer: ['招式们'],
+          narrative_writer: ['开场白', '开场白列表', '人物们'],
+          council_review: ['verdict', 'councilDiscussion'],
+        }[s.id] || []
+        let 步提示 = prompt
+        if (上轮契约失败) 步提示 += '\n上一轮程序契约拒绝：' + 上轮契约失败 + '\n请按当前步骤职责修正，严格只输出合法 JSON 对象。'
+        if (上轮格式失败) 步提示 += '\n上一轮因格式或思考过长失败（' + 上轮格式失败 + '）。本轮严禁输出任何解释、反问或 Markdown 清单，立即以 { 开头、以 } 结尾只输出该 JSON 对象！'
+        const { parsed } = await 调用并提取JSON({
           system,
-          prompt: 上轮失败 ? prompt + '\n上一轮程序契约拒绝：' + 上轮失败 + '\n请按当前步骤职责修正。' : prompt,
+          prompt: 步提示,
           override: model ? { provider: model.provider, model: model.model, reasoningEffort: model.requestedThinking ?? model.appliedThinking, channel: model.channel } : null,
+          downgradeThinking: Boolean(上轮格式失败),
           signal: run.controller.signal,
-          sessionId: `mobile-world:${jobId}:g${generation}:${s.id}`,
-          maxTokens: s.id === 'combat_designer' ? 12000 : 8000,
+          sessionId: 是步骤重试
+            ? `mobile-world:${jobId}:g${generation}:${s.id}:t${Date.now()}`
+            : `mobile-world:${jobId}:g${generation}:${s.id}`,
+          maxTokens: s.id === 'combat_designer' ? 14000 : (s.id === 'narrative_writer' ? 12000 : 8000),
           timeoutMs: 240000,
+          必填键: 步骤必填键,
+          允许截断抢救: s.id === 'combat_designer' || s.id === 'narrative_writer',
         })
         if (activeRun !== run) return
-        const parsed = 提取JSON(res.text)
         前置[s.id] = parsed
 
         let note = ''
@@ -1116,7 +1221,7 @@ export function 创建手机工作台路由(deps) {
           json(res, 409, { ok: false, error: '当前任务正在运行中，请稍候' })
           return true
         }
-        const cur = 读取可见任务()
+        let cur = 读取可见任务()
         if (!cur || !cur.params?.输入) {
           json(res, 400, { ok: false, error: '没有可重试的任务，请先输入想法开始制卡' })
           return true
@@ -1130,9 +1235,25 @@ export function 创建手机工作台路由(deps) {
           json(res, 409, { ok: false, error: '当前制卡任务没有失败的步骤可重试' })
           return true
         }
-        开始运行(cur, { controller: new AbortController() })
-        json(res, 200, { ok: true, job: jobStore.读取() })
-        return true
+        const run = { controller: new AbortController() }
+        activeRun = run
+        try {
+          // 同步最新模型与思考档位选择，确保用户在报错后切换模型或调低思考档位点「重试当前步骤」能立即生效
+          const cat = await 拉取可用模型清单().catch(() => null)
+          if (activeRun !== run) {
+            json(res, 409, { ok: false, error: '制卡任务已重置，请重新开始' })
+            return true
+          }
+          if (cat?.selected) {
+            cur = jobStore.标记交付结果(cur.jobId, cur.generation, { modelInfo: cat.selected }) || cur
+          }
+          开始运行(cur, run)
+          run.started = true
+          json(res, 200, { ok: true, job: jobStore.读取() })
+          return true
+        } finally {
+          if (!run.started && activeRun === run) activeRun = null
+        }
       }
 
       if (path === '/api/mobile/characters' && req.method === 'GET') {
@@ -1272,9 +1393,9 @@ export function 创建手机工作台路由(deps) {
               excerpt: String(e.content || '').slice(0, 180),
             }))
 
-            const resp = await 调用已选模型({
+            const { parsed: diagParsed, res: resp } = await 调用并提取JSON({
               system: [
-                '你是【ElecKoi 角色卡资深诊断官】。结合程序硬体检与卡内容，输出简洁、可执行、直击痛点的诊断报告 JSON。严格只输出一个 JSON 对象。',
+                '你是【ElecKoi 角色卡资深诊断官】。结合程序硬体检与卡内容，输出简洁、可执行、直击痛点的诊断报告 JSON。严格只输出一个以 { 开头、以 } 结尾的 JSON 对象。',
                 '【诊断铁律——严禁误报】：',
                 '1. 下面提供给你的所有 excerpt 字段仅为诊断工具为节省上下文自动截取的前 180~260 字片段（真实完整长度见 fullLength），原卡正文并没有被截断！严禁以「excerpt/preview 被截断或结尾不完整」作为问题报错！',
                 '2. 通读全部开场白总览与作者变量总览，区分默认开场、变量版本与每个开场的初值。initialOverview 只展示摘选的初值，未展示某项不能据此判定变量缺失。若作者禁用独立开场，请尊重设置。',
@@ -1303,10 +1424,11 @@ export function 创建手机工作台路由(deps) {
                 '}',
               ].filter(Boolean).join('\n'),
               sessionId: `mobile-diag:${ctx.PROJ_NAME}:${Date.now()}`,
-              maxTokens: 4000,
+              maxTokens: 6000,
               timeoutMs: 240000,
+              必填键: ['summary', 'critical', 'warnings', 'enhancements'],
             })
-            aiDiag = 提取JSON(resp.text)
+            aiDiag = diagParsed
             model = {
               provider: resp.provider,
               model: resp.model,
@@ -1364,8 +1486,8 @@ export function 创建手机工作台路由(deps) {
               budget -= excerpt.length
               return { id: e.id, title: e.title, mode: e.mode, fullLength: e.content.length, excerpt }
             })
-          const resp = await 调用已选模型({
-            system: '你是 ElecKoi 角色卡精准改卡师。只修改本轮明确指定的内容，其他字段省略。多个开场时需要提供准确的 openingId 或 openingIndex。原文为工具节选时避免把未展示的正文覆盖掉。严格只输出一个 JSON 对象。',
+          const { parsed: patch } = await 调用并提取JSON({
+            system: '你是 ElecKoi 角色卡精准改卡师。只修改本轮明确指定的内容，其他字段省略。多个开场时需要提供准确的 openingId 或 openingIndex。原文为工具节选时避免把未展示的正文覆盖掉。严格只输出一个以 { 开头、以 } 结尾的 JSON 对象。',
             prompt: [
               '角色：' + (data.card?.name || '未命名') + '，简介：' + String(data.card?.description || '').slice(0, 1400),
               '卡型与战斗模式：' + JSON.stringify([data.card?.cardType, data.card?.制作区?.卡型, data.card?.战斗模组?.模式]),
@@ -1382,12 +1504,11 @@ export function 创建手机工作台路由(deps) {
               '"addMoves":[],"addArts":[],"addGear":[],"addItems":[]}',
             ].join('\n'),
             sessionId: 'mobile-edit:' + ctx.PROJ_NAME + ':' + randomUUID(),
-            maxTokens: 8000,
+            maxTokens: 10000,
             timeoutMs: 240000,
           })
 
           检查工程未改(ctx, revision)
-          const patch = 提取JSON(resp.text)
           const { update, changes, warnings: validationWarnings } = 拟改正文(data, patch, entryIndex)
           let combat = null
           if (['addMoves', 'addArts', 'addGear', 'addItems'].some(k => Array.isArray(patch[k]) && patch[k].length)) {

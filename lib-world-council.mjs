@@ -357,20 +357,272 @@ export function 创建事务任务仓(storeFile) {
 /* ============================================================
    四、多角色提示词构造器与 JSON 提取器
    ============================================================ */
-export function 提取JSON(text) {
-  const s = String(text || '').trim()
-  if (!s) throw new Error('模型返回内容为空')
-  try { return JSON.parse(s) } catch {}
-  const m = /```(?:json)?\s*([\s\S]*?)```/i.exec(s)
-  if (m) {
-    try { return JSON.parse(m[1].trim()) } catch {}
+export function 剥离思考块(text) {
+  let s = String(text || '').replace(/^\uFEFF/, '').trim()
+  if (!s) return { 净文: '', 有未闭合思考: false }
+  // 剥离已闭合的推理标签（兼容 <think>、<thinking>、<thought> 及 ◁think▷ 变体）
+  s = s
+    .replace(/<(?:think|thinking|thought)\b[^>]*>[\s\S]*?<\/(?:think|thinking|thought)>/gi, '\n')
+    .replace(/◁think▷[\s\S]*?◁\/think▷/gi, '\n')
+    .trim()
+  // 检测未闭合的思考起始标签（常见于 max_tokens 在思考阶段耗尽）
+  const unclosed = /<(?:think|thinking|thought)\b[^>]*>|◁think▷/i.exec(s)
+  if (unclosed) {
+    const before = s.slice(0, unclosed.index).trim()
+    return { 净文: before, 有未闭合思考: true }
   }
+  return { 净文: s, 有未闭合思考: false }
+}
+
+function 修复轻度JSON语法(raw) {
+  const src = String(raw || '').trim()
+  if (!src) return ''
+  // 第一遍：字符串字面量内转义裸换行/制表/控制字符；字符串外剥离 // 与 /* */ 注释
+  let out = ''
+  let inStr = false
+  let esc = false
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i]
+    const next = src[i + 1]
+    if (inStr) {
+      if (esc) {
+        out += ch
+        esc = false
+        continue
+      }
+      if (ch === '\\') {
+        out += ch
+        esc = true
+        continue
+      }
+      if (ch === '"') {
+        out += ch
+        inStr = false
+        continue
+      }
+      const code = ch.charCodeAt(0)
+      if (ch === '\n') { out += '\\n'; continue }
+      if (ch === '\r') { if (next !== '\n') out += '\\n'; continue }
+      if (ch === '\t') { out += '\\t'; continue }
+      if (code < 0x20) { out += '\\u' + code.toString(16).padStart(4, '0'); continue }
+      out += ch
+      continue
+    }
+    if (ch === '"') {
+      inStr = true
+      out += ch
+      continue
+    }
+    if (ch === '/' && next === '/') {
+      i += 2
+      while (i < src.length && src[i] !== '\n' && src[i] !== '\r') i++
+      out += '\n'
+      continue
+    }
+    if (ch === '/' && next === '*') {
+      i += 2
+      while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) i++
+      i++
+      out += ' '
+      continue
+    }
+    out += ch
+  }
+  // 第二遍：仅在字符串外剔除 } 或 ] 前的尾随逗号
+  let clean = ''
+  inStr = false
+  esc = false
+  for (let i = 0; i < out.length; i++) {
+    const ch = out[i]
+    if (inStr) {
+      clean += ch
+      if (esc) esc = false
+      else if (ch === '\\') esc = true
+      else if (ch === '"') inStr = false
+      continue
+    }
+    if (ch === '"') {
+      inStr = true
+      clean += ch
+      continue
+    }
+    if (ch === ',') {
+      let j = i + 1
+      while (j < out.length && /\s/.test(out[j])) j++
+      if (out[j] === '}' || out[j] === ']') continue
+    }
+    clean += ch
+  }
+  return clean.trim()
+}
+
+function 扫描平衡JSON候选(s) {
+  const topLevel = []
+  const inner = []
+  let inStr = false
+  let esc = false
+  const stack = []
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i]
+    if (inStr) {
+      if (esc) esc = false
+      else if (ch === '\\') esc = true
+      else if (ch === '"') inStr = false
+      continue
+    }
+    if (ch === '"') {
+      inStr = true
+      continue
+    }
+    if (ch === '{') {
+      stack.push(i)
+    } else if (ch === '}' && stack.length > 0) {
+      const start = stack.pop()
+      const slice = s.slice(start, i + 1)
+      if (slice.includes(':')) {
+        if (stack.length === 0) topLevel.unshift(slice)
+        else inner.push({ rootStart: stack[0], slice })
+      }
+    }
+  }
+  const unclosedRoots = new Set(stack.filter(idx => /^\{\s*"/.test(s.slice(idx))))
+  const safeInner = inner
+    .filter(item => !unclosedRoots.has(item.rootStart))
+    .map(item => item.slice)
+  return {
+    candidates: [...topLevel, ...safeInner],
+    truncatedRootIndex: unclosedRoots.size ? Math.min(...unclosedRoots) : -1,
+  }
+}
+
+function 补齐括号(片段) {
+  const 栈 = []
+  let inStr = false
+  let esc = false
+  for (const ch of 片段) {
+    if (esc) { esc = false; continue }
+    if (ch === '\\') { esc = true; continue }
+    if (ch === '"') { inStr = !inStr; continue }
+    if (inStr) continue
+    if (ch === '{' || ch === '[') 栈.push(ch)
+    else if (ch === '}' || ch === ']') 栈.pop()
+  }
+  let 尾 = inStr ? '"' : ''
+  while (栈.length) 尾 += 栈.pop() === '{' ? '}' : ']'
+  return 片段 + 尾
+}
+
+function 抢救截断JSON对象(s) {
+  const start = s.indexOf('{')
+  if (start < 0) return null
+  const body = 修复轻度JSON语法(s.slice(start))
+  let 试 = 0
+  for (let i = body.length - 1; i > 1 && 试 < 120; i--) {
+    const c = body[i]
+    if (c !== '}' && c !== ']' && c !== '"') continue
+    试++
+    try {
+      const head = body.slice(0, i + 1).replace(/,\s*$/, '')
+      const o = JSON.parse(补齐括号(head))
+      if (o && typeof o === 'object' && !Array.isArray(o) && Object.keys(o).length > 0) return o
+    } catch {}
+  }
+  return null
+}
+
+function 尝试解析对象(candidate) {
+  const c = String(candidate || '').trim()
+  if (!c) return null
+  try {
+    const o = JSON.parse(c)
+    if (o && typeof o === 'object' && !Array.isArray(o)) return o
+  } catch {}
+  try {
+    const fixed = 修复轻度JSON语法(c)
+    if (fixed) {
+      const o = JSON.parse(fixed)
+      if (o && typeof o === 'object' && !Array.isArray(o)) return o
+    }
+  } catch {}
+  return null
+}
+
+export function 提取JSON(text, opts = {}) {
+  const raw = String(text || '').trim()
+  if (!raw) {
+    throw Object.assign(new Error('模型返回内容为空'), { code: 'BAD_JSON' })
+  }
+  const { 净文: s, 有未闭合思考 } = 剥离思考块(raw)
+  if (!s) {
+    if (有未闭合思考) {
+      // 个别兼容端开了 <think> 却漏写 </think>，若尾部明确给了 ```json 围栏仍可安全提取
+      const tailFence = /```json\s*(\{[\s\S]*?\})\s*```/i.exec(raw)
+      if (tailFence) {
+        const o = 尝试解析对象(tailFence[1])
+        if (o && Object.keys(o).length > 0) return o
+      }
+      throw Object.assign(
+        new Error('模型思考过程未结束即被截断，尚未输出 JSON 正文（建议调低思考档位或直接重试）'),
+        { code: 'THINKING_TRUNCATED' }
+      )
+    }
+    throw Object.assign(new Error('模型返回内容为空'), { code: 'BAD_JSON' })
+  }
+
+  // 1. 整段直接解析或轻度语法修复解析
+  const direct = 尝试解析对象(s)
+  if (direct) return direct
+
+  // 2. 遍历所有代码块（防止第一段代码块是示例/思考，第二段才是 JSON）
+  const fenceRe = /```(?:json|javascript|js)?\s*([\s\S]*?)```/gi
+  let fm
+  while ((fm = fenceRe.exec(s)) !== null) {
+    const o = 尝试解析对象(fm[1])
+    if (o) return o
+  }
+  const openFence = /```(?:json|javascript|js)?\s*(\{[\s\S]+)$/i.exec(s)
+  if (openFence) {
+    const o = 尝试解析对象(openFence[1])
+    if (o) return o
+  }
+
+  // 3. 扫描所有平衡的 { ... } 候选，避免正文中的 {{user}} 等花括号污染首尾切片（同时不误取截断根对象的子项）
+  const { candidates, truncatedRootIndex } = 扫描平衡JSON候选(s)
+  let emptyObj = null
+  for (const cand of candidates) {
+    const o = 尝试解析对象(cand)
+    if (o) {
+      if (Object.keys(o).length > 0) return o
+      emptyObj = emptyObj || o
+    }
+  }
+
+  // 4. 首尾大括号兜底（仅当根对象未被截断时）
   const a = s.indexOf('{')
   const b = s.lastIndexOf('}')
-  if (a >= 0 && b > a) {
-    return JSON.parse(s.slice(a, b + 1))
+  if (truncatedRootIndex < 0 && a >= 0 && b > a) {
+    const o = 尝试解析对象(s.slice(a, b + 1))
+    if (o) return o
   }
-  throw new Error('模型输出未包含合法 JSON 对象')
+  if (emptyObj) return emptyObj
+
+  // 5. 可选：被 max_tokens 截断在末尾时抢救主体对象
+  const salvageStart = truncatedRootIndex >= 0 ? truncatedRootIndex : a
+  if (opts?.允许截断抢救 && salvageStart >= 0) {
+    const salvaged = 抢救截断JSON对象(s.slice(salvageStart))
+    if (salvaged) return salvaged
+  }
+  if (truncatedRootIndex >= 0) {
+    throw Object.assign(new Error('模型输出的 JSON 对象未闭合（可能触及输出长度上限被截断）'), { code: 'BAD_JSON' })
+  }
+
+  if (有未闭合思考) {
+    throw Object.assign(
+      new Error('模型思考过程未结束即被截断，尚未输出 JSON 正文（建议调低思考档位或直接重试）'),
+      { code: 'THINKING_TRUNCATED' }
+    )
+  }
+  throw Object.assign(new Error('模型输出未包含合法 JSON 对象'), { code: 'BAD_JSON' })
 }
 
 export function 构造效果原子速查文本() {
@@ -404,13 +656,13 @@ export function 构造步骤提示词(stepId, ctx) {
 
   if (stepId === 'world_decision') {
     return {
-      system: '你是【世界总架构师·立项组】。根据用户的故事/设想，准确决策应当复用相似世界观扩展还是全新造一个世界，严格只输出一个 JSON 对象，不要附加任何解释。',
+      system: '你是【世界总架构师·立项组】。根据用户的故事/设想，准确决策应当复用相似世界观扩展还是全新造一个世界。即使用户只输入短短几个字或一句话，也严禁反问、严禁寒暄、严禁列 Markdown 清单，必须直接自行合理补全判定并严格只输出一个以 { 开头、以 } 结尾的 JSON 对象。',
       prompt: [
         `用户偏好：世界模式=${世界模式}（auto 表示由你判断，expand_similar 表示强制相似世界观扩展，create_new_world 表示强制全新造世界），卡型偏好=${卡型}，体量档位=${底线.名}。`,
         ...(场景包偏好 ? [场景包偏好] : []),
         `用户原文/想法：\n${输入.slice(0, 6000)}`,
         '',
-        '请输出严格 JSON：',
+        '请直接输出严格 JSON（不要反问或附加任何 JSON 以外的说明）：',
         '{',
         '  "mode": "expand_similar" 或 "create_new_world",',
         '  "cardType": "generic"|"cultivation"|"galgame"|"pokemon"|"plain",',
@@ -427,14 +679,14 @@ export function 构造步骤提示词(stepId, ctx) {
   if (stepId === 'world_architect') {
     const 决策 = 前置.world_decision || {}
     return {
-      system: '你是【世界总架构师】。负责确立清晰、自洽、可运行的世界法则与 eleckoi.free-world 骨架。严格只输出合法 JSON。',
+      system: '你是【世界总架构师】。负责确立清晰、自洽、可运行的世界法则与 eleckoi.free-world 骨架。严禁反问或输出说明散文，严格只输出一个以 { 开头、以 } 结尾的合法 JSON 对象。',
       prompt: [
         `立项决策：${JSON.stringify(决策)}`,
         ...(场景包偏好 ? [场景包偏好] : []),
         `体量要求（${底线.名}）：职业 ≥ ${底线.职业}、状态 ≥ ${底线.状态}、地点 ≥ ${底线.地点}。`,
         `用户原文/想法：\n${输入.slice(0, 4000)}`,
         '',
-        '输出严格 JSON：',
+        '输出严格 JSON（严禁写 // 注释或附加额外解释）：',
         '{',
         '  "summary": "世界总纲（200~400字，精炼可直接做常驻设定）",',
         '  "世界定义": {',
@@ -463,7 +715,7 @@ export function 构造步骤提示词(stepId, ctx) {
     const 实际卡型 = 前置.world_decision?.cardType || 卡型
     const 修仙 = 实际卡型 === 'cultivation'
     return {
-      system: '你是【战斗与数值设计师】。你设计的每一条招式、功法、装备、道具都必须使用引擎真实效果原子与正确落点，严禁编造白名单外效果！严格只输出合法 JSON。',
+      system: '你是【战斗与数值设计师】。你设计的每一条招式、功法、装备、道具都必须使用引擎真实效果原子与正确落点，严禁编造白名单外效果！严禁反问或输出任何说明，严格只输出一个以 { 开头、以 } 结尾的合法 JSON 对象。',
       prompt: [
         `世界骨架摘要：${JSON.stringify({ 名: 架构.世界定义?.名, 元素们: 架构.世界定义?.元素们, 属性们: (架构.世界定义?.属性们 || []).map(x => x.名), 状态们: (架构.世界定义?.状态们 || []).map(x => x.名), 天气们: (架构.世界定义?.天气们 || []).map(x => x.名), 场地们: (架构.世界定义?.场地们 || []).map(x => x.名), 职业表: 架构.世界定义?.职业表 })}`,
         `体量底线（${底线.名}）：招式 ≥ ${底线.招式}（其中特殊规则类招式 ≥ ${底线.特殊规则招式}）、功法 ≥ ${底线.功法}、装备 ≥ ${底线.装备}、道具 ≥ ${底线.道具}。`,
@@ -483,7 +735,7 @@ export function 构造步骤提示词(stepId, ctx) {
         '6. 修仙功法给出正式品阶、满层和「满层被动」对象，含名与说明。修仙武器给出武器种类。',
         '7. 物品可使用引擎的正式能力字段，例如 {"能力":"消耗回血","参":{"口径":"固定","点":30}}。',
         '',
-        '输出严格 JSON：',
+        '输出严格 JSON（严禁写 // 注释或附加额外解释）：',
         '{',
         ...(修仙 ? [
           '  "战斗人物们": [{"名":"林遥"}],',
@@ -502,7 +754,7 @@ export function 构造步骤提示词(stepId, ctx) {
     const 架构 = 前置.world_architect || {}
     const 战斗 = 前置.combat_designer || {}
     return {
-      system: '你是【叙事与活人编剧】。所有人物都不是复读设定的对话机器：写台词和开场前必须先入戏，保留口语呼吸感、真实情绪与克制留白，拒绝油滑金句腔与电报短句。所有世界观舞台、角色称呼举例、演法规则与输出格式例句必须 100% 使用当前作品自己的角色与时代设定，严禁照抄任何其他作品的人名、校名、社团或跨时代道具。严格只输出合法 JSON。',
+      system: '你是【叙事与活人编剧】。所有人物都不是复读设定的对话机器：写台词和开场前必须先入戏，保留口语呼吸感、真实情绪与克制留白，拒绝油滑金句腔与电报短句。所有世界观舞台、角色称呼举例、演法规则与输出格式例句必须 100% 使用当前作品自己的角色与时代设定，严禁照抄任何其他作品的人名、校名、社团或跨时代道具。严格只输出一个以 { 开头、以 } 结尾的合法 JSON 对象。',
       prompt: [
         `作品：${决策.workName || '未命名'}（${决策.tagline || ''}）`,
         `世界总纲：${架构.summary || ''}`,
@@ -510,16 +762,16 @@ export function 构造步骤提示词(stepId, ctx) {
         `已有流派/代表招式参考：${JSON.stringify((战斗.招式们 || []).slice(0, 8).map(m => m.名))}`,
         ...(决策.cardType === 'cultivation' ? [`已具名的战斗人物：${JSON.stringify(战斗.战斗人物们 || [])}。在「人物们」中逐一登记其确切姓名；若其中一人是已明确具名的玩家角色，可用「玩家名」登记。`] : []),
         `体量底线：核心人物/队友/对手 ≥ ${底线.人物}，可玩事件 ≥ ${底线.事件}。`,
+        '开场白数量原则：按玩家需求与题材自然决定 1~3 条——单主角/明确单线精写 1 条即可；若玩家提到多种身份/路线/阵营、或属同人改编（如原著主角线+转校生线）/多线 Galgame / 开放世界 RPG，再设 2~3 条视角或切入点真正不同的开场白，绝不强凑同质化开场；建角页会在 >=2 条时自动展示开场选择器。',
         `用户原始素材：\n${输入.slice(0, 3500)}`,
         '',
-        '输出严格 JSON：',
+        '输出严格 JSON（字符串内的换行请用 \\n 转义，严禁写 // 注释或附加额外解释）：',
         '{',
         '  "简介": "吸引玩家的一段简介（80~180字）",',
         '  "玩家身份": "开局玩家扮演谁、身处何地、手头有什么",',
         ...(决策.cardType === 'cultivation' ? ['  "玩家名": "按作品明确给出的玩家角色姓名，未具名时留空",'] : []),
         '  "开场白": "默认主开场（350~650字，建立地点/人物/当下变化，最后留给玩家自由决定，末行附 @@O 行动一｜行动二｜行动三@@）",',
         '  "开场白列表": [{"标题":"主开场标题","正文":"同上完整第一屏沉浸开场（350~650字）"}],',
-        '  "// 开场白数量原则": "按玩家需求与题材自然决定 1~3 条：单主角/明确单线精写 1 条即可；若玩家提到多种身份/路线/阵营、或属同人改编（如原著主角线+转校生线）/多线 Galgame / 开放世界 RPG，再设 2~3 条视角或切入点真正不同的开场白，绝不强凑同质化开场；建角页会在 >=2 条时自动展示开场选择器。",',
         '  "人物们": [{"名":"...","定位":"队友"|"对手"|"关键NPC","常驻地点":"...","关键词":["名","常驻地点"],"性格与顾虑":"...","代表台词":"...","正文":"150~260字完整人物设定"}],',
         '  "事件们": [{"id":"ev_1","名":"...","地点":"...","起因":"...","经过":"...","结果":"...","可选行动":["...","..."]}],',
         '  "变量们": [{"名":"当前地点","类型":"text","初值":"...","说明":"当前所在地点"},{"名":"金币","类型":"number","初值":100,"说明":"通用货币"}]',
@@ -546,7 +798,7 @@ export function 构造步骤提示词(stepId, ctx) {
     }
     const 硬检 = 校验世界与招式契约(草案, { 档位 })
     return {
-      system: '你是【世界评审会质检官】。请对世界总架构师、战斗与数值设计师、叙事编剧的产出做独立交叉评审，指出设定与数值冲突并直接给出修正补丁。严格只输出合法 JSON。',
+      system: '你是【世界评审会质检官】。请对世界总架构师、战斗与数值设计师、叙事编剧的产出做独立交叉评审，指出设定与数值冲突并直接给出修正补丁。严格只输出一个以 { 开头、以 } 结尾的合法 JSON 对象。',
       prompt: [
         `程序硬体检结果：${JSON.stringify(硬检)}`,
         `架构师摘要：${架构.summary || ''}`,
@@ -558,7 +810,7 @@ export function 构造步骤提示词(stepId, ctx) {
         `开场白前 300 字：${String(叙事.开场白 || '').slice(0, 300)}`,
         原子表文,
         '',
-        '请输出严格 JSON：',
+        '请输出严格 JSON（严禁附加额外解释）：',
         '{',
         '  "verdict": "pass" | "patched",',
         '  "councilDiscussion": ["架构师与数值师对齐意见...", "编剧与质检官复核意见..."],',
