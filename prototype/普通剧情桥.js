@@ -2161,7 +2161,7 @@ async function 路由到节点(nodeId, attemptId) {
         if(!行||行==='</FINAL>')continue;
         const m=/^(?:\[\[GO:([^\]\r\n]{1,80})\]\]|@@M\s+([^@\r\n]{1,80})@@)$/i.exec(行);
         if(m){const 目=String(m[1]||m[2]||'').trim();if(目)return 目;}
-        if(!/^(?:@@[A-Z][^@\r\n]*@@|\[\[EV[+-]\d+\]\])$/i.test(行))break;
+        if(!/^(?:@@[A-Z][^@\r\n]*@@|\[(?:\[)?EV[+-]\d+(?:\])?\])$/i.test(行))break;
       }
       return '';
     }
@@ -2304,7 +2304,7 @@ async function 路由到节点(nodeId, attemptId) {
       if(!行||行==='</FINAL>')continue;
       const m=/^(?:\[\[GO:([^\]\r\n]{1,80})\]\]|@@M\s+([^@\r\n]{1,80})@@)$/i.exec(行);
       if(m){const 目=String(m[1]||m[2]||'').trim();if(目)return 目;}
-      if(!/^(?:@@[A-Z][^@\r\n]*@@|\[\[EV[+-]\d+\]\])$/i.test(行))break;
+      if(!/^(?:@@[A-Z][^@\r\n]*@@|\[(?:\[)?EV[+-]\d+(?:\])?\])$/i.test(行))break;
     }
     return '';
   }

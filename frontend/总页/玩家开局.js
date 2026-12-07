@@ -493,10 +493,20 @@
         按钮.disabled = true;
         提示.textContent = 修仙控制器 ? '正在凝聚命格并踏入仙途…' : '正在保存角色说明…';
         try {
+          let 切前偏好 = null;
           if (选定开场ID && typeof api.openings?.select === 'function') {
             const 现开 = await api.openings.current?.().catch(() => null);
             if (身份(await api.context.current()) !== 号) throw Error('会话已切换');
             if (!现开 || 现开.id !== 选定开场ID) {
+              const 切前态 = await api.variables.getState().catch(() => null);
+              const 缓存偏好 = 根.卡回复偏好?.读会话缓存?.(ctx?.conversationId) || null;
+              切前偏好 = Object.assign({}, 缓存偏好 || {});
+              for (const 偏键 of ['玩家代言档位', '工作室_玩家本局回复最少字数', '工作室_玩家本局回复最多字数', '晴窗_本局回复最少字数', '晴窗_本局回复最多字数']) {
+                if (切前偏好[偏键] === undefined && 切前态 && Object.hasOwn(切前态, 偏键)) {
+                  const 值 = 切前态[偏键];
+                  if ((typeof 值 === 'string' && 值 && 值 !== '禁止代言') || (typeof 值 === 'number' && 值 > 0)) 切前偏好[偏键] = 值;
+                }
+              }
               const 切 = await api.openings.select(选定开场ID);
               if (身份(await api.context.current()) !== 号) throw Error('会话已切换');
               if (切?.selectedId && 切.selectedId !== 选定开场ID) throw Error('宿主未确认切换到所选开场路线');
@@ -514,6 +524,11 @@
             if (支持确认键) 变更[确认键] = 确认值;
             if (姓名 && typeof 当前态.姓名 === 'string') 变更.姓名 = 姓名.value.trim();
             if (性格 && typeof 当前态.性格 === 'string') 变更.性格 = 性格.value;
+          }
+          if (切前偏好 && 当前态 && typeof 当前态 === 'object') {
+            for (const [偏键, 偏值] of Object.entries(切前偏好)) {
+              if (变更[偏键] === undefined && Object.hasOwn(当前态, 偏键) && typeof 当前态[偏键] === typeof 偏值) 变更[偏键] = 偏值;
+            }
           }
           await api.variables.merge(变更);
           const 保存结果 = await api.variables.getState();

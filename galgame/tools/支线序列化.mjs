@@ -30,9 +30,16 @@ export function 文中变量们(s) {
   return 出
 }
 
+function 变量名(v) {
+  return 是对象(v) ? 文本(v.title || v.name || v.名) : ''
+}
+
 function 初值(v, 初始, type) {
-  if (初始 && Object.prototype.hasOwnProperty.call(初始, v.title)) return 初始[v.title]
-  const raw = v.defaultValue != null ? v.defaultValue : v.初值
+  const k = 变量名(v)
+  if (k && 初始 && Object.prototype.hasOwnProperty.call(初始, k)) return 初始[k]
+  const raw = v.defaultValue != null ? v.defaultValue
+    : (v.initial_value != null ? v.initial_value
+      : (v.initial != null ? v.initial : v.初值))
   if (type === 'boolean') {
     if (raw === true) return true
     if (raw === false) return false
@@ -58,10 +65,15 @@ function 初值(v, 初始, type) {
    - 直接改 图.变量（数组），返回本次新增条目。 */
 export function 补作者变量(图, 变量文件, 已有名们, 额外变量 = []) {
   if (!是对象(图)) return []
-  const 文件变量 = Array.isArray(变量文件 && 变量文件.variables) ? 变量文件.variables : []
+  const 文件变量 = Array.isArray(变量文件) ? 变量文件
+    : (Array.isArray(变量文件 && 变量文件.variables) ? 变量文件.variables
+      : (Array.isArray(变量文件 && 变量文件.items) ? 变量文件.items : []))
   const 初始 = (变量文件 && 是对象(变量文件.initialState)) ? 变量文件.initialState : {}
   const 表 = new Map()
-  for (const v of 文件变量) if (是对象(v) && 文本(v.title)) 表.set(文本(v.title), v)
+  for (const v of 文件变量) {
+    const k = 变量名(v)
+    if (k) 表.set(k, v)
+  }
 
   const 已有 = new Set()
   for (const v of (Array.isArray(图.变量) ? 图.变量 : [])) {
@@ -92,7 +104,7 @@ export function 补作者变量(图, 变量文件, 已有名们, 额外变量 = 
     if (Array.isArray(x.置位)) for (const n of x.置位) 加名(n)
     for (const d of (Array.isArray(x.次数) ? x.次数 : [])) if (是对象(d)) 加名(d.变量 || d.名)
     if (是对象(x.变更)) for (const n of Object.keys(x.变更)) 加名(n)
-    if (是对象(x.关系影响)) for (const d of x.关系影响) if (是对象(d)) 加名(d.变量)
+    if (Array.isArray(x.关系影响)) for (const d of x.关系影响) if (是对象(d)) 加名(d.变量)
     if (是对象(x.布尔赋值)) 加名(x.布尔赋值.变量ID || (Array.isArray(x.布尔赋值.路径) ? x.布尔赋值.路径[0] : ''))
   }
   const 收结果 = r => {
@@ -100,7 +112,7 @@ export function 补作者变量(图, 变量文件, 已有名们, 额外变量 = 
     if (Array.isArray(r.置位)) for (const n of r.置位) 加名(n)
     for (const d of (Array.isArray(r.次数) ? r.次数 : [])) if (是对象(d)) 加名(d.变量 || d.名)
     if (是对象(r.变更)) for (const n of Object.keys(r.变更)) 加名(n)
-    if (是对象(r.关系影响)) for (const d of r.关系影响) if (是对象(d)) 加名(d.变量)
+    if (Array.isArray(r.关系影响)) for (const d of r.关系影响) if (是对象(d)) 加名(d.变量)
     if (是对象(r.布尔赋值)) 加名(r.布尔赋值.变量ID || (Array.isArray(r.布尔赋值.路径) ? r.布尔赋值.路径[0] : ''))
   }
 

@@ -969,6 +969,90 @@ if (旧名变量们.length) 提('A23', '这张卡用的是旧名 心轴_（新�
         if (负值漏档.length) {
           提('A26', '关系变量存在负值区间但好感档位从 0 起步（' + 负值漏档.join('、') + '）—— 建议补齐 [-100, -1] 负值档位')
         }
+        const 图节点们 = Array.isArray(图数据?.节点) ? 图数据.节点 : []
+        const 图连线们 = Array.isArray(图数据?.连线) ? 图数据.连线 : []
+        const 是Gal好感图 = 图数据?.模式 === 'galgame' || 关系们.some(r => /^好感度_/.test(String(r?.变量 || '')))
+        if (是Gal好感图 && 图节点们.length >= 2) {
+          const 全部影响 = [
+            ...图节点们.flatMap(n => [
+              ...(Array.isArray(n?.关系影响) ? n.关系影响 : []),
+              ...(Array.isArray(n?.结算?.关系影响) ? n.结算.关系影响 : []),
+            ]),
+            ...图连线们.flatMap(l => [
+              ...(Array.isArray(l?.关系影响) ? l.关系影响 : []),
+              ...(Array.isArray(l?.结果?.关系影响) ? l.结果.关系影响 : []),
+              ...(Array.isArray(l?.结算?.关系影响) ? l.结算.关系影响 : []),
+            ]),
+          ].filter(e => e && typeof e === 'object')
+          const 有好感结算 = 全部影响.some(e => /^好感度_/.test(String(e.变量 || '')))
+            || 图连线们.some(l => l?.结果?.变更 && Object.keys(l.结果.变更).some(k => /^好感度_/.test(k)))
+          if (!有好感结算) {
+            提('A27', '导图声明了角色好感度关系，但全图 ' + 图节点们.length + ' 个节点与连线均未配置任何 好感度_* 关系影响 —— 局内演完事件好感度将永远不会变化')
+          }
+          const 非法规模 = []
+          const 漏参与人 = []
+          const 漏心墙声明 = new Set()
+          const 卡变量名集 = new Set(变量们.map(v => String(v?.title || v?.name || '').trim()).filter(Boolean))
+          const 图变量表 = Array.isArray(图数据?.变量)
+            ? new Set(图数据.变量.map(v => String(v?.名 || v?.title || v?.name || '').trim()).filter(Boolean))
+            : null
+          for (const n of 图节点们) {
+            const 规模值 = String(n?.规模 || '').trim()
+            if (规模值 && !['小', '中', '大', '标准', '里程碑'].includes(规模值)) {
+              非法规模.push((n?.标题 || n?.id || '?') + '=' + 规模值)
+            }
+            const 节点影响 = [
+              ...(Array.isArray(n?.关系影响) ? n.关系影响 : []),
+              ...(Array.isArray(n?.结算?.关系影响) ? n.结算.关系影响 : []),
+            ].filter(e => e && typeof e === 'object')
+            if (!节点影响.length || !String(n?.场景 || '').trim()) continue
+            const 参与 = new Set([
+              ...(Array.isArray(n?.人物) ? n.人物 : []).map(x => String(x?.角色 || x?.名 || x || '').trim()),
+              ...(Array.isArray(n?.远程对话) ? n.远程对话 : []).map(x => String(x || '').trim()),
+            ].filter(Boolean))
+            for (const ef of 节点影响) {
+              const vName = String(ef?.变量 || '').trim()
+              const m = /^(?:好感度|心墙)_(.+)$/.exec(vName)
+              if (!m) continue
+              const 后缀 = m[1]
+              const 关系项 = 关系们.find(r => String(r?.变量 || '') === ('好感度_' + 后缀) || String(r?.人物 || '') === 后缀)
+              const 角色全名 = String(关系项?.人物 || 后缀).trim()
+              if (!参与.has(后缀) && !参与.has(角色全名)) {
+                漏参与人.push((n?.标题 || n?.id || '?') + '→' + 角色全名)
+              }
+              if (vName.startsWith('心墙_')) {
+                if (!卡变量名集.has(vName) || (图变量表 && 图变量表.size > 0 && !图变量表.has(vName))) {
+                  漏心墙声明.add(vName)
+                }
+              }
+            }
+          }
+          if (非法规模.length) {
+            提('A27', '导图节点规模含未识别枚举（' + 非法规模.slice(0, 5).join('、') + '）—— 仅支持 小 / 中 / 大（或 标准 / 里程碑）')
+          }
+          if (漏参与人.length) {
+            提('A27', '节点配置了角色关系影响但未将该角色列入本节点「人物/远程对话」（结算会被引擎跳过）：' + Array.from(new Set(漏参与人)).slice(0, 6).join('、'))
+          }
+          if (漏心墙声明.size) {
+            提('A27', '导图关系影响引用了未在变量表或页面图变量声明的心墙变量：' + [...漏心墙声明].join('、'))
+          }
+          const 信号表 = (图数据?.事件信号定义 && typeof 图数据.事件信号定义 === 'object')
+            ? 图数据.事件信号定义
+            : ((图数据?.页面图?.事件信号定义 && typeof 图数据.页面图.事件信号定义 === 'object') ? 图数据.页面图.事件信号定义 : null)
+          if (信号表) {
+            const 元术语结果 = []
+            for (const [eid, def] of Object.entries(信号表)) {
+              const resTxt = String(def?.结果 || '').trim()
+              if (resTxt && /(?:进入对应三出口|只向下游传递|抽象结果旗标|向下游传递抽象)/.test(resTxt)) {
+                const 节点名 = 图节点们.find(x => x?.id === eid)?.标题 || def?.标题 || eid
+                元术语结果.push(节点名)
+              }
+            }
+            if (元术语结果.length) {
+              提('A27', '事件信号「结果」含制卡架构元术语占位句（模型无法判定何时结项发出 [[EV-N]]）：' + 元术语结果.slice(0, 6).join('、'))
+            }
+          }
+        }
       }
     } catch {}
     const 大WAV = []

@@ -1380,10 +1380,11 @@ export function Gal本场目标规则(占用) {
     prompt_only: true, promptOnly: true, display_only: false, displayOnly: false, order: 0 }
 }
 
-export function 写入Gal公共格式(条目们, 新建, 有换装) {
+export function 写入Gal公共格式(条目们, 新建, 有换装, 有好感关系 = false) {
   const mood = 'mood 仅选一项：' + 素材登记.Gal立绘表情.join('/')
   const 旧场景 = '首次建立或实际换景时，在新场第一句前写【场景】标准地名。短地名建议2–8字，已有长专名照原名。'
   const 场景 = '首次建立或实际换景时，在新场第一句前写【场景】地名。' + globalThis.演出素材.场景命名规则()
+  const 好感提示 = '本轮互动若确实触动或疏远了在场角色，可在正文末尾控制区单独附一行 @@H 角色名 +小/+中/+大 简短原因@@（疏远用 -小/-中/-大，只写档位不写具体数字；寻常寒暄无明显波动则省略）。'
   const 格式 = 条目们.filter(词条 => /^输出格式规定(?:（新窗口）)?$/.test(词条?.title || '') &&
     词条.content_mode === 'plain_text' && typeof 词条.content === 'string')
   for (const 词条 of 格式) 词条.content = 词条.content.replace(Gal输出表情段, '').replaceAll(旧场景, 场景)
@@ -1400,6 +1401,7 @@ export function 写入Gal公共格式(条目们, 新建, 有换装) {
   }
   const 受管 = 已有场景规则 || 主?.content.includes(场景) ? [] : [场景]
   if (有换装) 受管.push('写换装指令前核对「本场人物」的登记候选；实际换装必须先写【服装】角色｜登记服装名，再写剧情；只在正文描述不算换装。服装、表情各选一个已登记名称，同义词归一；服装未写则沿用。')
+  if (有好感关系 && (!主 || !主.content.includes('@@H '))) 受管.push(好感提示)
   if (!主 || !主.content.split(/\r?\n/).some(行 => 行.trim() === mood)) 受管.unshift(mood)
   if (!受管.length) return 条目们
   const 段 = '<!-- studio-gal-moods:start -->\n' + 受管.join('\n') + '\n<!-- studio-gal-moods:end -->'
@@ -1983,6 +1985,11 @@ export function 编译(工程目录, 选项) {
       const 关系 = 卡信息.关系阶段表现
       const 边界 = 关系?.亲密边界
       const 边界变量 = []
+      for (const r of (图.关系 || [])) {
+        const 好名 = String(r?.变量 || '').trim()
+        const 后缀 = /^好感度_(.+)$/.exec(好名)?.[1] || String(r?.人物 || '').trim()
+        if (后缀) 边界变量.push('好感度_' + 后缀, '心墙_' + 后缀, '关系_' + 后缀)
+      }
       if (图.模式 === 'galgame') for (const 项 of Object.values(关系?.表白 || {})) {
         if (typeof 项?.角色 === 'string') 边界变量.push('好感度_' + 项.角色, '心墙_' + 项.角色)
       }
@@ -2433,7 +2440,8 @@ export function 编译(工程目录, 选项) {
     let id = 'studio-gal-public-format'
     for (let i = 2; 已占.has(id); i++) id = 'studio-gal-public-format-' + i
     return 条目({ id, 标题: '输出格式规定', 正文, 档位: 'always', 序: 序++, 时间: 时间 })
-  }, 媒体清单?.有Gal换装素材?.(原始媒体, 卡型素材范围, 路 => existsSync(join(工程目录, 路))))
+  }, 媒体清单?.有Gal换装素材?.(原始媒体, 卡型素材范围, 路 => existsSync(join(工程目录, 路))),
+  (图.关系 || []).some(r => /^好感度_/.test(r?.变量 || '')))
   if (须本场目标) 条目们.push(条目({ ...Gal本场目标条目(条目们), 档位: 'always', 序: 序++, 时间: 时间 }))
   const 初态 = {}
   for (const v of 变量们) 初态[v.名] = v.初值
@@ -2517,7 +2525,12 @@ export function 编译(工程目录, 选项) {
     const 既有节点 = new Set(页面节点.map(n => n.id))
     页面图.节点.push(...信号图.节点.filter(n => n.设定库独立事件 === true &&
       !既有节点.has(n.id) && Object.hasOwn(页面事件定义, n.id)).map(n => ({
-      id: n.id, 标题: n.标题, 类型: n.类型, 设定库独立事件: true, 门槛: { 类型: '无' }
+      id: n.id, 标题: n.标题, 类型: n.类型, 设定库独立事件: true,
+      规模: n.规模 || 规格.事件规模默认 || '标准',
+      场景: n.场景 || null,
+      人物: Array.isArray(n.人物) ? n.人物 : [],
+      ...(Array.isArray(n.关系影响) && n.关系影响.length ? { 关系影响: n.关系影响 } : {}),
+      门槛: n.门槛 || { 类型: '无' }
     })))
   }
   if (信号提示 && 图.事件开场) 页面图.事件开场 = 图.事件开场

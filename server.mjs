@@ -53,7 +53,7 @@ import { isGalgameStageEntry, isAuthorStageSnapshot, publicPersonaEntryText, rel
 import { 加载Gal关系API, 亲密边界发布视图 } from './lib-one-click-relation-ejs.mjs'
 import { 通用制卡流程总纲, 工作流接口响应 } from './lib-workflow-guide.mjs'
 import { 创建手机工作台路由 } from './lib-mobile-studio.mjs'
-import { 读内置语音包, 扫描本机TTS, 拉取平台音色, 合成角色语音, 压缩工程WAV素材 } from './lib-tts-gateway.mjs'
+import { 读内置语音包, 扫描本机TTS, 拉取平台音色, 合成角色语音, 批量合成角色语音, 压缩工程WAV素材 } from './lib-tts-gateway.mjs'
 
 /* ============================================================
    **`--test` 是「只跑自检，不起服务」。**
@@ -16054,7 +16054,7 @@ const server = createServer(async (req, res) => {
         const ttsCors = {
           'access-control-allow-origin': '*',
           'access-control-allow-methods': 'GET, POST, OPTIONS',
-          'access-control-allow-headers': 'Content-Type, Authorization',
+          'access-control-allow-headers': 'Content-Type, Authorization, X-TTS-Priority',
           'access-control-allow-private-network': 'true',
           'access-control-expose-headers': 'X-TTS-Latency-Ms, X-TTS-Spoken-Lang',
           'cache-control': 'no-store',
@@ -16088,9 +16088,14 @@ const server = createServer(async (req, res) => {
           return 送TTS(200, await 拉取平台音色(reqBody || {}, HERE))
         }
         if (path === '/api/tts/speech' && req.method === 'POST') {
+          const ac = new AbortController()
+          const 断连中止 = () => { if (!res.writableEnded) { try { ac.abort() } catch {} } }
+          res.on('close', 断连中止)
           const reqBody = await readBody(req, 262144)
           try {
+            const priority = String(req.headers['x-tts-priority'] || (reqBody && reqBody.priority) || 'live')
             const 轻译回调 = async (台词, 目标说明, 角色名) => {
+              if (ac.signal.aborted) return ''
               const 配 = 读AI配置()
               if (!配 || !配.ok) return ''
               const 赢 = await 挑一个能用的(配)
@@ -16101,7 +16106,8 @@ const server = createServer(async (req, res) => {
               ], 0.2, 160, 12000)
               return 果 && 果.文本 ? 果.文本 : ''
             }
-            const 果 = await 合成角色语音(reqBody || {}, HERE, { 轻译回调 })
+            const 果 = await 合成角色语音(reqBody || {}, HERE, { 轻译回调, signal: ac.signal, priority })
+            if (res.writableEnded || res.destroyed) return
             res.writeHead(200, {
               ...ttsCors,
               'content-type': 果.mime || 'audio/mpeg',
@@ -16111,7 +16117,38 @@ const server = createServer(async (req, res) => {
             })
             return res.end(果.audio)
           } catch (err) {
+            if (res.writableEnded || res.destroyed || ac.signal.aborted) return
             return 送TTS(err && err.status ? err.status : 502, { ok: false, error: String((err && err.message) || err) })
+          } finally {
+            res.off('close', 断连中止)
+          }
+        }
+        if (path === '/api/tts/speech-batch' && req.method === 'POST') {
+          const ac = new AbortController()
+          const 断连中止 = () => { if (!res.writableEnded) { try { ac.abort() } catch {} } }
+          res.on('close', 断连中止)
+          const reqBody = await readBody(req, 524288)
+          try {
+            const 轻译回调 = async (台词, 目标说明, 角色名) => {
+              if (ac.signal.aborted) return ''
+              const 配 = 读AI配置()
+              if (!配 || !配.ok) return ''
+              const 赢 = await 挑一个能用的(配)
+              if (!赢) return ''
+              const 果 = await 调模型({ ...赢, thinking: 'off' }, [
+                { role: 'system', content: '你是二次元视觉小说台词本地化配音译者。请把给定角色台词准确自然地译为' + 目标说明 },
+                { role: 'user', content: (角色名 ? ('角色「' + 角色名 + '」：') : '') + 台词 },
+              ], 0.2, 160, 12000)
+              return 果 && 果.文本 ? 果.文本 : ''
+            }
+            const 果 = await 批量合成角色语音(reqBody || {}, HERE, { 轻译回调, signal: ac.signal, priority: 'prefetch' })
+            if (res.writableEnded || res.destroyed) return
+            return 送TTS(200, 果)
+          } catch (err) {
+            if (res.writableEnded || res.destroyed || ac.signal.aborted) return
+            return 送TTS(err && err.status ? err.status : 502, { ok: false, error: String((err && err.message) || err) })
+          } finally {
+            res.off('close', 断连中止)
           }
         }
         return 送TTS(404, { ok: false, error: '未知 TTS 接口：' + path })

@@ -85,7 +85,9 @@
       index: 0,
       returnFocus: null,
       previousBodyOverflow: '',
-      onClose: null
+      onClose: null,
+      onLineChange: null,
+      onSpeakLine: null
     };
 
     var overlay = makeElement('section', 'ek-replay-view');
@@ -140,8 +142,13 @@
     var metadata = makeElement('div', 'ek-replay-view__metadata');
     var character = makeElement('div', 'ek-replay-view__character');
     var mood = makeElement('div', 'ek-replay-view__mood');
+    var voiceButton = makeElement('button', 'ek-replay-view__button ek-replay-view__voice', '🔊 重播本句');
+    voiceButton.type = 'button';
+    voiceButton.hidden = true;
+    voiceButton.setAttribute('aria-label', '播放或重新合成当前回看句语音');
     metadata.appendChild(character);
     metadata.appendChild(mood);
+    metadata.appendChild(voiceButton);
 
     var text = makeElement('p', 'ek-replay-view__text');
     text.id = id + '-text';
@@ -197,6 +204,8 @@
       '.ek-replay-view__metadata:empty{display:none}',
       '.ek-replay-view__character:empty,.ek-replay-view__mood:empty{display:none}',
       '.ek-replay-view__mood{font-weight:400;opacity:.8}',
+      '.ek-replay-view__voice{padding:.22em .7em;font-size:.82em;font-weight:600;border-radius:999px}',
+      '.ek-replay-view__voice[hidden]{display:none}',
       '.ek-replay-view__text{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}',
       '.ek-replay-view__choices{flex:0 1 auto;min-height:0;overflow-y:auto;padding:0 16px 12px}',
       '.ek-replay-view__choices[hidden]{display:none}',
@@ -264,12 +273,16 @@
       setImage(cg, line.cg, '当时 CG');
       renderPortraits(line, characterName);
       renderChoices(line);
+      voiceButton.hidden = !(typeof state.onSpeakLine === 'function' && length > 0 && asText(line.text) && line.speakable !== false);
 
       nextButton.disabled = length === 0;
       nextButton.textContent = length && state.index === length - 1 ? '结束回看' : '下一句';
       nextButton.setAttribute('aria-label', length && state.index === length - 1 ? '结束并退出回看' : '显示下一句记录');
       transcript.scrollTop = 0;
       choicesSection.scrollTop = 0;
+      if (state.open && typeof state.onLineChange === 'function' && length > 0) {
+        try { state.onLineChange(line, state.index, state.lines); } catch (eLine) {}
+      }
     }
 
     function restoreFocus() {
@@ -286,6 +299,8 @@
       var callback = state.onClose;
       var detail = { reason: reason || 'exit', index: state.index };
       state.onClose = null;
+      state.onLineChange = null;
+      state.onSpeakLine = null;
       state.lines = [];
       restoreFocus();
       if (typeof callback === 'function') callback(detail);
@@ -305,6 +320,8 @@
       state.lines = Array.isArray(config.lines) ? config.lines.slice() : [];
       state.index = clampIndex(config.startIndex, state.lines.length);
       state.onClose = typeof config.onClose === 'function' ? config.onClose : null;
+      state.onLineChange = typeof config.onLineChange === 'function' ? config.onLineChange : null;
+      state.onSpeakLine = typeof config.onSpeakLine === 'function' ? config.onSpeakLine : null;
       state.returnFocus = config.returnFocus || document.activeElement;
       state.previousBodyOverflow = document.body.style.overflow;
       state.open = true;
@@ -342,6 +359,12 @@
         focusElement(first);
       }
     }
+
+    voiceButton.addEventListener('click', function () {
+      if (!state.open || !state.lines.length || typeof state.onSpeakLine !== 'function') return;
+      var cur = state.lines[state.index] || {};
+      try { state.onSpeakLine(cur, state.index, state.lines); } catch (eSpeak) {}
+    });
 
     closeButton.addEventListener('click', function () {
       close('exit');

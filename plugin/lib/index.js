@@ -2406,6 +2406,7 @@ export function apply(ctx) {
       ['/dsh-card-studio/tts/scan-local', '/api/tts/scan-local'],
       ['/dsh-card-studio/tts/voices', '/api/tts/voices'],
       ['/dsh-card-studio/tts/speech', '/api/tts/speech'],
+      ['/dsh-card-studio/tts/speech-batch', '/api/tts/speech-batch'],
       ['/dsh-card-studio/tts/seed', '/api/tts/seed'],
     ]
     const 卸TTS们 = tts路由表.map(function (对) {
@@ -2416,7 +2417,7 @@ export function apply(ctx) {
           const cors = {
             'Access-Control-Allow-Origin': '*',
             'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-            'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+            'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-TTS-Priority',
             'Access-Control-Allow-Private-Network': 'true',
             'Cache-Control': 'no-store',
           }
@@ -2424,6 +2425,9 @@ export function apply(ctx) {
             res.writeHead(204, cors)
             return res.end()
           }
+          const ac = new AbortController()
+          const 断连中止 = function () { if (!res.writableEnded) { try { ac.abort() } catch (e) {} } }
+          res.on('close', 断连中止)
           try {
             const st = studio.状态行()
             const 基 = (st && st.址) ? st.址.replace(/\/+$/, '') : ('http://127.0.0.1:' + (studio.端口 || 7317))
@@ -2435,21 +2439,28 @@ export function apply(ctx) {
             if (req.method === 'POST') {
               for await (const ch of req) chunks.push(Buffer.isBuffer(ch) ? ch : Buffer.from(ch))
             }
+            const 转发头 = req.method === 'POST' ? { 'content-type': req.headers['content-type'] || 'application/json' } : {}
+            if (req.headers['x-tts-priority']) 转发头['x-tts-priority'] = String(req.headers['x-tts-priority'])
+            const 信号 = typeof AbortSignal.any === 'function' ? AbortSignal.any([ac.signal, AbortSignal.timeout(58000)]) : ac.signal
             const 转发 = await fetch(基 + 目标路, {
               method: req.method,
-              headers: req.method === 'POST' ? { 'content-type': req.headers['content-type'] || 'application/json' } : {},
+              headers: 转发头,
               body: req.method === 'POST' ? Buffer.concat(chunks) : undefined,
-              signal: AbortSignal.timeout(50000),
+              signal: 信号,
             })
             const buf = Buffer.from(await 转发.arrayBuffer())
+            if (res.writableEnded || res.destroyed) return
             res.writeHead(转发.status, Object.assign({
               'Content-Type': 转发.headers.get('content-type') || 'application/octet-stream',
               'Content-Length': buf.length,
             }, cors))
             return res.end(buf)
           } catch (e) {
+            if (res.writableEnded || res.destroyed || ac.signal.aborted) return
             res.writeHead(502, Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, cors))
             return res.end(JSON.stringify({ ok: false, error: String((e && e.message) || e) }))
+          } finally {
+            res.off('close', 断连中止)
           }
         },
       })

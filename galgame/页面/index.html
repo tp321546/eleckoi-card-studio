@@ -137,8 +137,10 @@
     margin: -26px 0 8px 6px; padding: 2px 8px; border-radius: 8px; border: 1px solid var(--line);
     background: rgba(255,255,255,.1); color: var(--gold2); font-size: calc(12px * var(--界面缩放, 1)); cursor: pointer; }
   .dlgvoice:hover { border-color: var(--gold); background: rgba(224,122,47,.22); }
+  .dlgvoice.loading { opacity: .85; border-style: dashed; }
   .dlgvoice.speaking { border-color: var(--gold2); box-shadow: 0 0 0 2px rgba(224,122,47,.25); }
   .dlgvoice.hide { display: none; }
+  #dlg.narration .dlgvoice { margin-left: 0; }
   #dlgtext { white-space: pre-wrap; min-height: 3em; font-size: calc(var(--对话字) * var(--界面缩放, 1)); }
   #dlgattachments:empty { display: none; }
   #dlgattachments { width: min(880px, 96%); margin: 0 auto; max-height: 22vh; overflow: auto; touch-action: pan-y; }
@@ -273,17 +275,26 @@
     border-radius: 10px; background: rgba(255,255,255,.02); cursor: pointer; }
   .bkgroup:hover { border-left-color: var(--gold); background: rgba(224,122,47,.07); }
   .bkgroup[data-cur="1"] { border-left-color: var(--gold2); background: rgba(224,122,47,.1); }
-  .bkhead { display: flex; align-items: baseline; gap: 8px; margin-bottom: 3px; color: #7e7e96; font-size: 11.5px; }
+  .bkhead { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-bottom: 4px; color: #7e7e96; font-size: 11.5px; }
   .bkhead b { color: var(--gold2); font-weight: 600; }
+  .bkhead .bkturn { padding: 1px 7px; border-radius: 999px; border: 1px solid var(--line); font-size: 10.5px; color: var(--tx); opacity: .88; }
+  .bkhead .bkturn.cached { border-color: rgba(127,214,160,.45); color: var(--ok, #68c793); }
   .bkhead .bktime { margin-left: auto; font-variant-numeric: tabular-nums; }
   .bkline { padding: 2px 0; line-height: 1.55; font-size: 13.5px; white-space: pre-wrap; }
   .bkline .bkwho { color: var(--gold2); font-weight: 650; margin-right: 6px; }
   .bkline .bktag { color: #8f8fa8; font-size: 11px; margin-right: 6px; }
+  .bkvoice { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle;
+    margin-right: 6px; padding: 0 6px; min-height: 21px; border-radius: 999px; border: 1px solid var(--line);
+    background: rgba(255,255,255,.06); color: var(--dim); font-size: 11px; line-height: 1.2; cursor: pointer; }
+  .bkvoice.cached { color: var(--gold2); border-color: rgba(224,122,47,.42); background: rgba(224,122,47,.1); }
+  .bkvoice:hover, .bkvoice.playing { color: var(--gold2); border-color: var(--gold); background: rgba(224,122,47,.2); }
+  .bkvoice.loading { opacity: .82; border-style: dashed; }
   .bkchips { margin-top: 5px; display: flex; flex-wrap: wrap; gap: 5px; }
   .bkchip { padding: 1px 8px; border: 1px solid rgba(224,122,47,.32); border-radius: 999px; color: #d8c4ff; font-size: 11.5px; }
   .bkchip.选 { border-color: rgba(127,214,160,.5); color: var(--ok); }
-  .bkactions{display:flex;align-items:center;gap:8px;padding:8px 12px 12px;border-top:1px solid #eee}
-  .bkactions button{font:inherit;font-size:13px;color:#666;background:#fafafa;border:1px solid #ddd;border-radius:6px;padding:6px 10px;cursor:pointer}
+  .bkactions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 12px 12px;border-top:1px solid var(--line, #eee)}
+  .bkactions button{font:inherit;font-size:13px;color:var(--tx, #666);background:rgba(255,255,255,.06);border:1px solid var(--line, #ddd);border-radius:6px;padding:6px 10px;cursor:pointer}
+  .bkactions button:hover{border-color:var(--gold);color:var(--gold2)}
   .bkactions button:focus-visible{outline:2px solid #888;outline-offset:2px}
   .bknone { color: #6c6c82; font-size: 12px; }
   #nav-skip[data-fast="1"] { border-color: var(--gold); color: var(--gold2); box-shadow: 0 0 0 1px rgba(224,122,47,.35) inset; }
@@ -293,10 +304,15 @@
   #navrow button:hover { border-color: var(--gold); color: var(--gold2); }
   #navrow button:disabled { opacity: .35; cursor: default; border-color: var(--line); color: var(--tx); }
   #navpos { margin-left: auto; color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
-  #bar { position: absolute; z-index: 6; left: 0; right: 0; bottom: 0; display: flex; gap: 14px; justify-content: center;
+  #bar { position: absolute; z-index: 6; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: clamp(6px, 1.15vw, 14px); justify-content: center;
+    overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; touch-action: pan-x;
     padding: calc(8px * var(--界面缩放, 1)); font-size: calc(12.5px * var(--界面缩放, 1)); color: var(--dim); background: linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,.5)); }
-  #bar span { cursor: pointer; } #bar span:hover { color: var(--gold2); }
+  #bar::-webkit-scrollbar { display: none; }
+  #bar span, #bar button { cursor: pointer; white-space: nowrap; flex: 0 0 auto; }
+  #bar span:hover { color: var(--gold2); }
   #bar span.on { color: #14100a; background: linear-gradient(180deg, var(--gold2), var(--gold)); border-radius: 999px; padding: 0 10px; font-weight: 700; }
+  @media (max-width: 900px) { #bar { justify-content: flex-start; padding-inline: max(8px, env(safe-area-inset-left, 0px)) max(8px, env(safe-area-inset-right, 0px)); } }
+  #root[data-katype="normal"] #fullbtn { display: none !important; }
   #form { position: absolute; inset: 0; z-index: 5; }
   /* ElecKoi 开场表单：米白、深青与克制琥珀。仅作用于 #form 内部。 */
   #form {
@@ -642,19 +658,21 @@
   .f-tts-gender.m { background: rgba(58, 122, 197, 0.16); color: #245896; }
   .f-tts-brief { font-size: 11px; opacity: .76; flex: 1 1 100%; }
   .f-tts-sliders { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 11px; }
+  @media (max-width: 520px) { .f-tts-sliders { grid-template-columns: 1fr; } }
   .f-tts-srow { display: flex; align-items: center; gap: 5px; }
   .f-tts-srow input[type="range"] { flex: 1; min-width: 50px; accent-color: #c58a3a; }
-  #ttsmodal { position: fixed; inset: 0; z-index: 95; background: rgba(6, 7, 10, .74); display: flex; align-items: center; justify-content: center; padding: 14px; }
+  #ttsmodal { position: fixed; inset: 0; z-index: 95; background: rgba(6, 7, 10, .74); display: flex; align-items: center; justify-content: center; padding: max(12px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)); }
   #ttsmodal.hide { display: none; }
   .ttsmodal-card {
     width: min(560px, 96vw);
-    max-height: 88vh;
+    max-height: min(88vh, 88dvh);
     overflow-y: auto;
     border-radius: 14px;
     border: 1px solid var(--line);
-    background: #1b1b23;
+    background: var(--elc-panel, #1b1b23);
     color: var(--tx);
     padding: 16px;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
     box-shadow: 0 18px 46px rgba(0,0,0,.55);
   }
   .ttsmodal-card header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
@@ -2190,7 +2208,7 @@
       <span id="navpos"></span>
     </div>
   </div>
-  <div id="bar"><span data-act="instant" data-i18n="底栏.本屏全出" title="把这一屏的字立刻显示完（一次性）">显示整段</span><span data-act="backlog" data-i18n="底栏.历史" title="历史回看：本局播放过的每一屏 / 每一句（快捷键 H）；选择一屏逐句回看">历史</span><span data-act="log" data-i18n="底栏.回看" title="聊天记录回看（跨对话框）">回看</span><span data-act="save" data-i18n="底栏.存档" title="打开存档面板（6 个存档位 + 自动 + 快速）">存档</span><span data-act="qsave" data-i18n="底栏.快存" title="快速存档：不弹面板，直接存到「快速」位">快存</span><span data-act="qload" data-i18n="底栏.快读" title="快速读档：直接读「快速」位">快读</span><span data-act="next-scene" data-i18n="底栏.换幕">换幕</span><span data-act="collect" data-i18n="底栏.收集" title="收集：CG 画廊 / 音乐鉴赏 / 结局 / 成就">收集</span><span data-act="auto" id="autobtn" title="自动播放：按设置里的「自动播放间隔」自动翻页；再点一下 / 点屏幕 / 空格 / Esc / 打开任何面板都会停">自动</span><span data-act="settings" data-i18n="底栏.设置">⚙ 设置</span></div>
+  <div id="bar"><span data-act="instant" data-i18n="底栏.本屏全出" title="把这一屏的字立刻显示完（一次性）">显示整段</span><span data-act="backlog" data-i18n="底栏.历史" title="历史回看：本局播放过的每一屏 / 每一句（快捷键 H）；选择一屏逐句回看">历史</span><span data-act="log" data-i18n="底栏.回看" title="聊天记录回看（跨对话框）">回看</span><span data-act="save" data-i18n="底栏.存档" title="打开存档面板（6 个存档位 + 自动 + 快速）">存档</span><span data-act="qsave" data-i18n="底栏.快存" title="快速存档：不弹面板，直接存到「快速」位">快存</span><span data-act="qload" data-i18n="底栏.快读" title="快速读档：直接读「快速」位">快读</span><span data-act="next-scene" data-i18n="底栏.换幕">换幕</span><span data-act="collect" data-i18n="底栏.收集" title="收集：CG 画廊 / 音乐鉴赏 / 结局 / 成就">收集</span><span data-act="auto" id="autobtn" title="自动播放：按设置里的「自动播放间隔」自动翻页；再点一下 / 点屏幕 / 空格 / Esc / 打开任何面板都会停">自动</span><span data-act="fullscreen" id="fullbtn" title="一键切换全屏显示（不打断自动播放）">⛶ 全屏</span><span data-act="settings" data-i18n="底栏.设置">⚙ 设置</span></div>
   <div id="fade" aria-hidden="true"></div>
 </div>
 <div id="preload" class="hide"><div class="plcard">
@@ -2227,13 +2245,13 @@
     <div id="f-tts-panel" class="f-tts-panel">
       <div class="f-tts-inline">
         <label style="display:inline-flex;align-items:center;gap:6px;font-weight:650;cursor:pointer;"><input id="f-tts-enable" type="checkbox"> 启用角色台词配音</label>
-        <span style="font-size:11px;opacity:.75;">（旁白固定不读 · 0 额外 Token）</span>
+        <span style="font-size:11px;opacity:.75;">（整屏预载 · 自动播放播完翻句 · 0 额外 Token）</span>
       </div>
       <div class="f-tts-row">
-        <span>语音引擎 / 平台</span>
+        <span>语音引擎 / 平台（本地大模型推荐 8GB+ 独立显卡，不足 8G 建议选云端 API）</span>
         <div class="f-tts-inline">
           <select id="f-tts-provider">
-            <option value="qwen_local">PC本地 Qwen3-TTS 1.7B（推荐·零成本·8088）</option>
+            <option value="qwen_local">PC本地 Qwen3-TTS 1.7B（推荐·8G+显卡·零成本·8088）</option>
             <option value="gptsovits">PC本地 GPT-SoVITS（零成本·9880）</option>
             <option value="fish_local">PC本地 Fish Speech（零成本·8080）</option>
             <option value="indextts_local">PC本地 IndexTTS / CosyVoice（零成本·9881）</option>
@@ -2251,17 +2269,15 @@
         </div>
       </div>
       <div id="f-tts-help-pop" class="f-tts-help hide">
-        <strong>常见语音平台与计费参考（参考时间：2026-12，具体以各平台官网实时价目为准）</strong>
+        <strong>12 种语音引擎并行策略与计费参考（参考时间：2026-12，具体以各平台官网实时价目为准）</strong>
         <table>
-          <thead><tr><th>平台 / 引擎</th><th>大约费用参考</th><th>特点与免费额度</th></tr></thead>
+          <thead><tr><th>平台 / 引擎</th><th>并行 / 并发策略</th><th>大约费用与特点</th></tr></thead>
           <tbody>
-            <tr><td><b>本机 Qwen3-TTS / GPT-SoVITS</b></td><td><b>¥0 完全免费</b></td><td>本机显卡推理（8G+显存流畅），内置 14 种二次元声线即开即用</td></tr>
-            <tr><td><b>阿里云百炼 (Qwen3-TTS)</b></td><td>约 ¥15~45 / 百万字</td><td>免显卡同源人声，新开通含免费体验额度</td></tr>
-            <tr><td><b>硅基流动 (CosyVoice2)</b></td><td>约 ¥35~50 / 百万字</td><td>国内直连快、单价低（每万字约 ¥0.35~0.5），新号常送体验金</td></tr>
-            <tr><td><b>Fish Audio 云端</b></td><td>约 $15 / 百万字节</td><td>折合每万中文字约 ¥1.1，支持内置 14 种子声线免上传克隆</td></tr>
-            <tr><td><b>MiniMax 海螺语音</b></td><td>约 ¥4.3~7.5 / 万字</td><td>中文二次元少女/少年情绪张力强，开放平台含体验金</td></tr>
-            <tr><td><b>火山引擎·豆包语音</b></td><td>约 ¥1.4~4.5 / 万字</td><td>口语活人感顶尖，首购流量包大幅优惠（密钥填 appid|token）</td></tr>
-            <tr><td><b>OpenAI / ElevenLabs</b></td><td>$15~$160 / 百万字</td><td>OpenAI 中转站可复用聊天 Key；ElevenLabs 跨语种强但单价偏高</td></tr>
+            <tr><td><b>本机 Qwen3-TTS 1.7B</b></td><td><b>真 GPU Batch (1~6句)</b></td><td><b>¥0 免费</b> · 唯一单卡多角色同锅张量并行（8G默认3句 / 12G自动4句）</td></tr>
+            <tr><td><b>本机 GPT-SoVITS / Fish / IndexTTS / VOICEVOX</b></td><td><b>单卡串行预载 (1句)</b></td><td><b>¥0 免费</b> · 无多角色Batch接口，自动逐句静默预载防爆显存（VOICEVOX单句&lt;0.4s）</td></tr>
+            <tr><td><b>硅基流动 / OpenAI兼容</b></td><td><b>云端并发 3 路（上限4）</b></td><td>硅基约 ¥35~50/百万字，OpenAI 约 $15/百万字，高吞吐直连快</td></tr>
+            <tr><td><b>阿里百炼 / Fish 云端</b></td><td><b>云端并发 3 路（上限3）</b></td><td>百炼约 ¥15~45/百万字（免显卡同源人声）；Fish 约 $15/百万字节（支持14种子声线）</td></tr>
+            <tr><td><b>火山豆包 / MiniMax / ElevenLabs</b></td><td><b>防限流并发 2 路（上限3）</b></td><td>自动适配平台并发锁（ElevenLabs Free=2/Starter=3），遇 429 自动退避降级</td></tr>
           </tbody>
         </table>
       </div>
@@ -2282,7 +2298,25 @@
             <option value="en">英语配音（中字英配）</option>
           </select>
         </label>
-        <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;" title="默认关闭，仅朗读其他角色台词；勾选后主角自己的台词也会配音"><input id="f-tts-protag" type="checkbox"> 朗读主角/玩家台词（默认关）</label>
+        <label style="display:inline-flex;align-items:center;gap:4px;" title="Qwen3-TTS支持多角色GPU同锅并行（8G黄金甜点3句）；其他本地单卡引擎自动保护为1句串行防爆显存；云端API按平台QPS安全并发并在429时自动退避">并行预载
+          <select id="f-tts-batch" style="width:auto;padding:4px 8px;font-size:12px;">
+            <option value="auto">自动（按引擎与显存/限流自适应）</option>
+            <option value="1">1 句（6G省显存 / 单卡串行）</option>
+            <option value="2">2 句（8G保守 / 严苛云端并发）</option>
+            <option value="3">3 句（8G黄金甜点 / 标准云端）</option>
+            <option value="4">4 句（12G显卡 / 高吞吐云端）</option>
+            <option value="6">6 句（16G+高配显卡）</option>
+          </select>
+        </label>
+        <span id="f-tts-batch-hint" style="font-size:11px;opacity:.8;"></span>
+        <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;" title="默认关闭，仅朗读其他角色台词；勾选后主角自己的台词也会配音"><input id="f-tts-protag" type="checkbox"> 朗读主角台词</label>
+        <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;" title="默认关闭（推荐：读旁白时后台会自动提前预合成下一句角色语音）；勾选后旁白也会按右侧所选声线朗读"><input id="f-tts-narrator" type="checkbox"> 朗读旁白</label>
+        <select id="f-tts-narrator-voice" style="width:auto;padding:4px 8px;font-size:12px;" title="开启「朗读旁白」时使用的旁白声线">
+          <option value="protag_male">旁白声线：主角/男主声线</option>
+          <option value="M05_steady_mentor">旁白声线：沉稳男声 (M05)</option>
+          <option value="M06_gentle_senior">旁白声线：温和青年 (M06)</option>
+          <option value="F08_gentle_healer">旁白声线：温柔女声 (F08)</option>
+        </select>
       </div>
       <div class="f-tts-inline">
         <button type="button" id="f-tts-auto-cast" class="f-tts-btn pri">✨ 一键全自动匹配角色音色</button>
@@ -2729,8 +2763,21 @@
      `敌队=物种:等级:招式1|招式2;物种2:等级`（≤6 只；; 分只、: 分项、| 分招），
      `敌队级=45` 只在成员没写等级时兜底。名字仍走 `敌=`（一个训练家名）。
      加键两处一起加：这里 + `开战协议.拆/校验`（它直接问 开战键们）。 */
-  var 开战键们 = ['敌', '等级', '特性', '上场', '遇', '所在', '时候', '敌训', '敌训境', '敌训能', '敌训标识', '敌队', '敌队级'];
+  var 开战键们 = ['敌', '等级', '敌境', '特性', '闪光', '资质', '上场', '遇', '所在', '时候', '敌训', '敌训境', '敌训能', '敌训标识', '敌队', '敌队级'];
   var 训阶键们 = ['名', '境', '能力', '标识'];
+  var 标准等阶表 = ['新手', '初级', '中级', '高级', '资深', '专业', '天王级', '冠军级'];
+  var 等阶兼容映射 = { 精英: '资深', 大师: '天王级', 传说: '冠军级' };
+  function 规整等阶(值) {
+    var s = 文(值);
+    if (!s) return '';
+    if (标准等阶表.indexOf(s) >= 0) return s;
+    return 等阶兼容映射[s] || '';
+  }
+  function 剥建议行(文本) {
+    if (typeof 文本 !== 'string') return 文本;
+    var t = 文本.replace(/\r?\n[ \t]*@@O[^@\r\n]{0,240}@@[ \t]*(?=\r?\n|$)/g, '');
+    return t.replace(/^[ \t]*@@O[^@\r\n]{0,240}@@[ \t]*\r?\n/, '');
+  }
 
   // 这里只解语法。昵称内容、永久身份与命名权限仍由宝可梦称呼模块核对。
   function 解称呼体(体) {
@@ -2789,30 +2836,37 @@
       var 名 = 段[0] || '';
       if (!名) { 出.话 = '敌队第 ' + (i + 1) + ' 只没写物种'; return 出 }
       if (/[\s=@]/.test(名)) { 出.话 = '敌队第 ' + (i + 1) + ' 只的物种名里有空格、等号或 at：' + 名; return 出 }
-      var 级 = 0;
+      var 级 = 0, 等阶 = '';
       if (段.length > 1 && 段[1]) {
-        if (!是整数文(段[1]) || 段[1].length > 3) { 出.话 = '敌队「' + 名 + '」的等级不是整数：' + 段[1]; return 出 }
-        级 = Number(段[1]);
-        if (级 < 1 || 级 > 150) { 出.话 = '敌队「' + 名 + '」的等级越界（1~150）：' + 级; return 出 }
+        var 识阶 = 规整等阶(段[1]);
+        if (识阶) {
+          等阶 = 识阶;
+        } else if (是整数文(段[1]) && 段[1].length <= 3) {
+          级 = Number(段[1]);
+          if (级 < 1 || 级 > 150) { 出.话 = '敌队「' + 名 + '」的等级越界（1~150）：' + 级; return 出 }
+        } else {
+          出.话 = '敌队「' + 名 + '」的第二项须为标准八阶之一（' + 标准等阶表.join('/') + '）：' + 段[1];
+          return 出;
+        }
       }
       var 招 = [];
       if (段.length > 2 && 段[2]) {
         招 = 段[2].split(/[|｜]/).map(function (x) { return x.trim() }).filter(Boolean);
         if (招.length > 4) { 出.话 = '敌队「' + 名 + '」写了 ' + 招.length + ' 条招，最多 4 条'; return 出 }
       }
-      if (段.length > 3) { 出.话 = '敌队「' + 名 + '」多写了一段 —— 只写 物种:等级:招式'; return 出 }
-      出.队.push({ 名: 名, 等级: 级, 招式: 招 });
+      if (段.length > 3) { 出.话 = '敌队「' + 名 + '」多写了一段 —— 只写 物种:等阶（或 物种:等阶:招式）'; return 出 }
+      出.队.push(等阶 ? { 名: 名, 等级: 0, 等阶: 等阶, 招式: 招 } : { 名: 名, 等级: 级, 招式: 招 });
     }
     出.好 = true;
     return 出;
   }
   /* 诊断不补尾、不猜叙事；调用方只在消息完成后展示问题。 */
   function 解剧情个体(体) {
-    var m = /^\s*([^\s=,，、]+)=(新手|初级|中级|高级|精英|大师|传说)\s+资料=(\{.*\})\s*$/.exec(体);
+    var m = /^\s*([^\s=,，、]+)=(新手|初级|中级|高级|资深|专业|天王级|冠军级|精英|大师|传说)\s+资料=(\{.*\})\s*$/.exec(体);
     if (!m) return null;
     try {
       var 资料 = JSON.parse(m[3]);
-      return 资料 && typeof 资料 === 'object' && !Array.isArray(资料) ? {名:m[1],境:m[2],资料:资料} : null;
+      return 资料 && typeof 资料 === 'object' && !Array.isArray(资料) ? {名:m[1],境:规整等阶(m[2])||m[2],资料:资料} : null;
     } catch (e) { return null; }
   }
   function 协议诊断(原文) {
@@ -2870,6 +2924,8 @@
       });
       if (码 === 'K') {
         if (属.等级 && !/^\d+(?:[,，]\d+)*$/.test(属.等级)) 错.push('等级必须为整数或逗号分隔的整数');
+        if (属.敌境 && !规整等阶(属.敌境)) 错.push('敌境必须是标准八阶之一（' + 标准等阶表.join('/') + '）');
+        if (属.闪光 && !/^(?:0|1|true|false|是|否|闪光|普通)$/i.test(属.闪光)) 错.push('闪光仅允许填 1/0 或 true/false');
         if (!属.敌 && !属.遇) 错.push('缺对手（敌= / 遇=）');
         if ((属.敌训境 || 属.敌训能) && (!属.敌训 || !属.敌训境 || !属.敌训能)) 错.push('首次敌训声明必须同时有敌训/敌训境/敌训能');
         /* 敌队 / 敌队级（ELE-005 · W-05）：写错了当场说，不静默当路人。
@@ -2889,7 +2945,7 @@
     if (旧称呼) 报(旧称呼[0], 'Y', '称呼仅允许使用主格式Y', 旧称呼.index);
     var 原称呼 = Array.from(src.matchAll(/@@Y(?=[ \t\r\n@]|$)/g));
     if (称呼条.length === 1) {
-      var 单 = 称呼条[0], 正文 = 宿主正文(src), 声明 = 取声明(src);
+      var 单 = 称呼条[0], 正文 = 剥建议行(宿主正文(src)), 声明 = 取声明(src);
       var 前文 = 正文 && 正文.endsWith(单.原文) ? 正文.slice(0, -单.原文.length) : null;
       var 前码 = new RegExp('@@[' + Object.keys(语法.码们).join('') + 'O]');
       var 入队 = 声明.length === 2 && 声明[0];
@@ -2897,7 +2953,7 @@
       var 入队上文 = 新伙伴 && 前文 && 前文.replace(/\r\n/g, '\n');
       var 入队前 = 入队上文 && 入队上文.endsWith(入队.原文 + '\n') ? 入队上文.slice(0, -入队.原文.length - 1) : null;
       var 合队 = 单.属性.个体ID === '+' && 新伙伴 && 单.属性.新值 !== null &&
-        (入队.原文 === '@@J ' + 新伙伴.名 + '=' + 新伙伴.境 + '@@' || !!新伙伴.资料) && /^(新手|初级|中级|高级|精英|大师|传说)$/.test(新伙伴.境) &&
+        (入队.原文 === '@@J ' + 新伙伴.名 + '=' + 新伙伴.境 + '@@' || !!新伙伴.资料) && !!规整等阶(新伙伴.境) &&
         入队前 !== null && (!入队前 || 入队前.endsWith('\n')) && !前码.test(入队前);
       var 独立 = 单.属性.个体ID !== '+' && 声明.length === 1 &&
         前文 !== null && (!前文 || 前文.endsWith('\n')) && !前码.test(前文);
@@ -2913,7 +2969,7 @@
     if (旧学习) 报(旧学习[0], /^[A中]/.test(旧学习[1])?'A':/^[W用]/.test(旧学习[1])?'W':'L', '学习或用书仅允许使用主格式', 旧学习.index);
     var 原学习 = Array.from(src.matchAll(/@@[ \t]*([LWA])(?=[ \t\r\n@]|$)/g));
     if (学习条.length || 原学习.length) {
-      var 末条 = 学习条[0], 宿主 = 宿主正文(src);
+      var 末条 = 学习条[0], 宿主 = 剥建议行(宿主正文(src));
       var 叙事 = 末条 && 宿主 && 宿主.endsWith(末条.原文) ? 宿主.slice(0, -末条.原文.length) : '';
       var 可见 = 剥声明(叙事).replace(/<[^>\r\n]*>/g, '').trim();
       if (学习条.length !== 1 || 原学习.length !== 1 || 出.length || 取声明(src).length !== 1 ||
@@ -3189,17 +3245,27 @@
          ============================================================ */
       属.名 = 词.shift() || '';
       var 幅原 = 词.shift() || '';
+      var m档 = /^([+\-−]?)(小|中|大|微|轻|重)$/.exec(幅原);
       var m幅 = /^([+\-−]?)(\d+)$/.exec(幅原);
       if (!属.名) return null;
+      if (m档) {
+        var 负档 = (m档[1] === '-' || m档[1] === '−');
+        var 档字 = (m档[2] === '微' || m档[2] === '轻') ? '小' : (m档[2] === '重' ? '大' : m档[2]);
+        var 档值 = 档字 === '大' ? 3 : (档字 === '中' ? 2 : 1);
+        属.档 = 档字;
+        属.幅 = (负档 ? -1 : 1) * 档值;
+        if (词.length) 属.因 = 词.join(' ');
+        return { 类型: 型, 属性: 属, 裸: [] };
+      }
       if (!m幅) {
-        /* 第二个词不是数 —— 可能 AI 把原因写在前头了。保留名字，幅度记 0，
+        /* 第二个词不是数或档位 —— 可能 AI 把原因写在前头了。保留名字，幅度记 0，
            外面（`关系阶段.吃好感`）会以「幅度是 0」跳过并说一句。 */
         属.幅 = 0;
         属.因 = [幅原].concat(词).filter(Boolean).join(' ');
         return { 类型: 型, 属性: 属, 裸: [] };
       }
       var 负 = (m幅[1] === '-' || m幅[1] === '−');
-      属.幅 = (负 ? -1 : 1) * Number(m幅[2]);
+      属.幅 = 夹((负 ? -1 : 1) * Number(m幅[2]), -3, 3);
       if (词.length) 属.因 = 词.join(' ');
       return { 类型: 型, 属性: 属, 裸: [] };
     }
@@ -3340,10 +3406,24 @@
          `离` 保持逗号串（离队不需要境界）。
          ============================================================ */
       var 入们 = [], 离们 = [];
+      var J修饰键 = { 闪光: 1, 资质: 1, IV档: 1, EV档: 1, 训练方向: 1, 性格: 1, 昵称: 1, 特性: 1, 性别: 1, 持物: 1, 球种: 1, 钛晶属性: 1 };
       词 = String(体净J || '').split(/[\s　]+/).filter(Boolean);
       词.forEach(function (w) {
         var s = 文(w);
         if (!s) return;
+        var eq0 = s.indexOf('=');
+        if (eq0 > 0) {
+          var 修k = 文(s.slice(0, eq0)).replace(/^["“”']+|["“”']+$/g, '');
+          var 修v = 文(s.slice(eq0 + 1)).replace(/^["“”']+|["“”']+$/g, '');
+          if (J修饰键[修k] && 入们.length) {
+            var 尾入 = 入们[入们.length - 1];
+            尾入.资料 = 尾入.资料 || {};
+            if (修k === '闪光') 尾入.资料.闪光 = /^(?:1|true|是|闪光|异色)$/i.test(修v);
+            else if (修k === '资质') 尾入.资料.IV档 = 修v;
+            else 尾入.资料[修k] = 修v;
+            return;
+          }
+        }
         var 走 = s.charAt(0) === '-';
         if (走) s = s.slice(1);
         else if (s.charAt(0) === '+') s = s.slice(1);
@@ -3356,7 +3436,7 @@
           var 境0 = 文(段[1] || '');
           if (!名0) return;
           if (走) 离们.push(名0);
-          else 入们.push({ 名: 名0, 境: 境0 });
+          else 入们.push({ 名: 名0, 境: 规整等阶(境0) || 境0 });
         });
       });
       if (!入们.length && !离们.length) return null;
@@ -3417,7 +3497,9 @@
          为什么不并进「物品」：物品走 `战利` 背包，**同名只算一件**
          （「他已经有中品灵石了」），揣不了 12 枚。灵石是计数账本。 */
       if (对.道具 && !对.物品) 对.物品=对.道具;
-      ['天赋', '功法', '物品', '见闻', '事件', '灵石', '材料'].forEach(function (k) { if (!类 && 对[k]) { 类 = k; 名 = 对[k] } });
+      if ((对.学习 || 对.领悟 || 对.技能) && !对.招式) 对.招式 = 对.学习 || 对.领悟 || 对.技能;
+      if (对.特训 && !对.经验) 对.经验 = 对.特训;
+      ['天赋', '功法', '物品', '金钱', '经验', '招式', '进化', '见闻', '事件', '灵石', '材料'].forEach(function (k) { if (!类 && 对[k]) { 类 = k; 名 = 对[k] } });
       /* ============================================================
          **功法的四个动作**（2026-10-23 用户口径）
          ------------------------------------------------------------
@@ -3480,7 +3562,12 @@
       }
       var 失 = (名.charAt(0) === '-' || 名.charAt(0) === '－');
       if (失) 名 = 名.slice(1).trim();
+      else if (类 === '金钱' && (名.charAt(0) === '+' || 名.charAt(0) === '＋')) 名 = 名.slice(1).trim();
       if (!名) return null;
+      var 数文 = 文(对['数'] || '');
+      if (类 === '金钱') {
+        if (!数文 && /^\d+$/.test(名)) { 数文 = 名; 名 = '金钱'; }
+      }
       /* 书名号：`功法=《混元剑经》` → 名 = `混元剑经`。
          存档里存的是不带书名号的名字，而 `功法.处理` 是全等比较 ——
          不剥的话「《混元剑经》」永远对不上「混元剑经」，
@@ -3509,10 +3596,10 @@
          全角冒号在 `indexOf('=')` 那一步就进不来，所以这里只认 `=`。 */
       return {
         类型: 型,
-        属性: { 类: 类, 名: 名, 失: 失 ? '1' : '', 动作: 动作, 因: 因, 选: 文(对['选'] || ''), ...试炼,
+        属性: { 类: 类, 名: 名, 失: 失 ? '1' : '', 动作: 动作, 因: 因, 选: 文(对['选'] || ''), 目标: 文(对['目标'] || 对['伙伴'] || 对['对象'] || ''), ...试炼,
            ...(类 === '灵石' && 文(对.因) ? { 显式因: '1' } : {}),
-           /* `数=N` 只对**灵石**有意义（一次捡几枚）。别的类上写了也不读，**不报错**。 */
-           数: 文(对['数'] || ''),
+           /* `数=N` 对灵石、物品与剧情金钱有效。 */
+           数: 数文,
            /* `补=<令牌>` 只用于原轮漏回执的后补；普通交接不带它。 */
            补: /^j_[0-9a-f]{16}$/.test(文(对['补'] || '')) ? 文(对['补']) : '' },
         裸: []
@@ -3674,7 +3761,7 @@
   }
   function 规范舞台段落(原文) {
     var 文 = String(原文 == null ? '' : 原文);
-    var 标签 = /<\s*(\/?)\s*(say|narrate|choice)\b([^<>]*?)>|^[ \t]*(?:@@O[ \t]+|\[\[(?:EV[+-][1-9]\d*|事件信号[·：:][^\[\]<>@\r\n]{1,300})\]\][ \t]*(?=\r?$))/gim;
+    var 标签 = /<\s*(\/?)\s*(say|narrate|choice)\b([^<>]*?)>|^[ \t]*(?:@@O[ \t]+|(?:\[\[(?:EV[+-][1-9]\d*|事件信号[·：:][^\[\]<>@\r\n]{1,300})\]\]|\[EV[+-][1-9]\d*\])[ \t]*(?=\r?$))/gim;
     var 出 = [], 当前 = '', 上次 = 0, m;
     while ((m = 标签.exec(文)) !== null) {
       出.push(文.slice(上次, m.index));
@@ -3700,7 +3787,7 @@
     var 尾注行 = [], 有正式尾行 = false;
     for (var i = 行们.length - 1; i >= 0; i--) {
       var 行 = 行们[i].replace(/[\r\n]+$/, '');
-      var 信号 = /^\[\[EV[+-]([1-9]\d*)\]\][ \t]*$/.exec(行);
+      var 信号 = /^[ \t]*\[(?:\[)?EV[+-]([1-9]\d*)(?:\])?\][ \t]*$/.exec(行);
       if (信号 && Number.isSafeInteger(Number(信号[1]))) {
         行们[i] = '';
         有正式尾行 = true;
@@ -3747,6 +3834,7 @@
         if(前 && 完整 && 完整.endsWith(尾) && 完整.slice(0,-尾.length).trim()===前)text=完整;
       }
     }
+    if(text!==null)text=剥建议行(text);
     if(text===null || !text.endsWith(尾))return false;
     if (根.__普通事件信号图) {
       var 派生 = 剥剧情控制(text);
@@ -3879,7 +3967,7 @@
            而 M 组「`@@G 事件=化凡 选=2` 带得出 选」当场抓到。 */
         var 件 = { 类: 文(x.属性.类) || '天赋', 名: 文(x.属性.名), 失: x.属性.失 === '1',
           动作: 文(x.属性.动作), 因: 文(x.属性.因), 选: 文(x.属性.选), 数: 文(x.属性.数),
-          补: 文(x.属性.补) };
+          目标: 文(x.属性.目标), 补: 文(x.属性.补) };
         if (件.类 === '灵石' && (x.属性.显式因 === '1' || x.格式 === '<>' && 文(x.属性.因))) 件.显式因 = true;
         if (件.类 === '事件' && x.属性.尝试 && x.属性.结果) {
           件.尝试 = 文(x.属性.尝试);
@@ -4538,7 +4626,7 @@
     /* 语法表对外公开（2026-10-22 晚）：`战斗进卡` 要拿 `抹除正则()` 生成卡里那条，
        门禁要拿 `码们` 逐种验「每一种都抹得干净」。**不许在别处再手写一份枚举。** */
     语法: 语法, 新正则: 新正则, 旧正则: 旧正则, 抹除正则: 抹除正则, 解新声明: 解新声明,
-    解敌队: 解敌队,
+    解敌队: 解敌队, 标准等阶表: 标准等阶表.slice(), 规整等阶: 规整等阶, 剥建议行: 剥建议行,
     开战键们: function(){return 开战键们.slice();}, 训阶键们:function(){return 训阶键们.slice();},
     提取: 提取,
     取声明: 取声明,
@@ -4687,8 +4775,23 @@
     try { if ($("aboutbox") && $("aboutbox").className.indexOf("hide") < 0) 打开关于(); } catch (e) { }
   }
 
-  function 提示(话, 样式) { var b = $("errbar"); b.textContent = 话; b.className = 样式 || ""; }
-  function 清错() { var b = $("errbar"); if (b.className !== "hide") { b.textContent = ""; b.className = "hide"; } }
+  var 提示计时 = null;
+  function 提示(话, 样式) {
+    var b = $("errbar");
+    if (!b) return;
+    if (提示计时) { clearTimeout(提示计时); 提示计时 = null; }
+    b.textContent = 话;
+    b.className = 样式 || "";
+    if (样式 === "通知") {
+      提示计时 = setTimeout(function () { 提示计时 = null; if (b.className === "通知") 清错(); }, 3600);
+    }
+  }
+  function 清错() {
+    if (提示计时) { clearTimeout(提示计时); 提示计时 = null; }
+    var b = $("errbar");
+    if (b && b.className !== "hide") { b.textContent = ""; b.className = "hide"; }
+  }
+  if ($("errbar")) { $("errbar").addEventListener("click", 清错); }
   function 报错(话) { var b = $("errbar"); b.textContent = "页面出错：" + 话; b.className = ""; }
   window.addEventListener("error", function (e) { 报错((e && e.message) || e); });
   window.addEventListener("unhandledrejection", function (e) { 报错((e && e.reason && e.reason.message) || e.reason || e); });
@@ -7484,7 +7587,7 @@
     盒.appendChild(续层); 盒.appendChild(播);
     /* 片头不加常驻关闭按钮；失败/片尾走可见的继续层。 */
     if (!片头) 盒.appendChild(关);
-    (document.fullscreenElement || document.body).appendChild(盒);
+    ((document.fullscreenElement && document.fullscreenElement !== document.documentElement) ? document.fullscreenElement : document.body).appendChild(盒);
     if (片头有声) 片头当前媒 = 媒;
     if (片头) 等片头首帧();
     节点视频已播[键] = true;
@@ -7635,8 +7738,43 @@
   var 生成中 = false;     /* AI 正在写 */
   var Gal本地开场屏 = new WeakSet(); /* 仅以屏对象身份识别 Gal 本地固定开场。 */
   var 上次块 = "";
+  var 本页回复组计数 = 0, 当前流式回复组 = "turn:1";
+  function 标记屏回复组(屏或列表, 组标) {
+    var 标 = String(组标 || "").trim();
+    if (!标) return;
+    var 列 = Array.isArray(屏或列表) ? 屏或列表 : (屏或列表 ? [屏或列表] : []);
+    for (var i = 0; i < 列.length; i++) {
+      if (列[i] && typeof 列[i] === "object") 列[i].回复组 = 标;
+    }
+  }
+  function 取消息回复组(消息) {
+    if (!消息) return "";
+    var id = 消息.id != null ? String(消息.id).trim() : "";
+    if (id === "opening") return "opening";
+    if (id) return "msg:" + id;
+    if (消息.turnId) return "turn:" + String(消息.turnId);
+    return "";
+  }
+  function 取屏回复组标(屏, 兜底下标) {
+    if (!屏 || typeof 屏 !== "object") return "screen:" + 兜底下标;
+    if (屏.回复组) return String(屏.回复组);
+    if (屏.__回填消息) return 屏.__回填消息 === "opening" ? "opening" : ("msg:" + 屏.__回填消息);
+    return "screen:" + 兜底下标;
+  }
+  function 取同次回复屏区间(屏下标) {
+    var n = 已读屏.length;
+    if (!n) return { 组: "", 起: 0, 止: -1 };
+    var i = Math.max(0, Math.min(n - 1, Math.floor(Number(屏下标) || 0)));
+    var 组 = 取屏回复组标(已读屏[i], i);
+    var 起 = i, 止 = i;
+    if (组.indexOf("screen:") !== 0) {
+      while (起 > 0 && 取屏回复组标(已读屏[起 - 1], 起 - 1) === 组) 起--;
+      while (止 + 1 < n && 取屏回复组标(已读屏[止 + 1], 止 + 1) === 组) 止++;
+    }
+    return { 组: 组, 起: 起, 止: 止 };
+  }
 
-  function 清队(保留选择) { 结束目标配乐(); 停止加速(); if (!保留选择) 选项提交态 = null; 本轮候选来源 = null; 本轮候选补全请求 = null; 本轮正式候选 = null; 开场候选态 = null; 队列 = []; 流文 = ""; 流条 = 0; 待播尾块 = null; 本轮id = null; 本轮宿主身份 = null; 本轮增量消息id = ""; 当前宿主消息id = ""; 回看中 = false; 行队 = []; 行位 = 0; $("dlgattachments").replaceChildren(); 画位置(); 刷新舞台回复操作(); }
+  function 清队(保留选择) { 结束目标配乐(); 停止加速(); 当前流式回复组 = "turn:" + (++本页回复组计数); if (typeof 换轮清理语音缓冲 === "function") { try { 换轮清理语音缓冲(); } catch (eVC) {} } if (!保留选择) 选项提交态 = null; 本轮候选来源 = null; 本轮候选补全请求 = null; 本轮正式候选 = null; 开场候选态 = null; 队列 = []; 流文 = ""; 流条 = 0; 待播尾块 = null; 本轮id = null; 本轮宿主身份 = null; 本轮增量消息id = ""; 当前宿主消息id = ""; 回看中 = false; 行队 = []; 行位 = 0; $("dlgattachments").replaceChildren(); 画位置(); 刷新舞台回复操作(); }
   /* Gal 舞台只给“当前这条最终助手消息”一个逐条入口；三套皮肤共用同一控件。
      没有最终消息 id、正在生成或窗口锁定时隐藏，不拿上一屏/最近一条代替。 */
   function 刷新舞台回复操作() {
@@ -8100,6 +8238,7 @@
     if (设置.回滚 && 快) 还原舞台快照(快);
     摆一屏(屏, true);
     显完();
+    if (typeof 触发回滚屏语音 === "function") { try { 触发回滚屏语音(读位置); } catch (eRbV) {} }
     等待标记(false);
     更新操作区();
     return true;
@@ -8114,6 +8253,7 @@
       if (设置.回滚 && 快) 还原舞台快照(快);
       摆一屏(屏, true);
       显完();
+      if (typeof 触发回滚屏语音 === "function") { try { 触发回滚屏语音(读位置); } catch (eFwV) {} }
       if (!回看中) 这一屏完了();
       return;
     }
@@ -8228,6 +8368,9 @@
     $("backlogbox").className = "";
     刷新舞台回复操作();
     渲染历史回看();
+    if (typeof 补齐会话前序已读屏 === "function") {
+      void 补齐会话前序已读屏(续屏消息 || 本轮候选来源 || null);
+    }
     try {
       var 体 = $("backlogbody"), 当 = 体.querySelector('.bkgroup[data-cur="1"]');
       if (当) 体.scrollTop = Math.max(0, 当.offsetTop - 体.clientHeight / 2);
@@ -8235,6 +8378,7 @@
   }
   function 关闭历史回看() {
     if (历史逐句播放器 && 历史逐句播放器.isOpen()) 历史逐句播放器.close('history-closed');
+    if (typeof 结束回看语音会话 === "function") { try { 结束回看语音会话(); } catch (eClV) {} }
     历史回看开 = false;
     $("backlogbox").className = "hide";
     刷新舞台回复操作();
@@ -8244,6 +8388,14 @@
     var 体 = $("backlogbody");
     if (!体) return;
     var 出 = [], 行数 = 0;
+    var 语音开 = !!(typeof 语音配置 !== "undefined" && 语音配置 && 语音配置.enabled);
+    var 轮号映射 = Object.create(null), 轮计数 = 0;
+    for (var gIdx = 0; gIdx < 已读屏.length; gIdx++) {
+      var gKey = 取屏回复组标(已读屏[gIdx], gIdx);
+      if (!轮号映射[gKey]) {
+        轮号映射[gKey] = gKey === "opening" ? "开场" : ("回复 #" + (++轮计数));
+      }
+    }
     for (var i = 0; i < 已读屏.length; i++) {
       var 屏 = 已读屏[i];
       var 快 = E.取快照(屏) || {};
@@ -8251,22 +8403,53 @@
       行数 += 行们.length;
       var 时 = 快.时 ? E.时间文案(快.时) : "";
       var 节 = 快.节点 ? (节点标题(快.节点) || "剧情继续") : "";
+      var 区间 = 取同次回复屏区间(i);
+      var 轮名 = 轮号映射[区间.组] || ("第 " + (i + 1) + " 屏");
+      var 多屏后缀 = (区间.止 > 区间.起) ? (" · " + (i - 区间.起 + 1) + "/" + (区间.止 - 区间.起 + 1) + "屏") : "";
+      var 屏全已缓 = false, 屏有可读 = false;
+      if (语音开 && typeof 查询回看行语音状态 === "function") {
+        var 缓数 = 0, 可数 = 0;
+        for (var cIdx = 0; cIdx < 行们.length; cIdx++) {
+          var 态c = 查询回看行语音状态(行们[cIdx], false);
+          if (态c && 态c.autoSpeak) { 可数++; if (态c.cached) 缓数++; }
+        }
+        屏有可读 = 可数 > 0;
+        屏全已缓 = 可数 > 0 && 缓数 === 可数;
+      }
+      var 轮徽章 = '<span class="bkturn' + (屏全已缓 ? ' cached' : '') + '">' + 逃(轮名 + 多屏后缀 + (语音开 && 屏有可读 ? (屏全已缓 ? " · 🔊录音在内存" : " · 🎙可重配本轮") : "")) + '</span>';
       出.push('<div class="bkgroup" data-back-i="' + i + '"' + (i === 读位置 ? ' data-cur="1"' : '') + '>');
-      出.push('<div class="bkhead"><b>' + 逃(T("回看.第几屏", { n: i + 1 })) + '</b><span>' + 逃(节) + '</span><span class="bktime">' + 逃(时) + '</span></div>');
+      出.push('<div class="bkhead"><b>' + 逃(T("回看.第几屏", { n: i + 1 })) + '</b>' + 轮徽章 + '<span>' + 逃(节) + '</span><span class="bktime">' + 逃(时) + '</span></div>');
       if (!行们.length) 出.push('<div class="bknone">' + 逃(T("回看.无正文")) + '</div>');
       for (var k = 0; k < 行们.length; k++) {
         var 行 = 行们[k];
         if (行.种 === "say") {
-          出.push('<div class="bkline" data-back-i="' + i + '"><span class="bkwho">' + 逃(行.玩家代言 ? 玩家署名() : (归一玩家署名(行.谁) || "？")) + '</span>' + 逃(行.文) + '</div>');
+          var 音钮 = "";
+          if (语音开 && typeof 查询回看行语音状态 === "function") {
+            var 音态 = 查询回看行语音状态(行, true);
+            if (音态 && 音态.canSpeak) {
+              音钮 = '<button type="button" class="bkvoice' + (音态.cached ? ' cached' : '') + '" data-bk-voice="1" data-bk-i="' + i + '" data-bk-k="' + k + '" title="' + (音态.cached ? '录音已在内存（0等待重播，并顺带预载本轮后续句）' : '录音已释放，点击立即重新生成本句并自动预载本次AI回复剩余句') + '">' + (音态.cached ? '🔊' : '🔈') + '</button>';
+            }
+          }
+          出.push('<div class="bkline" data-back-i="' + i + '">' + 音钮 + '<span class="bkwho">' + 逃(行.玩家代言 ? 玩家署名() : (归一玩家署名(行.谁) || "？")) + '</span>' + 逃(行.文) + '</div>');
         } else if (行.种 === "选项") {
           出.push('<div class="bkline" data-back-i="' + i + '"><span class="bktag">' + 逃(T("回看.选项")) + '</span>' + 逃(行.文) + '</div>');
         } else {
           /* K3：叙述不再挂「旁白」徽章，只留真实正文；轻微竖线由 .narration 区分。 */
-          出.push('<div class="bkline narration" data-back-i="' + i + '">' + 逃(行.文) + '</div>');
+          var 旁钮 = "";
+          if (语音开 && 语音配置.speakNarrator && typeof 查询回看行语音状态 === "function") {
+            var 旁态 = 查询回看行语音状态(行, true);
+            if (旁态 && 旁态.canSpeak) {
+              旁钮 = '<button type="button" class="bkvoice' + (旁态.cached ? ' cached' : '') + '" data-bk-voice="1" data-bk-i="' + i + '" data-bk-k="' + k + '" title="' + (旁态.cached ? '旁白录音已在内存，点击重播' : '点击生成本句旁白并预载本轮剩余句') + '">' + (旁态.cached ? '🔊' : '🔈') + '</button>';
+            }
+          }
+          出.push('<div class="bkline narration" data-back-i="' + i + '">' + 旁钮 + 逃(行.文) + '</div>');
         }
       }
       if (快.选择) 出.push('<div class="bkchips"><span class="bkchip 选">' + 逃(T("回看.你选了", { 选: 快.选择 })) + '</span></div>');
-      出.push('<div class="bkactions"><button type="button" data-back-i="' + i + '">回看这一屏</button></div>');
+      var 整轮音钮 = (语音开 && 屏有可读 && i === 区间.起)
+        ? ('<button type="button" data-bk-turn-voice="' + i + '">' + (屏全已缓 ? '🔊 连播本轮语音' : '🎙 生成并播本轮语音') + '</button>')
+        : "";
+      出.push('<div class="bkactions"><button type="button" data-back-i="' + i + '">回看这一屏</button>' + 整轮音钮 + '</div>');
       出.push("</div>");
     }
     体.innerHTML = 出.join("") || '<div class="bknone">' + 逃(T("回看.空")) + '</div>';
@@ -8275,44 +8458,72 @@
       : "";
   }
   var 历史逐句播放器 = null;
-  /* 只投影记录中的台词和画面，回看组件不接真实舞台、变量或写入接口。 */
+  /* 只投影记录中的台词和画面，回看组件不接真实舞台、变量或写入接口。
+     同时按 屏.回复组 识别「本次 AI 回复范围 [i .. 区间.止]」：若旧录音已被淘汰，进入回看即按同规则限定在本次 AI 回复范围内自动重新生成与批预载。 */
   function 跳到历史(i, 按钮) {
     i = Math.floor(Number(i));
     if (!isFinite(i) || i < 0 || i >= 已读屏.length) return false;
     if (!window.ElecKoiReplayView || typeof window.ElecKoiReplayView.create !== "function") return false;
     停止加速();
-    var 屏 = 已读屏[i];
-    var 快 = E.取快照(屏) || {};
-    var 背景 = String(快.背景路 || "");
-    var 是CG = typeof 快.剧情CG === "boolean" ? 快.剧情CG : 判定旧档剧情CG(快.背景码, 背景);
-    var 选项 = [];
-    var 行们 = E.回看行(屏).filter(function (行) {
-      if (行.种 !== "选项") return true;
-      if (行.文 && !选项.includes(行.文)) 选项.push(行.文);
-      return false;
-    }).map(function (行) {
-      var 名 = 行.种 === "say" ? (行.玩家代言 ? 玩家署名() : 归一玩家署名(行.谁)) : "";
-      var 人 = Array.isArray(快.在场) ? 快.在场.slice() : [];
-      if (名 && !人.includes(名)) 人.push(名);
-      var 立绘 = 是CG ? [] : 人.map(function (角) {
-        var 心情 = 角 === 名 ? 行.心情 : (快.立绘心情 || {})[角];
-        return { src: 立绘图(角, 心情, 快.剧情服装 || null), alt: 角 };
-      }).filter(function (图) { return !!图.src; });
-      return { text: 行.文, character: 名, mood: 行.心情, background: 是CG ? "" : 背景,
-        cg: 是CG ? 背景 : "", portraits: 立绘 };
-    });
-    if (!行们.length && 选项.length) 行们.push({ background: 是CG ? "" : 背景, cg: 是CG ? 背景 : "" });
-    if (行们.length && 选项.length) {
-      行们[行们.length - 1].choices = 选项;
-      行们[行们.length - 1].selectedChoice = 快.选择 || "";
+    var 区间 = 取同次回复屏区间(i);
+    var 行们 = [], 首快 = E.取快照(已读屏[i]) || {};
+    for (var sIdx = i; sIdx <= 区间.止; sIdx++) {
+      var 屏 = 已读屏[sIdx];
+      var 快 = E.取快照(屏) || {};
+      var 背景 = String(快.背景路 || "");
+      var 是CG = typeof 快.剧情CG === "boolean" ? 快.剧情CG : 判定旧档剧情CG(快.背景码, 背景);
+      var 选项 = [];
+      var 本屏行 = E.回看行(屏).filter(function (行) {
+        if (行.种 !== "选项") return true;
+        if (行.文 && !选项.includes(行.文)) 选项.push(行.文);
+        return false;
+      }).map(function (行) {
+        var 名 = 行.种 === "say" ? (行.玩家代言 ? 玩家署名() : 归一玩家署名(行.谁)) : "";
+        var 人 = Array.isArray(快.在场) ? 快.在场.slice() : [];
+        if (名 && !人.includes(名)) 人.push(名);
+        var 立绘 = 是CG ? [] : 人.map(function (角) {
+          var 心情 = 角 === 名 ? 行.心情 : (快.立绘心情 || {})[角];
+          return { src: 立绘图(角, 心情, 快.剧情服装 || null), alt: 角 };
+        }).filter(function (图) { return !!图.src; });
+        return {
+          text: 行.文,
+          character: 名,
+          mood: 行.心情,
+          isSay: 行.种 === "say",
+          playerProxy: 行.玩家代言 === true,
+          speakable: 行.种 === "say" || !!(typeof 语音配置 !== "undefined" && 语音配置 && 语音配置.speakNarrator),
+          background: 是CG ? "" : 背景,
+          cg: 是CG ? 背景 : "",
+          portraits: 立绘
+        };
+      });
+      if (!本屏行.length && 选项.length) 本屏行.push({ background: 是CG ? "" : 背景, cg: 是CG ? 背景 : "", speakable: false });
+      if (本屏行.length && 选项.length) {
+        本屏行[本屏行.length - 1].choices = 选项;
+        本屏行[本屏行.length - 1].selectedChoice = 快.选择 || "";
+      }
+      for (var rIdx = 0; rIdx < 本屏行.length; rIdx++) 行们.push(本屏行[rIdx]);
     }
     if (!历史逐句播放器) 历史逐句播放器 = window.ElecKoiReplayView.create();
+    var 启用回看音 = !!(typeof 语音配置 !== "undefined" && 语音配置 && 语音配置.enabled);
     历史逐句播放器.open({
-      lines: 行们, returnFocus: 按钮 || $("backlogclose"),
-      onClose: function () { 历史场景音频 = null; 同步场景音频(); }
+      lines: 行们,
+      returnFocus: 按钮 || $("backlogclose"),
+      onLineChange: 启用回看音 && typeof 处理逐句回看换行语音 === "function"
+        ? function (当前行, 下标, 全部行) { 处理逐句回看换行语音(当前行, 下标, 全部行, false); }
+        : null,
+      onSpeakLine: 启用回看音 && typeof 处理逐句回看换行语音 === "function"
+        ? function (当前行, 下标, 全部行) { 处理逐句回看换行语音(当前行, 下标, 全部行, true); }
+        : null,
+      onClose: function () {
+        if (typeof 结束回看语音会话 === "function") { try { 结束回看语音会话(); } catch (eRV) {} }
+        if (历史回看开) { try { 渲染历史回看(); } catch (eRR) {} }
+        历史场景音频 = null;
+        同步场景音频();
+      }
     });
-    if (行们.length && 当前场景音频配置() && 快.场景音频) {
-      历史场景音频 = 快;
+    if (行们.length && 当前场景音频配置() && 首快.场景音频) {
+      历史场景音频 = 首快;
       同步场景音频();
     }
     return true;
@@ -8391,6 +8602,24 @@
   $("backlogclose").addEventListener("click", 关闭历史回看);
   $("backlog-log").addEventListener("click", function () { 关闭历史回看(); 打开回看(); });
   $("backlogbody").addEventListener("click", function (e) {
+    var vb = e.target && e.target.closest ? e.target.closest('[data-bk-voice="1"]') : null;
+    if (vb) {
+      e.stopPropagation();
+      e.preventDefault();
+      if (typeof 点播历史回看单句 === "function") {
+        点播历史回看单句(Number(vb.getAttribute("data-bk-i")), Number(vb.getAttribute("data-bk-k")), vb);
+      }
+      return;
+    }
+    var tb = e.target && e.target.closest ? e.target.closest('[data-bk-turn-voice]') : null;
+    if (tb) {
+      e.stopPropagation();
+      e.preventDefault();
+      if (typeof 连播历史回看整轮 === "function") {
+        连播历史回看整轮(Number(tb.getAttribute("data-bk-turn-voice")), tb);
+      }
+      return;
+    }
     var t = e.target;
     while (t && t !== this && !(t.getAttribute && t.getAttribute("data-back-i") != null)) t = t.parentNode;
     if (!t || t === this || !t.getAttribute) return;
@@ -8858,6 +9087,9 @@
     if (首轮OP呈现门) return;
     if (!队列.length) { 队列空了(); return; }
     var 屏 = 队列.shift();
+    if (屏 && !屏.回复组) {
+      屏.回复组 = Gal本地开场屏.has(屏) ? "opening" : (当前宿主消息id ? ("msg:" + 当前宿主消息id) : (本轮id ? ("gen:" + 本轮id) : 当前流式回复组));
+    }
     已读屏.push(屏); 读位置 = 已读屏.length - 1; 回看中 = false;
     记已读屏(屏);
     /* 走 摆一屏：它会先套【界面】块，再按 <say> 拆行逐句播（先切立绘，再打字）。
@@ -8998,6 +9230,7 @@
       清队();
       $("choices").innerHTML = "";
       if (主动来信.屏们 && 主动来信.屏们.length) {
+        标记屏回复组(主动来信.屏们, "proactive:" + (主动来信.id || (++本页回复组计数)));
         队列.push.apply(队列, 主动来信.屏们);
         播下一屏();
       } else {
@@ -9247,6 +9480,7 @@
     正文全文(台词);
     $("next").className = "";
     续屏消息 = 消息; 本轮换景屏 = 解.屏们;
+    标记屏回复组(解.屏们, "opening");
     已读屏 = 解.屏们.slice(); 读位置 = 已读屏.length - 1;
     行队 = 行们; 行位 = 行队.length; 待播尾块 = null;
     登记开场候选(会话, 消息.selectedOpeningId, 消息.content);
@@ -9413,10 +9647,12 @@
       恢复演出边界 = null;
       if (!较早消息) {
         续屏消息 = 消息; 本轮换景屏 = 当前解.屏们;
+        标记屏回复组(当前解.屏们, 取消息回复组(消息));
         已读屏 = 当前解.屏们.slice(); 读位置 = 当前解.屏们.length - 1; 回看中 = false;
         行队 = 末行们.filter(function (行) { return 行.种 !== "选项"; });
         行位 = 行队.length;
         画位置(); 刷新选项(); 更新操作区();
+        if (typeof 补齐会话前序已读屏 === "function") void 补齐会话前序已读屏(消息);
         /* 立刻回写本轮缓存：玩家再切走切回就直接命中高速路径，不再重复 miss。 */
         void 记已播完舞台(消息, 拍已播完舞台()).catch(function () {});
         记宿主续屏();
@@ -9435,7 +9671,7 @@
         同步场景音频();
       }
       提示(锚 ? "已接回最近的可信舞台，并保留后续明确演出。"
-        : "已按本节点开场接回舞台，并保留后续明确演出。");
+        : "已按本节点开场接回舞台，并保留后续明确演出。", "通知");
       return true;
     }
     if (已摆) 提示("已恢复历史明确场景；缺少完整舞台锚点，未证服装不显示，暂不提交现场。");
@@ -11120,7 +11356,8 @@
   async function 登记事件信号(消息, 实时, 续轮证) {
     if (重试提交中) return;
     var 派生尝试 = 本页生成尝试;
-    if (普通模式 || !图?.事件信号定义 || !E?.事件信号回合 || 回看中 || 消息?.role !== 'assistant' ||
+    var 有无事件好感 = !图?.事件信号定义 && Array.isArray(图?.关系) && 图.关系.length > 0 && typeof E?.结算日常好感回合 === 'function';
+    if (普通模式 || (!图?.事件信号定义 && !有无事件好感) || !E?.事件信号回合 || 回看中 || 消息?.role !== 'assistant' ||
         消息.status !== 'complete' || !api.messages?.current) return;
     var 本图 = 图, 会话 = 当前剧情会话(), 节点 = 当前节点;
     var 载入序 = 主动联系安全点.载入序号;
@@ -11140,6 +11377,14 @@
           (!已提交.conversationId || String(已提交.conversationId) === 会话) &&
           (!已提交.turnId || !当前.turnId || 已提交.turnId === 当前.turnId || 正式续轮) &&
           !!String(已提交.content || "").trim() && Number(已提交.sequence) < Number(当前.sequence);
+        if (有无事件好感) {
+          var 好感批 = E.结算日常好感回合(本图, 态, 当前, { 会话: 会话, 当前节点: 节点, 同轮行动: 同轮行动 });
+          if (好感批 && Object.keys(好感批.补丁 || {}).length && 仍当前()) {
+            await api.variables.merge(好感批.补丁);
+            if (仍当前()) void 刷变量();
+          }
+          return;
+        }
         const 前一玩家 = 同轮行动 && 本图.表白 ? 页.items.slice(0, -2).findLast(条 =>
           条?.role === "user" && (!条.conversationId || 条.conversationId === 会话)) : null;
         const 前条 = 页.items.at(-3);
@@ -11147,7 +11392,7 @@
         let 源账;
         try { 源账 = JSON.parse(E.可读变量(态)._事件信号运行 || "{}"); } catch (_) {}
         const 需核对 = 同轮行动 && 源账?.本轮?.核对边;
-        const 正式正文摘要 = 需核对 || /\[\[EV-\d+\]\]/.test(当前.content) ? await 历史舞台摘要(当前.content) : "";
+        const 正式正文摘要 = 需核对 || /\[(?:\[)?EV-\d+(?:\])?\]/.test(当前.content) ? await 历史舞台摘要(当前.content) : "";
         if (!仍当前()) return;
         var 批 = E.事件信号回合(本图, 态, 当前, { 会话: 会话, 当前节点: 节点, 发送前准备开场: true, 正式正文摘要,
           同轮行动: 同轮行动, 玩家序: 同轮行动 ? Number(已提交.sequence) : null,
@@ -11238,7 +11483,16 @@
         var 态 = E.可读变量(await api.variables.getState());
         var 账 = JSON.parse(态._事件信号运行 || "{}");
         if (!是本次Gal正式补核(票, 现) || 态.当前节点 !== 票.节点) return;
-        if (Number(账.轮次 || 0) < 现.末.sequence) await 续上上次(现, null, null, 票);
+        if (Number(账.轮次 || 0) < 现.末.sequence) {
+          var 已在当前舞台 = (当前宿主消息id && String(当前宿主消息id) === String(现.末.id)) ||
+            宿主消息相同(续屏消息, 现.末) || (本轮候选来源 && String(本轮候选来源.id) === String(现.末.id));
+          if (已在当前舞台) {
+            var 补推进 = await 登记事件信号(现.末, true, { 会话: 现.会话, 助手: 现.末, 用户: 现.用户 });
+            if (票.仍有效()) { 应用已提交事件推进(补推进, false); void 刷变量(); }
+          } else {
+            await 续上上次(现, null, null, 票);
+          }
+        }
         if (本页Gal正式补核票 === 票) 本页Gal正式补核票 = null;
       } catch (_) { /* 等实际的原生消息变化再核对。 */ }
       finally { 票.待排 = false; }
@@ -11278,12 +11532,14 @@
             (!普通模式 && 本屏有服装行(解.屏们[屏位]))) { 完整数 = 屏位; break; }
       }
       if (完整数 > 流条) {
-        for (var i = 流条; i < 完整数; i++) { 队列.push(解.屏们[i]); 本轮换景屏[i] = 解.屏们[i]; }
+        var 流组标 = 当前宿主消息id ? ("msg:" + 当前宿主消息id) : (本轮增量消息id ? ("msg:" + 本轮增量消息id) : (本轮id ? ("gen:" + 本轮id) : 当前流式回复组));
+        for (var i = 流条; i < 完整数; i++) { 标记屏回复组(解.屏们[i], 流组标); 队列.push(解.屏们[i]); 本轮换景屏[i] = 解.屏们[i]; }
         流条 = 完整数;
         if (!打字.进行中 && (选项提交态 || !$("choices").children.length)) 播下一屏();
       }
       if (解.尾块) 待播尾块 = 解.尾块;
       if (解.坏块) 报错("有一行【屏】不是合法 JSON，已忽略（不影响正文）");
+      if (typeof 预热流式首句语音 === "function") { try { 预热流式首句语音(流文); } catch (ePre) {} }
       等待标记(!队列.length && 生成中);
     });
     api.events.on("agent.run.finished", function (e) {
@@ -11330,11 +11586,13 @@
           已落定 = true;
           if (取证计时) { clearTimeout(取证计时); 取证计时 = null; }
           void 事件登记.then(function (推进) {
+            if (本页Gal正式补核票 && 本页Gal正式补核票.会话 === 取证会话) 本页Gal正式补核票 = null;
             if (重试提交中 || 取证尝试 !== 本页生成尝试 || 取证屏 !== 本轮换景屏 || 取证会话 !== 当前剧情会话() || 取证图 !== 图 || 取证节点 !== 当前节点 || 取证流文 !== 流文) return;
             if (标题已显示 || 窗口锁定()) { 生成中 = false; return; }
-            if (回看中) { 收尾(取?.接受 === true ? 取 : null, true, 消息); return; }
+            if (回看中) { 收尾(取?.接受 === true ? 取 : null, true, 消息); void 刷变量(); return; }
             应用已提交事件推进(推进, true);
             收尾(取?.接受 === true ? 取 : null, false, 消息);
+            void 刷变量();
             return 推进;
           }).then(已收尾, function () { 已收尾(); });
         }
@@ -11504,6 +11762,9 @@
     管控回复CG(解, 本轮事件CG许可);
     if (消息?.content === 流文) 登记正式服装屏(消息, 解.屏们.slice(流条));
     if (!只排队 && 解.坏块) 报错("有一行【屏】不是合法 JSON，已忽略（不影响正文）");
+    var 终组标 = 取消息回复组(消息) || (本轮id ? ("gen:" + 本轮id) : 当前流式回复组);
+    标记屏回复组(本轮换景屏, 终组标);
+    标记屏回复组(解.屏们, 终组标);
     for (var i = 流条; i < 解.屏数; i++) { 队列.push(解.屏们[i]); 本轮换景屏[i] = 解.屏们[i]; }
     if (换景?.接受 === true && 换景.屏数 === 解.屏数) {
       for (let i = 0; i < 本轮换景屏.length; i++) {
@@ -12201,11 +12462,22 @@
         开局会话 = 上下文 && 上下文.conversationId;
         开局角色 = 上下文?.characterId;
         if (!开局会话) throw new Error("无法取得当前会话身份");
-        /* 多开场切换：先按玩家所选调用宿主 api.openings.select，让宿主加载该开场对应的变量版本与初值，再合并玩家姓名/自述 */
+        /* 多开场切换：先记下玩家在标题页已设的本局代言档位与回复字数，切换开场加载对应初值后一并合回，避免被新开场初态冲掉 */
+        var 切前偏好 = null;
         if (!续开 && 开场选定ID && api.openings && typeof api.openings.select === "function") {
           var 现开场 = typeof api.openings.current === "function" ? await api.openings.current().catch(function () { return null; }) : null;
           if (!await 仍是开局会话()) return;
           if (!现开场 || 现开场.id !== 开场选定ID) {
+            var 切前态 = await api.variables.getState().catch(function () { return null; });
+            var 切前扁 = 切前态 && typeof E?.可读变量 === "function" ? E.可读变量(切前态) : 切前态;
+            var 缓存偏好 = window.卡回复偏好?.读会话缓存?.(开局会话) || null;
+            切前偏好 = Object.assign({}, 缓存偏好 || {});
+            ["玩家代言档位", "工作室_玩家本局回复最少字数", "工作室_玩家本局回复最多字数", "晴窗_本局回复最少字数", "晴窗_本局回复最多字数"].forEach(function (偏键) {
+              if (切前偏好[偏键] === undefined && 切前扁 && Object.hasOwn(切前扁, 偏键)) {
+                var 值 = 切前扁[偏键];
+                if ((typeof 值 === "string" && 值 && 值 !== "禁止代言") || (typeof 值 === "number" && 值 > 0)) 切前偏好[偏键] = 值;
+              }
+            });
             var 切果 = await api.openings.select(开场选定ID);
             if (!await 仍是开局会话()) return;
             if (切果 && 切果.selectedId && 切果.selectedId !== 开场选定ID) {
@@ -12215,6 +12487,14 @@
         }
         var 写入 = { 姓名: 名 };
         var 原态 = await api.variables.getState();
+        if (!续开 && 切前偏好 && 原态 && typeof 原态 === "object") {
+          var 原扁 = typeof E?.可读变量 === "function" ? E.可读变量(原态) : 原态;
+          Object.keys(切前偏好).forEach(function (偏键) {
+            if (写入[偏键] === undefined && 原扁 && Object.hasOwn(原扁, 偏键) && typeof 原扁[偏键] === typeof 切前偏好[偏键]) {
+              写入[偏键] = 切前偏好[偏键];
+            }
+          });
+        }
         if (!续开 && 原态 && typeof 原态 === "object") {
           var 基态 = (typeof E.可读变量 === "function") ? E.可读变量(原态) : 原态;
           开局初始会话 = 开局会话;
@@ -12326,6 +12606,7 @@
           }
           /* 只登记 Gal 固定开场的非空屏对象；同一引用随后入队并进入已读屏。 */
           for (var 屏 of 开解.屏们) if (屏) Gal本地开场屏.add(屏);
+          标记屏回复组(开解.屏们, "opening");
           队列.push(...开解.屏们);
           if (开解.尾块) 待播尾块 = 开解.尾块;
           if (首轮发言后OP) 首轮开场白未读完 = true;
@@ -12731,6 +13012,21 @@ function 挂Galgame() {
   }
 
   /* ---------- 回看：一次把全部历史看完（含别的对话框） ---------- */
+  function 规整会话消息列(列表) {
+    if (!Array.isArray(列表) || !列表.length) return [];
+    var 见 = new Set(), 出 = [];
+    for (var i = 0; i < 列表.length; i++) {
+      var 项 = 列表[i];
+      if (!项 || typeof 项 !== "object") continue;
+      var 键 = 项.id != null && String(项.id).trim() ? ("id:" + String(项.id)) : (Number.isSafeInteger(项.sequence) ? ("seq:" + 项.sequence) : "");
+      if (键) {
+        if (见.has(键)) continue;
+        见.add(键);
+      }
+      出.push(项);
+    }
+    return 出;
+  }
   function 拉全当前会话(需完整) {
     if (!api || !api.messages || !api.messages.getPage) return Promise.resolve([]);
     var 严格 = 需完整 === true;
@@ -12738,16 +13034,102 @@ function 挂Galgame() {
       if (严格 && (!页 || !Array.isArray(页.items))) return [];
       var 全 = (页 && 页.items) || [], 游标 = 页 && 页.beforeSequence, 更多 = 页 && 页.hasMore, 圈 = 0;
       var 再 = function () {
-        if (!更多 || 游标 == null || 圈++ > 40) return Promise.resolve(!严格 || 更多 === false ? 全 : []);
+        if (!更多 || 游标 == null || 圈++ > 40) return Promise.resolve(!严格 || 更多 === false ? 规整会话消息列(全) : []);
         return api.messages.pageOlder(游标).then(function (页2) {
           if (严格 && (!页2 || !Array.isArray(页2.items))) return [];
           全 = ((页2 && 页2.items) || []).concat(全);
           游标 = 页2 && 页2.beforeSequence; 更多 = 页2 && 页2.hasMore;
           return 再();
-        }, function () { return 严格 ? [] : 全; });
+        }, function () { return 严格 ? [] : 规整会话消息列(全); });
       };
       return 再();
     }, function () { return []; });
+  }
+  var 回填已读屏任务 = null, 回填已读屏会话 = "";
+  function 补齐会话前序已读屏(截止消息) {
+    var 会话 = 当前剧情会话();
+    if (!会话 || !api?.messages?.getPage || 标题已显示 || 载入中 || 窗口锁定()) return Promise.resolve(false);
+    if (回填已读屏任务 && 回填已读屏会话 === 会话) return 回填已读屏任务;
+    回填已读屏会话 = 会话;
+    var 任务 = 拉全当前会话().then(function (条们) {
+      if (当前剧情会话() !== 会话 || 标题已显示 || 载入中 || 窗口锁定()) return false;
+      if (!Array.isArray(条们) || !条们.length) return false;
+      var 截止id = 截止消息 && 截止消息.id != null ? String(截止消息.id) : "";
+      var 截止序 = 截止消息 && Number.isSafeInteger(截止消息.sequence) ? 截止消息.sequence : null;
+      var 已有消息 = new Set(), 已有正文 = new Set();
+      for (var e = 0; e < 已读屏.length; e++) {
+        var 旧屏 = 已读屏[e];
+        if (!旧屏) continue;
+        if (旧屏.__回填消息) 已有消息.add(String(旧屏.__回填消息));
+        else if (typeof 旧屏.回复组 === "string" && 旧屏.回复组.indexOf("msg:") === 0) 已有消息.add(旧屏.回复组.slice(4));
+        else if (旧屏.回复组 === "opening") 已有消息.add("opening");
+        var 旧文 = String(旧屏.正文 || "").trim();
+        if (旧文) 已有正文.add(旧文);
+      }
+      if (截止id) 已有消息.add(截止id);
+      var 前序屏 = [];
+      for (var i = 0; i < 条们.length; i++) {
+        var 条 = 条们[i];
+        if (!条 || 条.role !== "assistant" || 条.status !== "complete") continue;
+        if (条.conversationId && String(条.conversationId) !== 会话) continue;
+        var 条id = 条.id != null ? String(条.id).trim() : "";
+        if (!条id || (截止id && 条id === 截止id)) break;
+        if (截止序 !== null && 条id !== "opening" && Number.isSafeInteger(条.sequence) && 条.sequence >= 截止序) break;
+        if (已有消息.has(条id)) continue;
+        if (是取消占位(条.content)) continue;
+        var 舞台文 = 读舞台演出正文(条);
+        if (!String(舞台文 || "").trim()) continue;
+        var 拆 = 拆屏含附件(舞台文);
+        if (!拆 || !Array.isArray(拆.屏们) || !拆.屏们.length) continue;
+        var 选择文 = "";
+        for (var j = i + 1; j < 条们.length; j++) {
+          var 后条 = 条们[j];
+          if (!后条) continue;
+          if (后条.role === "assistant" && 后条.status === "complete") break;
+          if (后条.role === "user" && !是取消占位(后条.content)) {
+            var 原选 = window.玩家会话操作?.显示用户正文 ? window.玩家会话操作.显示用户正文(后条.content) : String(后条.content || "");
+            原选 = String(原选 || "").trim();
+            if (原选 && !/^（我叫.+开始吧。）$/.test(原选)) { 选择文 = 原选.slice(0, 80); break; }
+          }
+        }
+        var 时戳 = Date.parse(条.createdAt || "") || 0;
+        var 节id = String((条.variableState && 条.variableState.当前节点) || 当前节点 || (图 && 图.起点) || "");
+        var 本条屏 = [];
+        for (var k = 0; k < 拆.屏们.length; k++) {
+          var 屏 = 拆.屏们[k];
+          var 净文 = String((屏 && 屏.正文) || "").trim();
+          if (!屏 || !净文 || 已有正文.has(净文)) continue;
+          屏.__回填消息 = 条id;
+          屏.回复组 = 条id === "opening" ? "opening" : ("msg:" + 条id);
+          var 快 = E.屏快照({
+            时: 时戳, 节点: 节id, 变量: {}, 背景路: "", 背景码: "", 剧情CG: false, 当前视频: null, 当前BGM: "",
+            状态栏: { 当前说话: "", 在场: [], 立绘心情: {}, 站位: {}, 当前立绘: null, 当前位置: "中", 剧情服装: {} },
+            选项: 屏自带选项(屏)
+          });
+          if (快) {
+            if (选择文 && k === 拆.屏们.length - 1) 快.选择 = 选择文;
+            屏.快照 = 快;
+          }
+          已有正文.add(净文);
+          本条屏.push(屏);
+        }
+        if (本条屏.length) {
+          已有消息.add(条id);
+          for (var p = 0; p < 本条屏.length; p++) 前序屏.push(本条屏[p]);
+        }
+      }
+      if (!前序屏.length) return false;
+      已读屏 = 前序屏.concat(已读屏);
+      读位置 = 已读屏.length ? Math.max(0, Math.min(已读屏.length - 1, (读位置 < 0 ? 0 : 读位置 + 前序屏.length))) : -1;
+      修剪历史();
+      画位置();
+      if (历史回看开) 渲染历史回看();
+      return true;
+    }).catch(function () { return false; }).finally(function () {
+      if (回填已读屏任务 === 任务) 回填已读屏任务 = null;
+    });
+    回填已读屏任务 = 任务;
+    return 任务;
   }
   function 打开回看(跨窗只读) {
     结束目标配乐();
@@ -13032,12 +13414,14 @@ function 挂Galgame() {
     if (存.行 < 1 || 存.行 > 行们.length || !重摆已证历史舞台(存.快, 收证)) return false;
     登记正式服装屏(消息, 解.屏们.slice(存.位));
     续屏消息 = 消息; 本轮换景屏 = 解.屏们;
+    标记屏回复组(解.屏们, 取消息回复组(消息));
     已读屏 = 解.屏们.slice(0, 存.位 + 1); 读位置 = 存.位; 回看中 = false;
     行队 = 行们; 行位 = 存.行;
     for (var 屏序 = 0; 屏序 <= 存.位; 屏序++) 并屏选项(解.屏们[屏序]);
     $("dlgattachments").innerHTML = window.剧情媒体?.附件内容(屏.词条附件 || []) || "";
     队列.push(...解.屏们.slice(存.位 + 1));
     画位置();
+    void 补齐会话前序已读屏(消息);
     return true;
   }
   async function 续局先摆上一轮(现, 同恢复边界, 收证) {
@@ -13294,10 +13678,18 @@ function 挂Galgame() {
           var 已提交推进 = 快 ? await 读同轮已提交事件推进(末) : null;
           if (!同恢复边界()) return;
           if (快 && (!已提交推进 || 快.舞台?.节点 === 已提交推进.到) && 重摆已证历史舞台(快, 收证)) {
+            续屏消息 = 末; 本轮换景屏 = 解.屏们;
+            标记屏回复组(解.屏们, 取消息回复组(末));
+            已读屏 = 解.屏们.slice(); 读位置 = 解.屏们.length - 1; 回看中 = false;
+            var 尾屏行 = 读屏台词(解.屏们.at(-1)).filter(function (行) { return 行.种 !== "选项"; });
+            行队 = 尾屏行; 行位 = 尾屏行.length;
+            画位置();
+            void 补齐会话前序已读屏(末);
             恢复演出边界 = null; 等已播轮回终局(末); return;
           }
         }
         续屏消息 = 末; 本轮换景屏 = 解.屏们;
+        标记屏回复组(解.屏们, 取消息回复组(末));
         if (解.尾块) 待播尾块 = 解.尾块;
         if (正式续接 && 有新轮) {
           if (!普通模式 && typeof E.读取宿主换景 === "function") {
@@ -13312,6 +13704,7 @@ function 挂Galgame() {
           登记正式服装屏(末, 解.屏们);
           队列.push(...解.屏们);
           播下一屏();
+          void 补齐会话前序已读屏(末);
         } else {
           // 缓存失效不等于作者默认舞台；只读正文，不重播界面块/事件/奖励，也不伪造现场。
           仅显示未证历史正文(解.屏们.at(-1));
@@ -13570,11 +13963,33 @@ function 挂Galgame() {
     return null;
   }
   function 在全屏() { return !!全屏文档(); }
+  function 支持系统全屏() {
+    try {
+      var f = window.frameElement;
+      if (f && (f.requestFullscreen || f.webkitRequestFullscreen || f.msRequestFullscreen)) {
+        var fd = f.ownerDocument;
+        if (!fd || (fd.fullscreenEnabled !== false && fd.webkitFullscreenEnabled !== false)) return true;
+      }
+    } catch (eF) { }
+    var d = document, el = d && d.documentElement;
+    if (!el || !(el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen)) return false;
+    if (d.fullscreenEnabled === false || d.webkitFullscreenEnabled === false) return false;
+    return true;
+  }
   function 同步全屏() {
     var 在 = 在全屏();
-    var b = $("set-full"), v = $("set-full-v");
-    if (b) b.textContent = 在 ? T("设置.退出全屏") : T("设置.进入全屏");
-    if (v) v.textContent = 在 ? T("通用.开") : T("通用.关");
+    var 可全屏 = 支持系统全屏();
+    var b = $("set-full"), v = $("set-full-v"), fb = $("fullbtn");
+    if (b) {
+      b.disabled = !可全屏 && !在;
+      b.textContent = 在 ? T("设置.退出全屏") : (可全屏 ? T("设置.进入全屏") : "已自适应铺满");
+    }
+    if (v) v.textContent = 在 ? T("通用.开") : (可全屏 ? T("通用.关") : "自适应");
+    if (fb) {
+      fb.style.display = (普通模式 || (!可全屏 && !在)) ? "none" : "";
+      fb.textContent = 在 ? "⛶ 退全屏" : "⛶ 全屏";
+      fb.className = 在 ? "on" : "";
+    }
   }
   /* ============================================================
      **自动播放：玩家一动就停，而且让他知道是它在动**（2026-10-16 修）
@@ -13634,7 +14049,7 @@ function 挂Galgame() {
     排自动();
     提示('自动播放已开：' + (间 / 1000).toFixed(1) + ' 秒翻一屏；点屏幕 / 空格 / Esc / 打开面板都会停');
   }
-  function 排自动() {
+  function 排自动(语音刚完) {
     if (自动计时) { clearTimeout(自动计时); 自动计时 = null; }
     if (!自动开) return;
     if (typeof 语音正在发声 === "function" && 语音正在发声()) return;
@@ -13648,17 +14063,20 @@ function 挂Galgame() {
         : (!打字.进行中 && !生成中 && (队列.length > 0 || 行位 < 行队.length));
     } catch (eA3) { 能 = true }
     if (!能) return;
+    /* 自动模式与语音同步：该句语音刚播放结束时，留自然呼吸停顿（0.32~0.62s）立即翻下一句，无需再干等完整阅读秒数 */
+    var 实间 = (语音刚完 === true) ? Math.max(320, Math.min(间, 620)) : 间;
     var 排时 = Date.now();
     自动提示开();
     自动计时 = setTimeout(function () {
       自动计时 = null;
       if (!自动开) return;
+      if (typeof 语音正在发声 === "function" && 语音正在发声()) return;
       /* 玩家在这段时间里动过手 → **把自动播放关掉**（间隔设置保留，下次点按钮直接接着用） */
       if (上次动作 > 排时) { 停自动('你点了一下'); return; }
       if (生成中 || 打字.进行中) return;
       if (行位 < 行队.length) { 播下一行(); return; }
       if (队列.length) { 播下一屏(); 排自动(); }
-    }, 间);
+    }, 实间);
   }
   /* task-30：只让《卡片 iframe》进入全屏，宿主栏隐藏 ——
      桌面优先对宿主页里的 window.frameElement 调 Fullscreen API；
@@ -13701,16 +14119,16 @@ function 挂Galgame() {
         if (f && (f.requestFullscreen || f.webkitRequestFullscreen || f.msRequestFullscreen)) 目标 = f;
       } catch (e框) { }
       if (!目标) {
-        if (d.fullscreenEnabled === false) { 提示(T("全屏.不支持")); return; }
+        if (d.fullscreenEnabled === false) { 提示(T("全屏.不支持"), "通知"); return; }
         目标 = d.documentElement;
       }
       var 目标文档 = 目标.ownerDocument || d;
-      if (目标文档.fullscreenEnabled === false) { 提示(T("全屏.不支持")); return; }
+      if (目标文档.fullscreenEnabled === false) { 提示(T("全屏.不支持"), "通知"); return; }
       申请(目标, function () {
-        if (目标 === d.documentElement) { 提示(T("全屏.不支持")); return; }
-        申请(d.documentElement, function () { 提示(T("全屏.不支持")); });
+        if (目标 === d.documentElement) { 提示(T("全屏.不支持"), "通知"); return; }
+        申请(d.documentElement, function () { 提示(T("全屏.不支持"), "通知"); });
       });
-    } catch (e) { 提示(T("全屏.不支持")); }
+    } catch (e) { 提示(T("全屏.不支持"), "通知"); }
   }
   function 刷新全屏态() {
     同步全屏();
@@ -14241,17 +14659,117 @@ function 挂Galgame() {
     baseUrl: "http://127.0.0.1:8088",
     apiKey: "",
     lang: "auto",
+    batchSize: "auto",
     speakProtagonist: false,
+    speakNarrator: false,
+    narratorVoice: "protag_male",
     bindings: {}
+  };
+  /* 12 种本地模型与云端 API 并行/限流能力矩阵 */
+  var 平台并行策略表 = {
+    qwen_local:     { mode: "gpu_batch",    auto: 3, max: 6, label: "GPU 批并行" },
+    gptsovits:      { mode: "local_serial", auto: 1, max: 1, label: "单卡安全串行（防爆显存）" },
+    fish_local:     { mode: "local_serial", auto: 1, max: 1, label: "单卡安全串行（防爆显存）" },
+    indextts_local: { mode: "local_serial", auto: 1, max: 1, label: "单卡安全串行（防爆显存）" },
+    voicevox_local: { mode: "local_serial", auto: 1, max: 1, label: "本机极速串行（单句<0.4s）" },
+    siliconflow:    { mode: "cloud_http",   auto: 3, max: 4, label: "云端多路并发" },
+    openai_compat:  { mode: "cloud_http",   auto: 3, max: 4, label: "云端多路并发" },
+    bailian:        { mode: "cloud_http",   auto: 3, max: 3, label: "云端安全并发（防QPS限流）" },
+    fish_cloud:     { mode: "cloud_http",   auto: 3, max: 3, label: "云端安全并发" },
+    volcengine:     { mode: "cloud_http",   auto: 2, max: 3, label: "云端防限流并发" },
+    minimax:        { mode: "cloud_http",   auto: 2, max: 3, label: "云端防限流并发" },
+    elevenlabs:     { mode: "cloud_http",   auto: 2, max: 3, label: "云端严格并发锁适配" }
   };
   var 可用音色池 = 内置14声型.slice();
   var tts网关基址 = "";
   var tts网关上次探时 = 0;
-  var tts缓存 = new Map();
+  var tts缓存 = new Map(), tts缓存上限条数 = 64, tts缓存上限字节 = 28 * 1024 * 1024;
   var tts在途 = new Map();
-  var tts音频元 = null, ttsCtx = null, ttsLowShelf = null, ttsHighShelf = null, ttsGain = null;
-  var tts当前BlobUrl = "", tts发声中 = false, tts播放序号 = 0, tts最近重播项 = null;
+  var tts原生音频元 = null, tts音频元 = null, tts当前音频元 = null, ttsCtx = null, ttsLowShelf = null, ttsHighShelf = null, ttsGain = null;
+  var tts当前BlobUrl = "", tts发声中 = false, tts合成中 = false, tts播放序号 = 0, tts最近重播项 = null;
+  var tts当前Live控制器 = null, tts预载代次 = 0, tts预载运行中 = false, tts屏代次 = 1, tts本轮已流式预热 = new Set();
+  var tts检测推荐并行 = 3, tts显存已探 = false, tts批量接口不支持 = false, tts云端限流降级 = {};
   var tts面板已绑 = false;
+
+  function 是本地语音引擎() {
+    var p = String(语音配置.provider || "");
+    var u = String(语音配置.baseUrl || "");
+    return ["qwen_local", "gptsovits", "fish_local", "indextts_local", "voicevox_local"].indexOf(p) >= 0 ||
+      /^https?:\/\/(?:127\.0\.0\.1|localhost|192\.168\.|10\.|172\.(?:1[6-9]|2\d|3[01])\.)/i.test(u);
+  }
+  function 取当前并行策略() {
+    var p = String(语音配置.provider || "qwen_local");
+    var 表项 = 平台并行策略表[p] || 平台并行策略表.qwen_local;
+    if (p !== "qwen_local" && 是本地语音引擎()) {
+      return { mode: "local_serial", auto: 1, max: 1, label: 表项.mode === "local_serial" ? 表项.label : "局域网单卡安全串行" };
+    }
+    if (tts云端限流降级[p]) {
+      return { mode: 表项.mode, auto: 1, max: 1, label: "触发429限流已自动降为1路" };
+    }
+    return 表项;
+  }
+  function 解析有效并行数() {
+    var 策 = 取当前并行策略();
+    var 设 = String(语音配置.batchSize || "auto");
+    if (设 !== "auto") {
+      var n = Math.floor(Number(设));
+      if (n >= 1 && n <= 6) return Math.max(1, Math.min(策.max, n));
+    }
+    if (策.mode === "gpu_batch") return Math.max(1, Math.min(策.max, tts检测推荐并行 || 策.auto));
+    return Math.max(1, Math.min(策.max, 策.auto));
+  }
+  function 同步并行档位UI() {
+    var sel = $("f-tts-batch"), hint = $("f-tts-batch-hint");
+    var 策 = 取当前并行策略(), 效 = 解析有效并行数();
+    if (sel) {
+      for (var i = 0; i < sel.options.length; i++) {
+        var opt = sel.options[i];
+        if (opt.value === "auto") {
+          var 自动数 = 策.mode === "gpu_batch" ? Math.max(1, Math.min(策.max, tts检测推荐并行 || 策.auto)) : 策.auto;
+          opt.textContent = "自动（当前推荐 " + 自动数 + (策.mode === "cloud_http" ? " 路" : " 句") + "）";
+        } else {
+          var v = Math.floor(Number(opt.value));
+          opt.disabled = v > 策.max;
+        }
+      }
+    }
+    if (hint) {
+      hint.textContent = "生效：" + 策.label + " × " + 效 + (策.mode === "cloud_http" ? "路" : "句");
+    }
+  }
+  async function 自动探测本机显存档位() {
+    if (tts显存已探 || !是本地语音引擎()) { 同步并行档位UI(); return; }
+    tts显存已探 = true;
+    try {
+      var 网关 = await 探测TTS网关();
+      if (网关) {
+        var r = await fetch(网关 + "/scan-local", { signal: AbortSignal.timeout ? AbortSignal.timeout(1200) : undefined });
+        if (r.ok) {
+          var j = await r.json();
+          var 匹 = (j && Array.isArray(j.services)) ? j.services.find(function (s) { return s && s.online && s.provider === 语音配置.provider; }) : (j && j.recommended);
+          if (匹 && Number(匹.recommendedBatch) >= 1) {
+            tts检测推荐并行 = Math.min(6, Math.max(1, Number(匹.recommendedBatch)));
+            同步并行档位UI();
+            return;
+          }
+        }
+      }
+      if (语音配置.provider === "qwen_local") {
+        var 基 = String(语音配置.baseUrl || "http://127.0.0.1:8088").replace(/\/+$/, "");
+        var r2 = await fetch(基 + "/health", { signal: AbortSignal.timeout ? AbortSignal.timeout(900) : undefined });
+        if (r2.ok) {
+          var j2 = await r2.json();
+          if (Number(j2 && j2.recommended_batch) >= 1) {
+            tts检测推荐并行 = Math.min(6, Math.max(1, Number(j2.recommended_batch)));
+          } else if (Number(j2 && j2.vram_total_mb) > 0) {
+            var mb = Number(j2.vram_total_mb);
+            tts检测推荐并行 = mb < 6800 ? 1 : (mb < 7600 ? 2 : (mb < 11000 ? 3 : (mb < 15500 ? 4 : 6)));
+          }
+        }
+      }
+    } catch (eProbe) {}
+    同步并行档位UI();
+  }
 
   function tts卡存储键() {
     var id = String((作品标识 && (作品标识.作品id || 作品标识.作品ID)) || 工程名 || "galgame").trim();
@@ -14272,6 +14790,12 @@ function 挂Galgame() {
         if (typeof (作者默认.speakProtagonist != null ? 作者默认.speakProtagonist : 作者默认.主角配音) === "boolean") {
           语音配置.speakProtagonist = !!(作者默认.speakProtagonist != null ? 作者默认.speakProtagonist : 作者默认.主角配音);
         }
+        if (typeof (作者默认.speakNarrator != null ? 作者默认.speakNarrator : 作者默认.旁白配音) === "boolean") {
+          语音配置.speakNarrator = !!(作者默认.speakNarrator != null ? 作者默认.speakNarrator : 作者默认.旁白配音);
+        }
+        if (typeof 作者默认.narratorVoice === "string" && 作者默认.narratorVoice.trim()) {
+          语音配置.narratorVoice = 作者默认.narratorVoice.trim();
+        }
       }
     } catch (e0) {}
     try {
@@ -14281,6 +14805,7 @@ function 挂Galgame() {
         if (全局.baseUrl) 语音配置.baseUrl = String(全局.baseUrl);
         if (全局.apiKey !== undefined) 语音配置.apiKey = String(全局.apiKey);
         if (全局.lang) 语音配置.lang = String(全局.lang);
+        if (全局.batchSize) 语音配置.batchSize = String(全局.batchSize);
       }
     } catch (e) {}
     try {
@@ -14288,6 +14813,9 @@ function 挂Galgame() {
       if (本卡 && typeof 本卡 === "object") {
         if (typeof 本卡.enabled === "boolean") 语音配置.enabled = 本卡.enabled;
         if (typeof 本卡.speakProtagonist === "boolean") 语音配置.speakProtagonist = 本卡.speakProtagonist;
+        if (typeof 本卡.speakNarrator === "boolean") 语音配置.speakNarrator = 本卡.speakNarrator;
+        if (typeof 本卡.narratorVoice === "string" && 本卡.narratorVoice) 语音配置.narratorVoice = String(本卡.narratorVoice);
+        if (本卡.batchSize) 语音配置.batchSize = String(本卡.batchSize);
         if (本卡.provider) 语音配置.provider = String(本卡.provider);
         if (本卡.baseUrl) 语音配置.baseUrl = String(本卡.baseUrl);
         if (本卡.lang) 语音配置.lang = String(本卡.lang);
@@ -14301,14 +14829,18 @@ function 挂Galgame() {
         provider: 语音配置.provider,
         baseUrl: 语音配置.baseUrl,
         apiKey: 语音配置.apiKey,
-        lang: 语音配置.lang
+        lang: 语音配置.lang,
+        batchSize: 语音配置.batchSize || "auto"
       }));
       localStorage.setItem(tts卡存储键(), JSON.stringify({
         enabled: 语音配置.enabled,
         provider: 语音配置.provider,
         baseUrl: 语音配置.baseUrl,
         lang: 语音配置.lang,
+        batchSize: 语音配置.batchSize || "auto",
         speakProtagonist: 语音配置.speakProtagonist,
+        speakNarrator: 语音配置.speakNarrator,
+        narratorVoice: 语音配置.narratorVoice,
         bindings: 语音配置.bindings
       }));
     } catch (e) {}
@@ -14436,7 +14968,32 @@ function 挂Galgame() {
   }
   function selectedSpeed(v) { return Number(v && (v.playback_speed || v.speed)) || 1.0; }
 
+  function 取旁白声线绑定() {
+    var 模式 = String(语音配置.narratorVoice || "protag_male");
+    if (模式 === "protag_male") {
+      var 姓名框 = $("f-name");
+      var 主角候选 = [变量 && 变量.姓名, 变量 && 变量.扮演角色, 变量 && 变量.主角_名, 变量 && 变量.玩家身份, 姓名框 && 姓名框.value];
+      for (var i = 0; i < 主角候选.length; i++) {
+        var 主名 = String(主角候选[i] || "").trim();
+        if (主名 && ((语音配置.bindings && 语音配置.bindings[主名]) || (清单 && 清单.voiceCards && 清单.voiceCards[主名]))) {
+          var 主绑 = 确保人物声线绑定(主名);
+          return {
+            voiceId: 主绑.voiceId || "M01_dry_cynical_boy",
+            gender: 主绑.gender || "男",
+            brief: "平实自然的视角独白与旁白",
+            speed: Number(主绑.speed) || 0.96,
+            eq: Number(主绑.eq) || 0
+          };
+        }
+      }
+      return { voiceId: "M01_dry_cynical_boy", gender: "男", brief: "平实克制的男主内心独白与旁白", speed: 0.96, eq: 0 };
+    }
+    var 预设 = 可用音色池.find(function (v) { return v.id === 模式; }) || 内置14声型.find(function (v) { return v.id === 模式; }) || 内置14声型[12];
+    return { voiceId: 预设.id, gender: 预设.gender || "男", brief: "沉稳温和的剧情旁白叙述", speed: selectedSpeed(预设) || 1.0, eq: 0 };
+  }
+
   function 确保人物声线绑定(名) {
+    if (名 === "__narrator__") return 取旁白声线绑定();
     if (语音配置.bindings[名] && 语音配置.bindings[名].voiceId) return 语音配置.bindings[名];
     var vc = ((清单 && 清单.voiceCards) || {})[名] || {};
     var g = (vc.gender === "男" || vc.gender === "女") ? vc.gender : 前端猜性别(名, vc.brief || "");
@@ -14463,8 +15020,19 @@ function 挂Galgame() {
     return false;
   }
 
-  /* WebAudio 硬件保音高 + 双搁架滤波器（250Hz 低频厚度 + 3800Hz 高频清脆度） */
-  function 确保TTS音频图(是跨域外链) {
+  /* 默认 eq === 0 时直出原生 <audio>（免受 WebView/Electron AudioContext 挂起导致静音）；
+     仅当玩家显式调节清脆度 EQ (!== 0) 时才切到 WebAudio 双搁架滤波器节点 */
+  function 确保原生TTS音频元(是跨域外链) {
+    if (!tts原生音频元) tts原生音频元 = new Audio();
+    try {
+      if (是跨域外链) tts原生音频元.crossOrigin = "anonymous";
+      else tts原生音频元.removeAttribute("crossorigin");
+    } catch (eCO0) {}
+    tts原生音频元.volume = Math.max(0, Math.min(1, 频道音量("voice")));
+    return tts原生音频元;
+  }
+  function 确保TTS音频图(是跨域外链, 需要滤波) {
+    if (!需要滤波) return 确保原生TTS音频元(是跨域外链);
     if (!tts音频元) {
       tts音频元 = new Audio();
     }
@@ -14498,10 +15066,11 @@ function 挂Galgame() {
       ttsCtx.resume().catch(function () {});
     }
     同步实时语音增益();
-    return tts音频元;
+    return (ttsCtx && ttsCtx.state !== "closed") ? tts音频元 : 确保原生TTS音频元(是跨域外链);
   }
   function 同步实时语音增益() {
     var vol = Math.max(0, Math.min(1, 频道音量("voice")));
+    if (tts原生音频元) tts原生音频元.volume = vol;
     if (ttsGain && ttsCtx) {
       ttsGain.gain.value = vol;
       if (tts音频元) tts音频元.volume = 1;
@@ -14509,38 +15078,108 @@ function 挂Galgame() {
       tts音频元.volume = vol;
     }
   }
-  function 应用实时声线滤波(bind) {
+  function 应用实时声线滤波(bind, 目标音元) {
     var eq = Math.max(-3, Math.min(3, Number(bind && bind.eq) || 0));
     var spd = Math.max(0.88, Math.min(1.22, Number(bind && bind.speed) || 1.0));
     if (ttsLowShelf && ttsHighShelf) {
       ttsLowShelf.gain.value = -1.2 * eq;
       ttsHighShelf.gain.value = 1.8 * eq;
     }
-    if (tts音频元) {
+    var 音 = 目标音元 || tts当前音频元 || tts原生音频元 || tts音频元;
+    if (音) {
       try {
-        tts音频元.preservesPitch = true;
-        tts音频元.webkitPreservesPitch = true;
-        tts音频元.mozPreservesPitch = true;
+        音.preservesPitch = true;
+        音.webkitPreservesPitch = true;
+        音.mozPreservesPitch = true;
       } catch (e) {}
       var 原生调速 = ["gptsovits", "siliconflow", "minimax", "volcengine", "elevenlabs", "openai_compat", "voicevox_local"].indexOf(语音配置.provider) >= 0;
-      tts音频元.playbackRate = 原生调速 ? 1.0 : spd;
+      音.playbackRate = 原生调速 ? 1.0 : spd;
     }
   }
-  function 语音正在发声() { return !!tts发声中; }
+  function 更新语音按钮态(态) {
+    var vb = $("dlgvoice");
+    if (!vb) return;
+    if (态 === "hide") {
+      vb.className = "dlgvoice hide";
+      vb.textContent = "🔊";
+      return;
+    }
+    vb.classList.remove("hide", "loading", "speaking");
+    if (态 === "loading") {
+      vb.classList.add("loading");
+      vb.textContent = "⏳";
+      vb.title = "正在合成语音…（点击可重新请求）";
+    } else if (态 === "speaking") {
+      vb.classList.add("speaking");
+      vb.textContent = "🔊";
+      vb.title = "正在播放语音（点击可重播）";
+    } else {
+      vb.textContent = "🔊";
+      vb.title = "重播当前台词语音";
+    }
+  }
+  function 语音正在发声() { return !!(tts发声中 || tts合成中); }
+  function 取消后台预取(保留键) {
+    tts预载代次++;
+    tts在途.forEach(function (项, 键) {
+      if (项 && 项.priority === "prefetch" && !项.promoted && 键 !== 保留键) {
+        try { if (项.ac) 项.ac.abort(); } catch (eA) {}
+        tts在途.delete(键);
+      }
+    });
+  }
   function 停止当前台词语音() {
     tts播放序号++;
     var 曾发声 = tts发声中;
     tts发声中 = false;
-    if (tts音频元) {
-      try { tts音频元.pause(); tts音频元.currentTime = 0; } catch (e) {}
+    tts合成中 = false;
+    if (tts当前Live控制器) {
+      try { tts当前Live控制器.abort(); } catch (eAb) {}
+      tts当前Live控制器 = null;
     }
+    [tts当前音频元, tts原生音频元, tts音频元].forEach(function (a) {
+      if (a) { try { a.onended = null; a.onerror = null; a.pause(); a.currentTime = 0; } catch (e) {} }
+    });
+    tts当前音频元 = null;
     if (tts当前BlobUrl) {
       try { URL.revokeObjectURL(tts当前BlobUrl); } catch (e2) {}
       tts当前BlobUrl = "";
     }
     var vb = $("dlgvoice");
-    if (vb) vb.classList.remove("speaking");
+    if (vb && !vb.classList.contains("hide")) 更新语音按钮态("idle");
     if (曾发声) 调整页面场景音量();
+  }
+  function tts缓存总字节() {
+    var 总 = 0;
+    tts缓存.forEach(function (包) { if (包 && 包.buf && 包.buf.byteLength) 总 += 包.buf.byteLength; });
+    return 总;
+  }
+  function 修剪语音缓存容量() {
+    while (tts缓存.size > tts缓存上限条数 || (tts缓存.size > 1 && tts缓存总字节() > tts缓存上限字节)) {
+      var 最早键 = tts缓存.keys().next().value;
+      if (最早键 === undefined) break;
+      tts缓存.delete(最早键);
+    }
+  }
+  function 存入语音缓存(键, buf, mime) {
+    if (!键 || !buf) return null;
+    if (tts缓存.has(键)) tts缓存.delete(键);
+    var 包 = { buf: buf, mime: mime || "audio/mpeg", 代: tts屏代次 };
+    tts缓存.set(键, 包);
+    修剪语音缓存容量();
+    return 包;
+  }
+  function 换轮清理语音缓冲() {
+    tts屏代次++;
+    tts本轮已流式预热.clear();
+    停止当前台词语音();
+    取消后台预取("");
+    /* 延迟 3 轮淘汰（保留当前轮 + 最近 3 轮历史录音供 0 等待回看，超出 3 轮或超 64 句/28MB 自动回收） */
+    var 最低保留代 = Math.max(1, tts屏代次 - 3);
+    tts缓存.forEach(function (包, 键) {
+      if (!包 || (包.代 || 0) < 最低保留代) tts缓存.delete(键);
+    });
+    修剪语音缓存容量();
   }
 
   function 清洗前端朗读文(文) {
@@ -14549,10 +15188,29 @@ function 挂Galgame() {
       .replace(/（[^）]{1,24}）/g, "")
       .replace(/\([^)]{1,24}\)/g, "")
       .replace(/【[^】]{1,20}】/g, "")
+      .replace(/^[….\s，,、；;：:~～\-—─]+/, "")
+      .replace(/[—─]{2,}|\.{3,}|…+/g, "，")
+      .replace(/[，,]{2,}/g, "，")
+      .replace(/，+$/, "")
       .replace(/\s+/g, " ")
       .trim();
     if (!/[\u4e00-\u9fff\u3040-\u30ffA-Za-z0-9]/.test(s)) return "";
     return s.slice(0, 500);
+  }
+  /* 整句入槽、句中不拆：每条 <say>/<narrate> 作为一个独立完整音频槽位（避免本地 RTF>1 模型句中拆半导致前半句播完卡顿） */
+  function 拆朗读分句(原文) {
+    var 净 = 清洗前端朗读文(原文);
+    return 净 ? [净] : [];
+  }
+  function 美化TTS错误(err) {
+    var m = String((err && err.message) || err || "");
+    if (!m || (err && err.name === "AbortError") || /aborted|AbortError|TimeoutError|timed?\s*out/i.test(m)) {
+      return "语音合成超时或已切换跳过（请确认本地语音服务在线且显存未卡死）";
+    }
+    if (/Failed to fetch|NetworkError|ECONNREFUSED|Load failed/i.test(m)) {
+      return "无法连接语音服务（请确认本地 8088/9880 服务已启动，或检查云端接口地址）";
+    }
+    return m;
   }
   /* 与 lib-tts-gateway.mjs PRESET_VOICE_MAP 1:1 对齐，确保 PC 网关与安卓/独立端直连音色完全一致 */
   var 直连预设音色表 = {
@@ -14601,14 +15259,40 @@ function 挂Galgame() {
     if (s && !/^[FM]0[1-8]_/.test(s)) return s;
     return 表[gender === "男" ? "M01" : "F02"];
   }
-  async function 请求语音字节(名, 文, mood) {
-    var 净 = 清洗前端朗读文(文);
-    if (!净) return null;
+  function 计算语音缓存键(名, 净, mood) {
     var bind = 确保人物声线绑定(名);
-    var 键 = [语音配置.provider, 语音配置.baseUrl, 语音配置.lang, bind.voiceId, Number(bind.speed || 1).toFixed(2), mood || "", 净].join("|");
-    if (tts缓存.has(键)) return tts缓存.get(键);
-    if (tts在途.has(键)) return tts在途.get(键);
+    return [语音配置.provider, 语音配置.baseUrl, 语音配置.lang, bind.voiceId, Number(bind.speed || 1).toFixed(2), mood || "", 净].join("|");
+  }
+  async function 请求语音字节(名, 文, mood, 选项) {
+    选项 = 选项 || {};
+    var 净 = 选项.已清洗 ? String(文 || "") : 清洗前端朗读文(文);
+    if (!净) return null;
+    var 优先级 = 选项.priority === "prefetch" ? "prefetch" : "live";
+    var bind = 确保人物声线绑定(名);
+    var 键 = 计算语音缓存键(名, 净, mood);
+    if (tts缓存.has(键)) {
+      var 已存 = tts缓存.get(键);
+      if (已存) 已存.代 = tts屏代次;
+      return 已存;
+    }
+    if (tts在途.has(键)) {
+      var 在途项 = tts在途.get(键);
+      if (优先级 === "live" && 在途项) {
+        在途项.promoted = true;
+        if (选项.signal && 在途项.ac) {
+          选项.signal.addEventListener("abort", function () { try { 在途项.ac.abort(); } catch (e) {} }, { once: true });
+        }
+      }
+      return 在途项.promise;
+    }
 
+    var ac = new AbortController();
+    var 超时器 = setTimeout(function () { try { ac.abort(); } catch (e) {} }, 55000);
+    if (选项.signal) {
+      if (选项.signal.aborted) { clearTimeout(超时器); var abErr = new Error("语音请求已取消"); abErr.name = "AbortError"; throw abErr; }
+      选项.signal.addEventListener("abort", function () { try { ac.abort(); } catch (e) {} }, { once: true });
+    }
+    var 记录项 = { promise: null, ac: ac, priority: 优先级, promoted: 优先级 === "live" };
     var 任务 = (async function () {
       var 网关 = await 探测TTS网关();
       var spd = Number(bind.speed) || 1.0;
@@ -14616,21 +15300,23 @@ function 挂Galgame() {
         provider: 语音配置.provider,
         baseUrl: 语音配置.baseUrl,
         apiKey: 语音配置.apiKey,
-        who: 名,
+        who: 名 === "__narrator__" ? "旁白" : 名,
         text: 净,
         mood: mood || "平静",
         voiceId: bind.voiceId,
         gender: bind.gender,
         brief: bind.brief || "",
         speed: spd,
-        lang: 语音配置.lang || "auto"
+        lang: 语音配置.lang || "auto",
+        priority: 优先级
       };
       var r, buf, mime = "audio/mpeg";
       if (网关) {
         r = await fetch(网关 + "/speech", {
           method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(载荷)
+          headers: { "content-type": "application/json", "x-tts-priority": 优先级 },
+          body: JSON.stringify(载荷),
+          signal: ac.signal
         });
       } else {
         /* 安卓端 / 无本地网关独立运行时，浏览器按平台协议直连云端或局域网语音引擎 */
@@ -14638,12 +15324,14 @@ function 挂Galgame() {
         var 基 = String(语音配置.baseUrl || 平台默认地址表[prov] || "http://127.0.0.1:8088").replace(/\/+$/, "");
         var spk = 解析直连音色(prov, bind.voiceId, bind.gender);
         var 头 = { "content-type": "application/json" };
+        if (是本地语音引擎()) 头["x-tts-priority"] = 优先级;
         if (prov === "minimax") {
           if (语音配置.apiKey) 头.authorization = "Bearer " + 语音配置.apiKey;
           var mmUrl = 基.endsWith("/t2a_v2") ? 基 : (基.endsWith("/v1") ? (基 + "/t2a_v2") : (基 + "/v1/t2a_v2"));
           r = await fetch(mmUrl, {
             method: "POST",
             headers: 头,
+            signal: ac.signal,
             body: JSON.stringify({
               model: "speech-02-turbo",
               text: 净,
@@ -14666,6 +15354,7 @@ function 挂Galgame() {
           r = await fetch(blUrl, {
             method: "POST",
             headers: 头,
+            signal: ac.signal,
             body: JSON.stringify({ model: "qwen3-tts-flash", input: { text: 净, voice: spk } })
           });
           if (r && r.ok) {
@@ -14678,7 +15367,7 @@ function 挂Galgame() {
               buf = bu8.buffer;
               mime = "audio/wav";
             } else if (blAud.url) {
-              var ar = await fetch(blAud.url);
+              var ar = await fetch(blAud.url, { signal: ac.signal });
               if (!ar.ok) throw new Error("百炼音频下载失败 HTTP " + ar.status);
               buf = await ar.arrayBuffer();
               mime = ar.headers.get("content-type") || "audio/wav";
@@ -14696,6 +15385,7 @@ function 挂Galgame() {
             r = await fetch(vcUrl, {
               method: "POST",
               headers: 头,
+              signal: ac.signal,
               body: JSON.stringify({
                 app: { appid: vAppid || "default", token: vToken, cluster: "volcano_tts" },
                 user: { uid: "eleckoi-galgame-player" },
@@ -14704,6 +15394,7 @@ function 挂Galgame() {
               })
             });
           } catch (eVolc) {
+            if (ac.signal.aborted) throw eVolc;
             throw new Error("火山豆包浏览器跨域受限，请安装/开启制卡器插件网关代理，或改选支持直连的硅基流动 / MiniMax / OpenAI 兼容接口");
           }
           if (r && r.ok) {
@@ -14719,6 +15410,7 @@ function 挂Galgame() {
           r = await fetch(基 + "/text-to-speech/" + encodeURIComponent(spk), {
             method: "POST",
             headers: 头,
+            signal: ac.signal,
             body: JSON.stringify({
               text: 净,
               model_id: "eleven_flash_v2_5",
@@ -14732,6 +15424,7 @@ function 挂Galgame() {
           r = await fetch(基.endsWith("/tts") ? 基 : (基.indexOf("/v1") >= 0 ? (基 + "/tts") : (基 + "/v1/tts")), {
             method: "POST",
             headers: 头,
+            signal: ac.signal,
             body: JSON.stringify(fishBody)
           });
         } else {
@@ -14742,120 +15435,595 @@ function 挂Galgame() {
           r = await fetch(直址, {
             method: "POST",
             headers: 头,
+            signal: ac.signal,
             body: JSON.stringify({ input: 净, model: 模型名, voice: spk, language: 语言名, mood: mood || "平静", speed: spd, response_format: "mp3" })
           });
         }
       }
       if (!r || !r.ok) {
+        var 状态码 = r ? r.status : 0;
         var 错文 = r ? (await r.text().catch(function () { return ""; })) : "无法连接语音服务";
-        throw new Error(错文.slice(0, 140) || ("HTTP " + (r && r.status)));
+        var 限流 = 状态码 === 429 || /HTTP\s*429|too_many_concurrent|rate[_\s-]*limit|Throttling|1002|1039|3003|并发|限流|频繁/i.test(错文);
+        if (限流 && !是本地语音引擎() && !选项._retried429 && !ac.signal.aborted) {
+          tts云端限流降级[语音配置.provider || "qwen_local"] = 1;
+          同步并行档位UI();
+          await new Promise(function (res, rej) {
+            var t429 = setTimeout(res, 820);
+            ac.signal.addEventListener("abort", function () { clearTimeout(t429); var eAb = new Error("语音请求已取消"); eAb.name = "AbortError"; rej(eAb); }, { once: true });
+          });
+          tts在途.delete(键);
+          return 请求语音字节(名, 净, mood, { priority: 优先级, signal: 选项.signal, 已清洗: true, _retried429: true });
+        }
+        throw new Error(错文.slice(0, 140) || ("HTTP " + 状态码));
       }
       if (!buf) {
         buf = await r.arrayBuffer();
         mime = r.headers.get("content-type") || "audio/mpeg";
       }
-      var 包 = { buf: buf, mime: mime };
-      if (tts缓存.size >= 32) tts缓存.delete(tts缓存.keys().next().value);
-      tts缓存.set(键, 包);
-      return 包;
+      return 存入语音缓存(键, buf, mime);
     })().finally(function () {
-      tts在途.delete(键);
+      clearTimeout(超时器);
+      if (tts在途.get(键) === 记录项) tts在途.delete(键);
     });
-    tts在途.set(键, 任务);
+    记录项.promise = 任务;
+    tts在途.set(键, 记录项);
     return 任务;
   }
 
-  async function 播放合成语音(名, 文, mood, 静默失败) {
-    停止当前台词语音();
-    var 本次号 = ++tts播放序号;
-    var bind = 确保人物声线绑定(名);
-    /* 在 await 网络请求前同步解锁 AudioContext，避免移动端/WebView 用户手势窗口过期导致静音 */
-    var 音 = 确保TTS音频图(false);
+  function 解析台词行发声目标(行) {
+    if (!行) return null;
+    if (行.种 === "say") {
+      var 谁 = 行.玩家代言 ? 玩家署名() : 归一玩家署名(行.who);
+      if (!谁) return null;
+      var 是主角 = !!(行.玩家代言 || 是当前主角名(谁));
+      if (是主角 && !语音配置.speakProtagonist) return null;
+      return { who: 谁, text: 行.文, mood: 行.mood || "平静", isNarrator: false };
+    }
+    if ((行.种 === "narrate" || 行.种 === "旁白" || 行.种 === "正文") && 语音配置.speakNarrator) {
+      return { who: "__narrator__", text: 行.文, mood: "平静", isNarrator: true };
+    }
+    return null;
+  }
+
+  /* 多角色整句 GPU Batch 批预合成：一次并行算出 2~6 句完整独立音频直接填入对应槽位（404/405 自动回退单句） */
+  async function 请求批量语音字节(块项们) {
+    var 待发 = (Array.isArray(块项们) ? 块项们 : []).filter(function (x) { return x && x.句 && !tts缓存.has(x.键) && !tts在途.has(x.键); });
+    if (!待发.length) return;
+    if (待发.length === 1 || (tts批量接口不支持 && !tts网关基址)) {
+      for (var s = 0; s < 待发.length; s++) {
+        await 请求语音字节(待发[s].who, 待发[s].句, 待发[s].mood, { priority: "prefetch", 已清洗: true });
+      }
+      return;
+    }
+    var ac = new AbortController();
+    var 超时器 = setTimeout(function () { try { ac.abort(); } catch (e) {} }, 75000);
+    var 批任务 = (async function () {
+      var 网关 = await 探测TTS网关();
+      var r = null, j = null;
+      if (网关) {
+        var 载荷 = {
+          provider: 语音配置.provider,
+          baseUrl: 语音配置.baseUrl,
+          apiKey: 语音配置.apiKey,
+          lang: 语音配置.lang || "auto",
+          maxConcurrency: 解析有效并行数(),
+          items: 待发.map(function (项) {
+            var bind = 确保人物声线绑定(项.who);
+            return {
+              who: 项.who === "__narrator__" ? "旁白" : 项.who,
+              text: 项.句,
+              mood: 项.mood || "平静",
+              voiceId: bind.voiceId,
+              gender: bind.gender,
+              brief: bind.brief || "",
+              speed: Number(bind.speed) || 1.0
+            };
+          })
+        };
+        r = await fetch(网关 + "/speech-batch", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-tts-priority": "prefetch" },
+          body: JSON.stringify(载荷),
+          signal: ac.signal
+        });
+      } else if (语音配置.provider === "qwen_local" && !tts批量接口不支持) {
+        var 基 = String(语音配置.baseUrl || "http://127.0.0.1:8088").replace(/\/+$/, "");
+        var 语言名 = 语音配置.lang === "ja" ? "Japanese" : (语音配置.lang === "en" ? "English" : (语音配置.lang === "zh" ? "Chinese" : "Auto"));
+        r = await fetch(基 + "/v1/audio/speech_batch", {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-tts-priority": "prefetch" },
+          body: JSON.stringify({
+            model: "qwen3-tts-1.7b-base",
+            items: 待发.map(function (项) {
+              var bind = 确保人物声线绑定(项.who);
+              return { voice: bind.voiceId, input: 项.句, language: 语言名, mood: 项.mood || "平静" };
+            })
+          }),
+          signal: ac.signal
+        });
+      } else {
+        return "fallback";
+      }
+      if (r && (r.status === 404 || r.status === 405)) {
+        tts批量接口不支持 = true;
+        return "fallback";
+      }
+      if (!r || !r.ok) {
+        var 错 = r ? (await r.text().catch(function () { return ""; })) : "批量语音连接失败";
+        throw new Error(错.slice(0, 120) || ("HTTP " + (r && r.status)));
+      }
+      j = await r.json();
+      var 列 = (j && Array.isArray(j.items)) ? j.items : [];
+      for (var i = 0; i < 列.length; i++) {
+        var 回 = 列[i];
+        var 原项 = 待发[Number.isInteger(回 && 回.index) ? 回.index : i];
+        if (!原项 || !回 || !回.audio_b64) continue;
+        var bin = atob(回.audio_b64);
+        var u8 = new Uint8Array(bin.length);
+        for (var b = 0; b < bin.length; b++) u8[b] = bin.charCodeAt(b);
+        存入语音缓存(原项.键, u8.buffer, 回.mime || "audio/wav");
+      }
+      return "ok";
+    })();
+    var 占位 = { promise: 批任务.then(function () { return null; }), ac: ac, priority: "prefetch", promoted: false, isBatch: true };
+    for (var k = 0; k < 待发.length; k++) tts在途.set(待发[k].键, 占位);
     try {
-      var 包 = await 请求语音字节(名, 文, mood);
-      if (!包 || 本次号 !== tts播放序号) return;
-      音 = 确保TTS音频图(false);
-      应用实时声线滤波(bind);
-      tts当前BlobUrl = URL.createObjectURL(new Blob([包.buf], { type: 包.mime }));
-      音.src = tts当前BlobUrl;
-      tts发声中 = true;
-      var vb = $("dlgvoice");
-      if (vb) { vb.classList.remove("hide"); vb.classList.add("speaking"); }
-      调整页面场景音量();
-      音.onended = function () {
-        if (本次号 !== tts播放序号) return;
-        tts发声中 = false;
-        if (vb) vb.classList.remove("speaking");
+      var 态 = await 批任务;
+      if (态 === "fallback" && !ac.signal.aborted) {
+        for (var f = 0; f < 待发.length; f++) {
+          if (tts在途.get(待发[f].键) === 占位) tts在途.delete(待发[f].键);
+        }
+        for (var m = 0; m < 待发.length; m++) {
+          if (ac.signal.aborted) break;
+          await 请求语音字节(待发[m].who, 待发[m].句, 待发[m].mood, { priority: "prefetch", 已清洗: true });
+        }
+      }
+    } finally {
+      clearTimeout(超时器);
+      for (var d = 0; d < 待发.length; d++) {
+        if (tts在途.get(待发[d].键) === 占位) tts在途.delete(待发[d].键);
+      }
+    }
+  }
+
+  /* 通用定槽并行预载执行器（正常推进与历史回看整轮补配音共用同一套 12 平台并行/串行/限流规则） */
+  function 调度列表语音预载(待载, 若运行中则保持, 完成回调) {
+    if (!语音配置.enabled || Number(设置.音量语音) <= 0) return;
+    if (若运行中则保持 && tts预载运行中) return;
+    if (!Array.isArray(待载) || !待载.length) return;
+    void 自动探测本机显存档位();
+    var 本代 = ++tts预载代次;
+    var 策 = 取当前并行策略();
+    var 并行数 = 解析有效并行数();
+    if (策.mode !== "cloud_http") {
+      tts预载运行中 = true;
+      void (async function () {
+        try {
+          var 游标 = 0;
+          while (游标 < 待载.length) {
+            if (本代 !== tts预载代次 || !语音配置.enabled || Number(设置.音量语音) <= 0) return;
+            if (tts合成中) {
+              await new Promise(function (r) { setTimeout(r, 150); });
+              continue;
+            }
+            var 锅大小 = 策.mode === "gpu_batch" ? Math.max(1, Math.min(6, 解析有效并行数())) : 1;
+            var 本锅 = [];
+            while (游标 < 待载.length && 本锅.length < 锅大小) {
+              var 候 = 待载[游标++];
+              if (候 && !tts缓存.has(候.键)) 本锅.push(候);
+            }
+            if (!本锅.length) continue;
+            try {
+              if (本锅.length >= 2 && 策.mode === "gpu_batch") {
+                await 请求批量语音字节(本锅);
+              } else {
+                for (var s = 0; s < 本锅.length; s++) {
+                  if (本代 !== tts预载代次 || tts合成中) break;
+                  await 请求语音字节(本锅[s].who, 本锅[s].句, 本锅[s].mood, { priority: "prefetch", 已清洗: true });
+                }
+              }
+              if (typeof 完成回调 === "function" && 本代 === tts预载代次) { try { 完成回调(); } catch (eCb0) {} }
+            } catch (eBatch) {
+              if (本代 !== tts预载代次) return;
+            }
+          }
+        } finally {
+          if (本代 === tts预载代次) tts预载运行中 = false;
+        }
+      })();
+      return;
+    }
+    /* 云端引擎：按该平台安全并发路数池化拉取，遇 429 自动降为 1 路 */
+    var 云游标 = 0, 路数 = Math.max(1, Math.min(4, 并行数));
+    tts预载运行中 = true;
+    var 工们 = [];
+    for (var w = 0; w < 路数; w++) {
+      工们.push((async function () {
+        while (云游标 < 待载.length) {
+          if (本代 !== tts预载代次 || !语音配置.enabled || Number(设置.音量语音) <= 0) return;
+          var 项 = 待载[云游标++];
+          if (!项 || tts缓存.has(项.键)) continue;
+          try {
+            await 请求语音字节(项.who, 项.句, 项.mood, { priority: "prefetch", 已清洗: true });
+            if (typeof 完成回调 === "function" && 本代 === tts预载代次) { try { 完成回调(); } catch (eCb1) {} }
+          } catch (ePre) {
+            if (本代 !== tts预载代次) return;
+          }
+        }
+      })());
+    }
+    Promise.allSettled(工们).then(function () { if (本代 === tts预载代次) tts预载运行中 = false; });
+  }
+
+  /* 全屏定槽并行预载器：本屏所有台词整句定槽，本机按显存档位连续 GPU Batch 填满全屏槽位，云端多路安全并发填满 */
+  function 调度整屏语音预载(当前行队, 起始下标, 若运行中则保持) {
+    if (!语音配置.enabled || Number(设置.音量语音) <= 0) return;
+    if (若运行中则保持 && tts预载运行中) return;
+    var 待载 = [], 已见 = new Set();
+    function 收行(行, 只取首句) {
+      var 目 = 解析台词行发声目标(行);
+      if (!目) return 0;
+      var 句们 = 拆朗读分句(目.text);
+      if (!句们.length) return 0;
+      var 上限 = 只取首句 ? 1 : 句们.length, 加数 = 0;
+      for (var c = 0; c < 上限; c++) {
+        var 键 = 计算语音缓存键(目.who, 句们[c], 目.mood);
+        if (已见.has(键) || tts缓存.has(键)) continue;
+        已见.add(键);
+        待载.push({ who: 目.who, 句: 句们[c], mood: 目.mood, 键: 键 });
+        加数++;
+      }
+      return 加数;
+    }
+    if (Array.isArray(当前行队)) {
+      for (var i = Math.max(0, Number(起始下标) || 0); i < 当前行队.length && 待载.length < 20; i++) {
+        收行(当前行队[i], false);
+      }
+    }
+    if (待载.length < 6 && Array.isArray(队列) && 队列.length > 0 && 队列[0] && 队列[0].正文) {
+      try {
+        var 下屏行 = 读屏台词(队列[0]);
+        var 下屏计 = 0;
+        for (var q = 0; q < 下屏行.length && 下屏计 < 3; q++) {
+          if (收行(下屏行[q], true) > 0) 下屏计++;
+        }
+      } catch (eQ) {}
+    }
+    if (!待载.length) return;
+    调度列表语音预载(待载, 若运行中则保持);
+  }
+
+  /* 历史回看 / 舞台回滚语音查询与「限定在本次 AI 回复范围 [起..区间.止]」的自动补生成预载 */
+  function 查询回看行语音状态(行, 允许手动点播主角) {
+    if (!行 || 行.种 === "选项") return null;
+    var 谁 = "", mood = "平静", 自动读 = false, 可读 = false;
+    if (行.种 === "say") {
+      谁 = 行.玩家代言 ? 玩家署名() : 归一玩家署名(行.谁 != null ? 行.谁 : 行.who);
+      if (!谁) return null;
+      mood = String(行.心情 != null ? 行.心情 : (行.mood || "平静")) || "平静";
+      var 是主角 = !!(行.玩家代言 || 是当前主角名(谁));
+      自动读 = !是主角 || !!语音配置.speakProtagonist;
+      可读 = 自动读 || !!允许手动点播主角;
+    } else if (语音配置.speakNarrator) {
+      谁 = "__narrator__";
+      自动读 = true;
+      可读 = true;
+    }
+    if (!可读) return null;
+    var 净 = 清洗前端朗读文(行.文 || "");
+    if (!净) return null;
+    var 键 = 计算语音缓存键(谁, 净, mood);
+    return { canSpeak: true, autoSpeak: 自动读, cached: tts缓存.has(键), who: 谁, text: 净, mood: mood, key: 键 };
+  }
+  function 收集同次回复待载项(起屏, 起始行下标) {
+    var 区间 = 取同次回复屏区间(起屏);
+    if (区间.止 < 起屏) return [];
+    var 待载 = [], 已见 = new Set();
+    for (var s = 起屏; s <= 区间.止 && 待载.length < 24; s++) {
+      var 行们 = E.回看行(已读屏[s]);
+      var 起k = (s === 起屏) ? Math.max(0, Number(起始行下标) || 0) : 0;
+      for (var k = 起k; k < 行们.length && 待载.length < 24; k++) {
+        var 态 = 查询回看行语音状态(行们[k], false);
+        if (!态 || !态.autoSpeak || 已见.has(态.key) || tts缓存.has(态.key)) continue;
+        已见.add(态.key);
+        待载.push({ who: 态.who, 句: 态.text, mood: 态.mood, 键: 态.key });
+      }
+    }
+    return 待载;
+  }
+  function 刷新回看缓存图标() {
+    if (!历史回看开) return;
+    var 体 = $("backlogbody");
+    if (!体) return;
+    var 钮们 = 体.querySelectorAll('[data-bk-voice="1"]');
+    for (var idx = 0; idx < 钮们.length; idx++) {
+      var b = 钮们[idx];
+      if (b.classList.contains("loading") || b.classList.contains("playing")) continue;
+      var bi = Number(b.getAttribute("data-bk-i")), bk = Number(b.getAttribute("data-bk-k"));
+      var 屏 = 已读屏[bi];
+      if (!屏) continue;
+      var 行 = E.回看行(屏)[bk];
+      var 态 = 查询回看行语音状态(行, true);
+      if (态 && 态.cached && !b.classList.contains("cached")) {
+        b.classList.add("cached");
+        b.textContent = "🔊";
+      }
+    }
+  }
+  function 点播历史回看单句(屏下标, 行下标, 按钮元) {
+    if (!语音配置.enabled || Number(设置.音量语音) <= 0) return;
+    var 屏 = 已读屏[屏下标];
+    if (!屏) return;
+    var 行们 = E.回看行(屏);
+    var 态 = 查询回看行语音状态(行们[行下标], true);
+    if (!态) return;
+    if (按钮元 && 按钮元.classList.contains("playing") && tts发声中) {
+      停止当前台词语音();
+      按钮元.classList.remove("playing");
+      按钮元.textContent = tts缓存.has(态.key) ? "🔊" : "🔈";
+      return;
+    }
+    var 体 = $("backlogbody");
+    if (体) {
+      体.querySelectorAll(".bkvoice.playing,.bkvoice.loading").forEach(function (el) {
+        el.classList.remove("playing", "loading");
+        el.textContent = el.classList.contains("cached") ? "🔊" : "🔈";
+      });
+    }
+    if (按钮元 && !态.cached) { 按钮元.classList.add("loading"); 按钮元.textContent = "⏳"; }
+    播放合成语音(态.who, 态.text, 态.mood, true, function (命中缓存) {
+      if (按钮元) {
+        按钮元.classList.remove("loading");
+        按钮元.classList.add("cached", "playing");
+        按钮元.textContent = "🔊";
+      }
+      var 后续 = 收集同次回复待载项(屏下标, 行下标 + 1);
+      if (后续.length) 调度列表语音预载(后续, !!命中缓存, 刷新回看缓存图标);
+    }).then(function () {
+      if (按钮元) 按钮元.classList.remove("loading", "playing");
+      刷新回看缓存图标();
+    }, function () {
+      if (按钮元) 按钮元.classList.remove("loading", "playing");
+    });
+  }
+  function 连播历史回看整轮(起屏下标, 按钮元) {
+    var 区间 = 取同次回复屏区间(起屏下标);
+    跳到历史(区间.起 >= 0 ? 区间.起 : 起屏下标, 按钮元 || $("backlogclose"));
+  }
+  function 处理逐句回看换行语音(当前行, 下标, 全部行, 强制朗读) {
+    if (!语音配置.enabled || Number(设置.音量语音) <= 0) return;
+    停止当前台词语音();
+    var 假回看行 = 当前行 && 当前行.isSay
+      ? { 种: "say", 谁: 当前行.character || "", 文: 当前行.text || "", 心情: 当前行.mood || "平静", 玩家代言: !!当前行.playerProxy }
+      : { 种: "旁白", 文: (当前行 && 当前行.text) || "" };
+    var 态 = 查询回看行语音状态(假回看行, !!强制朗读);
+    function 预载本轮剩余(命中) {
+      var 待载 = [], 已见 = new Set();
+      var 列 = Array.isArray(全部行) ? 全部行 : [];
+      for (var r = Math.max(0, Number(下标) + 1); r < 列.length && 待载.length < 24; r++) {
+        var 项 = 列[r];
+        if (!项 || !项.text) continue;
+        var 假 = 项.isSay
+          ? { 种: "say", 谁: 项.character || "", 文: 项.text, 心情: 项.mood || "平静", 玩家代言: !!项.playerProxy }
+          : { 种: "旁白", 文: 项.text };
+        var 候态 = 查询回看行语音状态(假, false);
+        if (!候态 || !候态.autoSpeak || 已见.has(候态.key) || tts缓存.has(候态.key)) continue;
+        已见.add(候态.key);
+        待载.push({ who: 候态.who, 句: 候态.text, mood: 候态.mood, 键: 候态.key });
+      }
+      if (待载.length) 调度列表语音预载(待载, !!命中, 刷新回看缓存图标);
+    }
+    if (!态 || (!强制朗读 && !态.autoSpeak)) {
+      预载本轮剩余(false);
+      return;
+    }
+    播放合成语音(态.who, 态.text, 态.mood, true, function (命中缓存) {
+      预载本轮剩余(命中缓存);
+    });
+    if (取当前并行策略().mode === "cloud_http") 预载本轮剩余(true);
+  }
+  function 结束回看语音会话() {
+    停止当前台词语音();
+    取消后台预取("");
+  }
+  function 触发回滚屏语音(屏下标) {
+    if (!语音配置.enabled || Number(设置.音量语音) <= 0) return;
+    停止当前台词语音();
+    var 屏 = 已读屏[屏下标];
+    if (!屏) return;
+    var 行们 = E.回看行(屏);
+    var 首k = -1, 首态 = null;
+    for (var k = 0; k < 行们.length; k++) {
+      var 态 = 查询回看行语音状态(行们[k], false);
+      if (态 && 态.autoSpeak) { 首k = k; 首态 = 态; break; }
+    }
+    if (!首态) {
+      var 仅后 = 收集同次回复待载项(屏下标, 0);
+      if (仅后.length) 调度列表语音预载(仅后, false);
+      return;
+    }
+    tts最近重播项 = { who: 首态.who, text: 首态.text, mood: 首态.mood };
+    var vb = $("dlgvoice");
+    if (vb) vb.className = "dlgvoice";
+    播放合成语音(首态.who, 首态.text, 首态.mood, true, function (命中缓存) {
+      var 后续 = 收集同次回复待载项(屏下标, 首k + 1);
+      if (后续.length) 调度列表语音预载(后续, !!命中缓存);
+    });
+  }
+
+  /* AI 流式生成期间提前预热本轮首句闭合台词，将大模型生成耗时与语音合成耗时并行重叠 */
+  function 预热流式首句语音(流文本) {
+    if (!语音配置.enabled || Number(设置.音量语音) <= 0 || tts发声中 || tts合成中) return;
+    var 预热上限 = 取当前并行策略().mode === "cloud_http" ? Math.min(2, 解析有效并行数()) : 1;
+    if (tts本轮已流式预热.size >= 预热上限) return;
+    var 文 = String(流文本 || "");
+    var 正则 = /<(say|narrate)\b([^>]*)>([\s\S]*?)<\/\1\s*>/gi, m;
+    while ((m = 正则.exec(文)) !== null) {
+      var 种 = m[1].toLowerCase(), 属 = m[2] || "", 体 = m[3] || "";
+      var 假行;
+      if (种 === "say") {
+        var wm = /who\s*=\s*"([^"]+)"/i.exec(属);
+        var mm = /mood\s*=\s*"([^"]+)"/i.exec(属);
+        var 代言 = wm && wm[1] === "__eleckoi_player__";
+        假行 = { 种: "say", who: 代言 ? "" : (wm ? wm[1] : ""), mood: mm ? mm[1] : "平静", 文: 体, 玩家代言: !!代言 };
+      } else {
+        假行 = { 种: "narrate", 文: 体 };
+      }
+      var 目 = 解析台词行发声目标(假行);
+      if (!目) continue;
+      var 句们 = 拆朗读分句(目.text);
+      if (!句们.length) continue;
+      var 首键 = 计算语音缓存键(目.who, 句们[0], 目.mood);
+      if (tts本轮已流式预热.has(首键)) continue;
+      tts本轮已流式预热.add(首键);
+      请求语音字节(目.who, 句们[0], 目.mood, { priority: "prefetch", 已清洗: true }).catch(function () {});
+      if (tts本轮已流式预热.size >= 预热上限) break;
+    }
+  }
+
+  async function 播放合成语音(名, 文, mood, 静默失败, 播后续载) {
+    停止当前台词语音();
+    var 句们 = 拆朗读分句(文);
+    if (!句们.length) {
+      if (!打字.进行中) 排自动();
+      return;
+    }
+    var bind = 确保人物声线绑定(名);
+    var 首键 = 计算语音缓存键(名, 句们[0], mood);
+    var 已命中缓存 = tts缓存.has(首键);
+    /* 铁律 1：命中内存缓存槽位时，只切喇叭外放、绝不打断后台正在并行跑的下一锅 Batch！
+       铁律 2：仅当玩家跳到了尚未算完的新句时，才 50ms 瞬断后台过期预取锅，优先单算当前这句！ */
+    if (!已命中缓存 && 是本地语音引擎()) {
+      var 在途首 = tts在途.get(首键);
+      取消后台预取(在途首 && !在途首.isBatch ? 首键 : "");
+    }
+    var 本次号 = ++tts播放序号;
+    var liveAC = new AbortController();
+    tts当前Live控制器 = liveAC;
+    var 需滤波 = Math.abs(Number(bind && bind.eq) || 0) > 0.01;
+    var 音 = 确保TTS音频图(false, 需滤波);
+    tts当前音频元 = 音;
+    tts合成中 = !已命中缓存;
+    if (tts合成中) 更新语音按钮态("loading");
+
+    try {
+      for (var idx = 0; idx < 句们.length; idx++) {
+        if (本次号 !== tts播放序号 || liveAC.signal.aborted) return;
+        var 当前句 = 句们[idx];
+        var 当前键 = 计算语音缓存键(名, 当前句, mood);
+        var 本句已缓存 = tts缓存.has(当前键);
+        tts合成中 = !本句已缓存;
+        if (tts合成中 && !tts发声中) 更新语音按钮态("loading");
+        var 包 = null;
+        try {
+          包 = await 请求语音字节(名, 当前句, mood, { priority: "live", signal: liveAC.signal, 已清洗: true });
+        } catch (eFirst) {
+          if (本次号 === tts播放序号 && !liveAC.signal.aborted) {
+            包 = await 请求语音字节(名, 当前句, mood, { priority: "live", signal: liveAC.signal, 已清洗: true });
+          } else throw eFirst;
+        }
+        if (!包 && 本次号 === tts播放序号 && !liveAC.signal.aborted) {
+          包 = await 请求语音字节(名, 当前句, mood, { priority: "live", signal: liveAC.signal, 已清洗: true });
+        }
+        if (!包 || 本次号 !== tts播放序号 || liveAC.signal.aborted) return;
+        tts合成中 = false;
+
+        /* 当前句开始播放：若刚才命中缓存且后台锅已在跑，保持原锅继续；否则立即从下一句启动整屏 Batch 预载 */
+        if (idx + 1 < 句们.length) {
+          请求语音字节(名, 句们[idx + 1], mood, { priority: "prefetch", 已清洗: true }).catch(function () {});
+        } else if (typeof 播后续载 === "function") {
+          播后续载(本句已缓存);
+        }
+
+        if (tts当前BlobUrl) {
+          try { URL.revokeObjectURL(tts当前BlobUrl); } catch (eRev) {}
+          tts当前BlobUrl = "";
+        }
+        音 = 确保TTS音频图(false, Math.abs(Number(bind && bind.eq) || 0) > 0.01);
+        tts当前音频元 = 音;
+        应用实时声线滤波(bind, 音);
+        tts当前BlobUrl = URL.createObjectURL(new Blob([包.buf], { type: 包.mime }));
+        音.src = tts当前BlobUrl;
+        tts发声中 = true;
+        更新语音按钮态("speaking");
         调整页面场景音量();
-        排自动();
-      };
-      音.onerror = function () {
-        if (本次号 !== tts播放序号) return;
-        tts发声中 = false;
-        if (vb) vb.classList.remove("speaking");
-        调整页面场景音量();
-      };
-      await 音.play();
-    } catch (err) {
+
+        await new Promise(function (resolve, reject) {
+          音.onended = function () { resolve(); };
+          音.onerror = function () { reject(new Error("音频解码或播放失败")); };
+          var p = 音.play();
+          if (p && p.catch) p.catch(reject);
+        });
+      }
+      if (本次号 !== tts播放序号) return;
       tts发声中 = false;
+      tts合成中 = false;
+      if (tts当前BlobUrl) {
+        try { URL.revokeObjectURL(tts当前BlobUrl); } catch (eEndRev) {}
+        tts当前BlobUrl = "";
+      }
+      更新语音按钮态("idle");
       调整页面场景音量();
-      if (!静默失败) throw err;
+      if (!打字.进行中) 排自动(true);
+    } catch (err) {
+      if (本次号 !== tts播放序号) return;
+      tts发声中 = false;
+      tts合成中 = false;
+      更新语音按钮态("idle");
+      调整页面场景音量();
+      if (!打字.进行中) 排自动();
+      if (!静默失败) throw new Error(美化TTS错误(err));
+    } finally {
+      if (tts当前Live控制器 === liveAC) tts当前Live控制器 = null;
     }
   }
 
   function 触发台词语音(行, 当前行队, 下标) {
     停止当前台词语音();
     var vb = $("dlgvoice");
-    if (!行 || 行.种 !== "say") {
+    if (!行) {
       tts最近重播项 = null;
-      if (vb) vb.className = "dlgvoice hide";
+      更新语音按钮态("hide");
       return;
     }
     /* Phase 1：静态预置配音优先 */
     var 静态键 = 行.voice || "";
-    if (静态键 && 清单 && 清单.audio && 清单.audio.voice && 清单.audio.voice[静态键]) {
+    if (行.种 === "say" && 静态键 && 清单 && 清单.audio && 清单.audio.voice && 清单.audio.voice[静态键]) {
       var 静态路 = 素材路("audio", "voice:" + 静态键);
       if (静态路) {
         var 静态序号 = ++tts播放序号;
-        var 音 = 确保TTS音频图(false);
-        tts音频元.playbackRate = 1.0;
-        if (ttsLowShelf && ttsHighShelf) { ttsLowShelf.gain.value = 0; ttsHighShelf.gain.value = 0; }
+        var 音 = 确保TTS音频图(false, false);
+        tts当前音频元 = 音;
+        音.playbackRate = 1.0;
         音.src = 静态路;
         tts发声中 = true;
         调整页面场景音量();
-        音.onended = function () { if (静态序号 !== tts播放序号) return; tts发声中 = false; 调整页面场景音量(); 排自动(); };
-        音.onerror = function () { if (静态序号 !== tts播放序号) return; tts发声中 = false; 调整页面场景音量(); };
-        音.play().catch(function () { if (静态序号 !== tts播放序号) return; tts发声中 = false; 调整页面场景音量(); });
+        音.onended = function () { if (静态序号 !== tts播放序号) return; tts发声中 = false; 调整页面场景音量(); if (!打字.进行中) 排自动(true); };
+        音.onerror = function () { if (静态序号 !== tts播放序号) return; tts发声中 = false; 调整页面场景音量(); if (!打字.进行中) 排自动(); };
+        音.play().catch(function () { if (静态序号 !== tts播放序号) return; tts发声中 = false; 调整页面场景音量(); if (!打字.进行中) 排自动(); });
         return;
       }
     }
     if (!语音配置.enabled || Number(设置.音量语音) <= 0) {
-      if (vb) vb.className = "dlgvoice hide";
-      return;
-    }
-    var 谁 = 行.玩家代言 ? 玩家署名() : 归一玩家署名(行.who);
-    if (!谁) { if (vb) vb.className = "dlgvoice hide"; return; }
-    var 是主角 = !!(行.玩家代言 || 是当前主角名(谁));
-    if (是主角 && !语音配置.speakProtagonist) {
       tts最近重播项 = null;
-      if (vb) vb.className = "dlgvoice hide";
+      更新语音按钮态("hide");
       return;
     }
-    tts最近重播项 = { who: 谁, text: 行.文, mood: 行.mood || "平静" };
+    var 目标 = 解析台词行发声目标(行);
+    if (!目标) {
+      /* 当前行不发声（如默认不读旁白或默认不读主角）：趁玩家阅读本行的时间，后台立即顺序预合成后续角色台词！ */
+      tts最近重播项 = null;
+      更新语音按钮态("hide");
+      调度整屏语音预载(当前行队, 下标);
+      return;
+    }
+    tts最近重播项 = { who: 目标.who, text: 目标.text, mood: 目标.mood };
     if (vb) vb.className = "dlgvoice";
-    播放合成语音(谁, 行.文, 行.mood || "平静", true);
-
-    /* 静默预取接下来 2 句对白，点击下一句时 0 延迟瞬发 */
-    if (Array.isArray(当前行队)) {
-      var 预取数 = 0;
-      for (var i = 下标; i < 当前行队.length && 预取数 < 2; i++) {
-        var 下行 = 当前行队[i];
-        if (!下行 || 下行.种 !== "say") continue;
-        var 下谁 = 下行.玩家代言 ? 玩家署名() : 归一玩家署名(下行.who);
-        if (!下谁 || ((下行.玩家代言 || 是当前主角名(下谁)) && !语音配置.speakProtagonist)) continue;
-        预取数++;
-        请求语音字节(下谁, 下行.文, 下行.mood || "平静").catch(function () {});
-      }
+    播放合成语音(目标.who, 目标.text, 目标.mood, true, function (命中缓存) {
+      调度整屏语音预载(当前行队, 下标, !!命中缓存);
+    });
+    if (!是本地语音引擎()) {
+      调度整屏语音预载(当前行队, 下标, true);
     }
   }
 
@@ -14941,8 +16109,8 @@ function 挂Galgame() {
                 var 匹配项 = Array.isArray(内包 && 内包.voices) ? (内包.voices.find(function (x) { return x && x.id === bind.voiceId; }) || {}) : {};
                 var 音频源 = 映射[bind.voiceId] || 匹配项.audioData || 匹配项.mp3_b64 || 匹配项.b64 || "";
                 if (音频源) {
-                  var 音0 = 确保TTS音频图(false);
-                  应用实时声线滤波(bind);
+                  var 音0 = 确保TTS音频图(false, Math.abs(Number(bind && bind.eq) || 0) > 0.01);
+                  应用实时声线滤波(bind, 音0);
                   音0.src = 音频源.indexOf("data:") === 0 ? 音频源 : ("data:audio/mpeg;base64," + 音频源);
                   await 音0.play();
                   if (状) 状.textContent = "♪ 已播放卡内声型母带预览（填妥云端 Key 或连接局域网引擎后即可实时朗读台词）";
@@ -14954,15 +16122,15 @@ function 挂Galgame() {
           var 网关 = await 探测TTS网关(true);
           if (网关 && /^[FM]0[1-8]_/.test(bind.voiceId)) {
             try {
-              var 音 = 确保TTS音频图(true);
-              应用实时声线滤波(bind);
+              var 音 = 确保TTS音频图(true, Math.abs(Number(bind && bind.eq) || 0) > 0.01);
+              应用实时声线滤波(bind, 音);
               音.src = 网关 + "/seed?id=" + encodeURIComponent(bind.voiceId);
               await 音.play();
               if (状) 状.textContent = "♪ 已播放内置声型母带预览（启动语音引擎后即可实时朗读任意台词）";
               return;
             } catch (eSeed) {}
           }
-          if (状) 状.textContent = "✗ 试听未接通（请先启动本地语音服务，或切换云端平台填写 API Key）：" + String((e && e.message) || e);
+          if (状) 状.textContent = "✗ 试听未接通（请先启动本地语音服务，或切换云端平台填写 API Key）：" + 美化TTS错误(e);
         }
       };
 
@@ -15042,16 +16210,29 @@ function 挂Galgame() {
     if ($("f-tts-url")) $("f-tts-url").value = 语音配置.baseUrl || 平台默认地址表[语音配置.provider] || "http://127.0.0.1:8088";
     if ($("f-tts-key")) $("f-tts-key").value = 语音配置.apiKey || "";
     if ($("f-tts-lang")) $("f-tts-lang").value = 语音配置.lang || "auto";
+    if ($("f-tts-batch")) $("f-tts-batch").value = 语音配置.batchSize || "auto";
     if ($("f-tts-protag")) $("f-tts-protag").checked = !!语音配置.speakProtagonist;
+    if ($("f-tts-narrator")) $("f-tts-narrator").checked = !!语音配置.speakNarrator;
+    if ($("f-tts-narrator-voice")) {
+      $("f-tts-narrator-voice").value = 语音配置.narratorVoice || "protag_male";
+      $("f-tts-narrator-voice").disabled = !语音配置.speakNarrator;
+    }
+    void 自动探测本机显存档位();
+    同步并行档位UI();
     一键自动配音色(false);
     渲染角色声线列表();
     更新TTS徽章();
 
     if (tts面板已绑) return;
     tts面板已绑 = true;
-    /* 移动端/WebView 首次点击或按键时若配音已开，被动唤醒 AudioContext */
+    /* 移动端/WebView 首次点击或按键时若配音已开，预热原生音频元与已创建的 AudioContext */
     var 被动唤醒TTS = function () {
-      if (语音配置.enabled) { try { 确保TTS音频图(false); } catch (eU) {} }
+      if (语音配置.enabled) {
+        try {
+          确保原生TTS音频元(false);
+          if (ttsCtx && ttsCtx.state === "suspended") ttsCtx.resume().catch(function () {});
+        } catch (eU) {}
+      }
     };
     document.addEventListener("pointerdown", 被动唤醒TTS, { capture: true, passive: true });
     document.addEventListener("keydown", 被动唤醒TTS, { capture: true, passive: true });
@@ -15098,11 +16279,14 @@ function 挂Galgame() {
         语音配置.provider = this.value;
         语音配置.baseUrl = 平台默认地址表[this.value] || "";
         if ($("f-tts-url")) $("f-tts-url").value = 语音配置.baseUrl;
+        tts显存已探 = false;
+        void 自动探测本机显存档位();
+        同步并行档位UI();
         保存TTS设置();
       };
     }
     if ($("f-tts-url")) {
-      $("f-tts-url").onchange = function () { 语音配置.baseUrl = this.value.trim(); 保存TTS设置(); };
+      $("f-tts-url").onchange = function () { 语音配置.baseUrl = this.value.trim(); 同步并行档位UI(); 保存TTS设置(); };
     }
     if ($("f-tts-key")) {
       $("f-tts-key").onchange = function () { 语音配置.apiKey = this.value.trim(); 保存TTS设置(); };
@@ -15110,8 +16294,21 @@ function 挂Galgame() {
     if ($("f-tts-lang")) {
       $("f-tts-lang").onchange = function () { 语音配置.lang = this.value; 保存TTS设置(); };
     }
+    if ($("f-tts-batch")) {
+      $("f-tts-batch").onchange = function () { 语音配置.batchSize = this.value || "auto"; 同步并行档位UI(); 保存TTS设置(); };
+    }
     if ($("f-tts-protag")) {
       $("f-tts-protag").onchange = function () { 语音配置.speakProtagonist = !!this.checked; 保存TTS设置(); };
+    }
+    if ($("f-tts-narrator")) {
+      $("f-tts-narrator").onchange = function () {
+        语音配置.speakNarrator = !!this.checked;
+        if ($("f-tts-narrator-voice")) $("f-tts-narrator-voice").disabled = !语音配置.speakNarrator;
+        保存TTS设置();
+      };
+    }
+    if ($("f-tts-narrator-voice")) {
+      $("f-tts-narrator-voice").onchange = function () { 语音配置.narratorVoice = this.value || "protag_male"; 保存TTS设置(); };
     }
     if ($("f-tts-help-btn")) {
       $("f-tts-help-btn").onclick = function () {
@@ -15138,10 +16335,13 @@ function 挂Galgame() {
             if (j && j.recommended) {
               语音配置.provider = j.recommended.provider;
               语音配置.baseUrl = j.recommended.baseUrl;
+              if (Number(j.recommended.recommendedBatch) >= 1) tts检测推荐并行 = Math.min(6, Math.max(1, Number(j.recommended.recommendedBatch)));
+              tts显存已探 = true;
               语音配置.enabled = true;
               if ($("f-tts-enable")) $("f-tts-enable").checked = true;
               if ($("f-tts-provider")) $("f-tts-provider").value = 语音配置.provider;
               if ($("f-tts-url")) $("f-tts-url").value = 语音配置.baseUrl;
+              同步并行档位UI();
               保存TTS设置();
               if (状) 状.textContent = "✓ 已自动连上本机 " + j.recommended.name + "（" + j.recommended.detail + "）并开启配音！";
               return;
@@ -15153,12 +16353,16 @@ function 挂Galgame() {
         try {
           var r2 = await fetch("http://127.0.0.1:8088/health", { signal: AbortSignal.timeout ? AbortSignal.timeout(900) : undefined });
           if (r2.ok) {
+            var hj = await r2.json().catch(function () { return {}; });
+            if (Number(hj && hj.recommended_batch) >= 1) tts检测推荐并行 = Math.min(6, Math.max(1, Number(hj.recommended_batch)));
+            tts显存已探 = true;
             语音配置.provider = "qwen_local";
             语音配置.baseUrl = "http://127.0.0.1:8088";
             语音配置.enabled = true;
             if ($("f-tts-enable")) $("f-tts-enable").checked = true;
             if ($("f-tts-provider")) $("f-tts-provider").value = "qwen_local";
             if ($("f-tts-url")) $("f-tts-url").value = "http://127.0.0.1:8088";
+            同步并行档位UI();
             保存TTS设置();
             if (状) 状.textContent = "✓ 已直连本机 Qwen3-TTS (8088) 并开启配音！";
             return;
@@ -15212,7 +16416,7 @@ function 挂Galgame() {
           保存TTS设置();
           if (状) 状.textContent = "✓ 语音合成发声正常，已自动开启角色配音！";
         } catch (e) {
-          if (状) 状.textContent = "✗ 连接失败：" + String((e && e.message) || e);
+          if (状) 状.textContent = "✗ 连接失败：" + 美化TTS错误(e);
         }
       };
     }
@@ -17692,6 +18896,7 @@ function 挂Galgame() {
       }
       if (普通模式) { 画HUD(); }
       应用状态栏显隐();
+      同步全屏();
     } catch (e) { }
     刷新玩家主题();
     var 参 = (制.参数 && typeof 制.参数 === "object") ? 制.参数 : 制;
@@ -17997,6 +19202,7 @@ function 挂Galgame() {
   $("bar").addEventListener("click", function (e) {
     var a = e.target && e.target.getAttribute && e.target.getAttribute("data-act");
     if (a === "auto") { if (自动开) 停自动('再点了一下'); else 开自动(); return; }
+    if (a === "fullscreen") { 切全屏(); return; }
     if (自动开) 停自动('打开了面板');
     if (a === "instant") 显完();
     if (a === "hud") $("hud").className = $("hud").className === "min" ? "" : "min";
@@ -18065,7 +19271,7 @@ function 挂Galgame() {
     /* 片头 OP 自己的播放 / 跳过 / 继续都发生在 #st-node-video[data-opening-video] 内，
        这是片头控制，不算“点了一下”游戏；否则点 OP 会把自动播放停掉。 */
     if (t && t.closest && t.closest('#st-node-video[data-opening-video]')) return;
-    if (t && t.closest && t.closest('[data-act="auto"]')) return;
+    if (t && t.closest && t.closest('[data-act="auto"],[data-act="fullscreen"]')) return;
     停自动('你点了一下');
   }, true);
   document.addEventListener("keydown", function (e) {

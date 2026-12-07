@@ -684,15 +684,36 @@ ${预处理}
   return source.slice(0, 声明.init.start) + 新规则 + source.slice(声明.init.end)
 }
 
+function 图有程序关系结算(图) {
+  if (!图 || typeof 图 !== 'object') return false
+  if (图.表白 && Object.keys(图.表白.项 || {}).length > 0) return true
+  if (图.亲密边界?.声明节点?.length > 0) return true
+  const 列表 = [
+    ...(Array.isArray(图.节点) ? 图.节点 : []).flatMap(n => [
+      ...(Array.isArray(n?.关系影响) ? n.关系影响 : []),
+      ...(Array.isArray(n?.结算?.关系影响) ? n.结算.关系影响 : []),
+    ]),
+    ...(Array.isArray(图.连线) ? 图.连线 : []).flatMap(l => [
+      ...(Array.isArray(l?.关系影响) ? l.关系影响 : []),
+      ...(Array.isArray(l?.结果?.关系影响) ? l.结果.关系影响 : []),
+      ...(Array.isArray(l?.结算?.关系影响) ? l.结算.关系影响 : []),
+    ]),
+  ]
+  return 列表.some(e => e && /^(?:好感度|心墙)_/.test(String(e.变量 || '')))
+}
+
 export function 保护Gal关系变量(card, 图) {
   if (!card || !图 || typeof card.variable_config !== 'string') return card
   const 有事件 = Object.keys(图.事件信号定义 || {}).length > 0
+  const 有程序好感 = 有事件 && 图有程序关系结算(图)
   const 名们 = new Set(有事件 ? ['_事件信号运行', '_事件开场ID'] : [])
   if (图.开场标签?.可选?.length) 名们.add('主角_标签')
   for (const 项 of Object.values(图.亲密边界?.事件 || {})) {
     if (项.对象) 名们.add('厌恶_' + 项.对象)
   }
-  for (const r of 有事件 && Array.isArray(图.关系) ? 图.关系 : []) {
+  /* 仅当导图确实配置了程序关系结算（关系影响/表白/亲密边界）时，才把好感与心墙收归 *Gal关系结算 禁模型改写；
+     若作者/AI 导图 0 条关系影响（靠变量补丁推进日常好感），绝不锁死成“前端不结算、AI 也改不动”的死锁。 */
+  for (const r of 有程序好感 && Array.isArray(图.关系) ? 图.关系 : []) {
     const m = /^好感度_(.+)$/.exec(String(r?.变量 || ''))
     if (!m) continue
     名们.add(m[0])

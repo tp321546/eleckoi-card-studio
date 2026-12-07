@@ -359,7 +359,7 @@
     for (let i = 行们.length - 1; i >= 0; i--) {
       const 行 = 行们[i].trimEnd()
       if (!行.trim()) continue
-      if (是回复选项尾行(行) || /^\[\[EV[+-][1-9]\d*\]\][ \t]*$/.test(行)) 有正式尾行 = true
+      if (是回复选项尾行(行) || /^[ \t]*\[(?:\[)?EV[+-][1-9]\d*(?:\])?\][ \t]*$/.test(行)) 有正式尾行 = true
       else if (/^[ \t]*(?:事件信号[：:][^<>\[\]@\r\n]{1,300}|\[\[事件信号[·：:][^<>\[\]@\r\n]{1,300}\]\])$/.test(行)) {
         尾注.add(i)
         if (展示 && 行.trimStart().startsWith('[[')) 有正式尾行 = true
@@ -369,10 +369,10 @@
     return 有正式尾行 && 尾注.size ? 行们.filter((_, i) => !尾注.has(i)).join('\n') : 原文
   }
 
-  /* 玩家投影只隐藏已知的完整控制行。正式事件解析始终读取收到的信号。 */
+  /* 玩家投影只隐藏已知的完整控制行（兼容独立行单括号 [EV+1] 容错）。正式事件解析始终读取收到的信号。 */
   function 去公开控制行(文本) {
     return 文本
-      .replace(/^[ \t]*(?:@@事件[ \t]+[^<>\[\]@\r\n]{1,300}@@|\[\[EV[+-][1-9]\d*\]\]|\[\[JG[+\-=: \t][^<>\[\]@\r\n]{1,240}\]\])[ \t]*(?=\r?$)/gm, '')
+      .replace(/^[ \t]*(?:@@事件[ \t]+[^<>\[\]@\r\n]{1,300}@@|\[(?:\[)?EV[+-][1-9]\d*(?:\])?\]|\[\[JG[+\-=: \t][^<>\[\]@\r\n]{1,240}\]\])[ \t]*(?=\r?$)/gm, '')
       .replace(/^[ \t]*@@([A-Z])(?:[ \t]+[^@\r\n]{1,850})?@@[ \t]*(?=\r?$)/gm,
         (行, 码) => 码 !== 'O' && (码 === 'P' || 根.输出协议?.语法?.码们?.[码]) ? '' : 行)
   }
@@ -510,7 +510,7 @@
     var 引号 = /[>\r\n]/.test(名) ? '' : (!名.includes('"') ? '"' : (!名.includes("'") ? "'" : ''))
     if (!引号) return 名 + '：' + 正文
     return 正文.split(/\r?\n/).map(function (行) {
-      if (!行.trim() || /^\s*(?:\[\[EV|@@|<\/?FINAL>)/i.test(行)) return 行
+      if (!行.trim() || /^\s*(?:\[\[EV|\[EV[+-][1-9]\d*\][ \t]*$|@@|<\/?FINAL>)/i.test(行)) return 行
       return '<say who=' + 引号 + 名 + 引号 + '>' + 行 + '</say>'
     }).join('\n')
   }
@@ -861,7 +861,7 @@
     var t = String(行 == null ? '' : 行).trim()
     if (!t) return false
     if (匹配服装元行(t)) return true
-    if (/^\[\[EV[+-][1-9]\d*\]\]|^@@[A-Z]\b/.test(t)) return true
+    if (/^\[\[EV[+-][1-9]\d*\]\]|^\[EV[+-][1-9]\d*\]$|^@@[A-Z]\b/.test(t)) return true
     return /^【\s*(?:say|narrate|choice|屏|界面|目标提议|目标|场景|地点|在场|出场|发言人|\/)/i.test(t) ||
       /^<\s*(?:say|narrate|choice|\/)/i.test(t) ||
       /^\[\s*\/?\s*narrate\s*\]/i.test(t)
@@ -2142,12 +2142,26 @@
   }
   /* 回看面板的一行一行：说话人 / 台词 / 旁白 / 选项（时间戳在快照上，按屏分组） */
   function 回看行(屏) {
-    var 行们 = 解析台词(屏 ? String(屏.正文 || "") : "")
+    var 行们
+    if (屏 && Array.isArray(屏.来信台词)) {
+      行们 = []
+      for (var m = 0; m < 屏.来信台词.length; m++) {
+        var 来 = 屏.来信台词[m]
+        if (!来 || (来.种 !== "say" && 来.种 !== "narrate")) continue
+        var 来文 = String(来.文 == null ? "" : 来.文).trim()
+        if (!来文) continue
+        行们.push({ 种: 来.种 === "say" ? "say" : "旁白", who: 来.who, mood: 来.mood, 文: 来文, 玩家代言: 来.玩家代言 === true })
+      }
+    } else {
+      var 源文 = 屏 ? String(屏.正文 || "") : ""
+      if (typeof 清正式回复正文 === "function") 源文 = 清正式回复正文(源文)
+      行们 = 解析台词(源文)
+    }
     var 出 = []
     for (var i = 0; i < 行们.length; i++) {
       var 行 = 行们[i]
       if (行.种 === "元") continue
-      if (行.种 === "say") 出.push({ 种: "say", 谁: String(行.who || ""), 文: String(行.文 || ""), 心情: String(行.mood || "") })
+      if (行.种 === "say") 出.push({ 种: "say", 谁: String(行.who || ""), 文: String(行.文 || ""), 心情: String(行.mood || ""), 玩家代言: 行.玩家代言 === true })
       else if (行.种 === "选项") 出.push({ 种: "选项", 谁: "", 文: String(行.文 || ""), 心情: "" })
       else 出.push({ 种: 行.种, 谁: "", 文: String(行.文 || ""), 心情: "" })
     }
@@ -3929,7 +3943,7 @@
       if (!名) continue
       var 范 = Array.isArray(v.范围) ? v.范围 : (Array.isArray(v.range) ? v.range : [])
       表[名] = {
-        类型: v.类型 || v.type,
+        类型: v.类型 || v.值类型 || v.type,
         小: 数值边界值(v.最小) ?? 数值边界值(范[0]),
         大: 数值边界值(v.最大) ?? 数值边界值(范[1])
       }
@@ -5489,7 +5503,7 @@
     for (var i = 行们.length - 1; i >= 0; i--) {
       var 行 = 行们[i]
       if (!行.trim()) continue
-      var 匹配 = /^\[\[EV([+-])([1-9]\d*)\]\][ \t]*$/.exec(行)
+      var 匹配 = /^[ \t]*\[(?:\[)?EV([+-])([1-9]\d*)(?:\])?\][ \t]*$/.exec(行)
       if (匹配) {
         if (信号 || !Number.isSafeInteger(Number(匹配[2]))) return null
         信号 = { 开始: 匹配[1] === '+', 编号: Number(匹配[2]) }
@@ -5982,7 +5996,15 @@
       var 好键 = 文本(关系?.变量), 后缀 = /^好感度_(.+)$/.exec(好键)?.[1]
       if (!后缀 || (!参与.has(文本(关系.人物)) && !参与.has(后缀))) continue
       var 墙键 = '心墙_' + 后缀, 档键 = '关系_' + 后缀
-      var 此人效果 = 效果.filter(e => (e?.变量 === 好键 || e?.变量 === 墙键) &&
+      if (!作者表[墙键] && typeof 看[墙键] === 'number') {
+        作者表[墙键] = { 类型: 'number', 最小: 0, 最大: 100 }
+      }
+      var 此人效果 = 效果.map(function (e) {
+        if (e && (e.方向 === undefined || e.幅度 === undefined) && typeof e.值 === 'number' && isFinite(e.值)) {
+          return { 变量: e.变量, 方向: e.值 < 0 ? '-' : '+', 幅度: Math.abs(e.值) }
+        }
+        return e
+      }).filter(e => (e?.变量 === 好键 || e?.变量 === 墙键) &&
         作者表[e.变量]?.类型 === 'number' && typeof 看[e.变量] === 'number' &&
         typeof e.幅度 === 'number' && isFinite(e.幅度) && ['+', '+=', '-', '-=', '=', '=='].includes(e.方向))
       if (!此人效果.length) continue
@@ -6001,14 +6023,17 @@
       }
       var 资格 = Object.assign({}, 新资格[好键])
       if (好 > 原好 || 墙 < 原墙) {
-        if (节点.规模 === '中') 资格.中 = true
-        if (节点.规模 === '大' || (节点.属性 || []).includes('里程碑')) 资格.大 = true
+        var 节点规模 = 文本(节点.规模)
+        var 是里程碑 = (节点.属性 || []).includes('里程碑') || 节点规模 === '里程碑'
+        if (节点规模 === '中' || 节点规模 === '标准' || !节点规模) 资格.中 = true
+        if (节点规模 === '大' || 是里程碑) { 资格.中 = true; 资格.大 = true }
         if (资格.中 || 资格.大) 新资格[好键] = 资格
       }
-      if (typeof 墙 === 'number') 补丁[墙键] = Math.min(原墙, 墙)
+      var 现墙 = typeof 墙 === 'number' ? Math.min(原墙, 墙) : 原墙
+      if (typeof 墙 === 'number') 补丁[墙键] = 现墙
       if (typeof 好 !== 'number') continue
       if (好 > 原好) {
-        var 门 = 资格.中 !== true ? 50 : (资格.大 !== true || 原墙 !== 0 ? 80 : 100)
+        var 门 = 资格.中 !== true ? 50 : (资格.大 !== true || 现墙 !== 0 ? 80 : 100)
         var 增幅 = isFinite(单轮上限) && 单轮上限 >= 0 ? 单轮上限 : 10
         好 = Math.min(好, 原好 + 增幅, Math.max(原好, 门))
       }
@@ -6017,6 +6042,110 @@
       if (档?.名 && typeof 看[档键] === 'string') 补丁[档键] = 档.名
     }
     if (Object.keys(新资格).length) 账.关系门 = 新资格
+  }
+  function 解析日常好感信号(原文) {
+    var 文 = String(原文 == null ? '' : 原文)
+    var 出 = [], 正则 = /^[ \t]*@@H[ \t]+([^\s@]+)[ \t]+([+\-−]?(?:小|中|大|微|轻|重|[123]))(?:[ \t]+([^@\r\n]*))?@@[ \t]*$/gm, m
+    while ((m = 正则.exec(文)) !== null) {
+      var 名 = 文本(m[1]), 幅原 = 文本(m[2]), 因 = 文本(m[3])
+      if (!名 || !幅原) continue
+      var 负 = 幅原.charAt(0) === '-' || 幅原.charAt(0) === '−'
+      var 净 = 幅原.replace(/^[+\-−]/, '')
+      var 档 = (净 === '3' || 净 === '大' || 净 === '重') ? '大' : ((净 === '2' || 净 === '中') ? '中' : '小')
+      var 基 = 档 === '大' ? 3 : (档 === '中' ? 2 : 1)
+      出.push({ 名: 名, 档: 档, 幅: (负 ? -1 : 1) * 基, 因: 因 })
+    }
+    return 出
+  }
+  function 匹配好感关系项(关系表, 名) {
+    var 目标 = 文本(名)
+    if (!目标 || !Array.isArray(关系表) || !关系表.length) return null
+    var 精确 = 关系表.filter(function (r) {
+      var 好键 = 文本(r?.变量), 后缀 = /^好感度_(.+)$/.exec(好键)?.[1] || ''
+      return 文本(r?.人物) === 目标 || 后缀 === 目标
+    })
+    if (精确.length === 1) return 精确[0]
+    if (目标.length < 2) return null
+    var 模糊 = 关系表.filter(function (r) {
+      var 人 = 文本(r?.人物), 好键 = 文本(r?.变量), 后缀 = /^好感度_(.+)$/.exec(好键)?.[1] || ''
+      return (人 && (人.endsWith(目标) || 人.startsWith(目标))) || (后缀 && (后缀.endsWith(目标) || 后缀.startsWith(目标)))
+    })
+    return 模糊.length === 1 ? 模糊[0] : null
+  }
+  function 结算日常好感信号(图, 本轮正文, 屏们, 发送现场, 账, 看, 补丁) {
+    var 关系表 = Array.isArray(图?.关系) ? 图.关系 : []
+    if (!关系表.length) return false
+    var 信号们 = 解析日常好感信号(本轮正文)
+    if (!信号们.length) return false
+    var 在场 = new Set((Array.isArray(发送现场?.在场) ? 发送现场.在场 : []).map(文本).filter(Boolean))
+    for (var 屏 of Array.isArray(屏们) ? 屏们 : []) {
+      for (var 行 of 引擎.解析台词(屏?.正文 || '')) {
+        if (行.种 === 'say' && !行.玩家代言 && 文本(行.who)) 在场.add(文本(行.who))
+        if (行.种 === '元' && 行.键 === '在场' && 文本(行.文)) {
+          String(行.文).split(/[、,，;；/\s]+/).map(文本).filter(Boolean).forEach(function (人) { 在场.add(人) })
+        }
+      }
+    }
+    var 作者表 = 变量声明表(图)
+    var 资格表 = 是对象(账?.关系门) ? 账.关系门 : Object.create(null)
+    var 已算 = new Set(), 命中数 = 0
+    for (var 项 of 信号们) {
+      if (命中数 >= 2) break
+      var 关系 = 匹配好感关系项(关系表, 项.名)
+      if (!关系) continue
+      var 好键 = 文本(关系.变量), 后缀 = /^好感度_(.+)$/.exec(好键)?.[1]
+      if (!后缀 || 已算.has(好键) || Object.prototype.hasOwnProperty.call(补丁, 好键)) continue
+      var 人名 = 文本(关系.人物)
+      if (在场.size > 0 && !在场.has(人名) && !在场.has(后缀) && !在场.has(项.名)) continue
+      if (typeof 看[好键] !== 'number') continue
+      if (!作者表[好键]) 作者表[好键] = { 类型: 'number', 最小: 0, 最大: 100 }
+      var 墙键 = '心墙_' + 后缀, 档键 = '关系_' + 后缀
+      var 有墙 = typeof 看[墙键] === 'number'
+      if (有墙 && !作者表[墙键]) 作者表[墙键] = { 类型: 'number', 最小: 0, 最大: 100 }
+      var 原好 = 看[好键], 原墙 = 有墙 ? 看[墙键] : 0
+      var 变 = 项.幅
+      if (变 > 0) {
+        var 系数 = 日常标签系数(图, 看, 人名, 后缀)
+        if (系数 !== 1) 变 = Math.max(1, Math.round(变 * 系数))
+        if (有墙 && 原墙 >= 65) 变 = Math.min(变, 1)
+        else if (有墙 && 原墙 >= 35) 变 = Math.min(变, 2)
+        var 新墙 = 原墙
+        if (有墙 && 原墙 > 0 && (项.档 === '中' || 项.档 === '大')) {
+          新墙 = Math.max(0, 原墙 - (项.档 === '大' ? 2 : 1))
+          if (新墙 < 原墙) 补丁[墙键] = 夹(墙键, 新墙, 作者表)
+        }
+        var 资格 = 资格表[好键] || {}
+        var 门 = 资格.中 !== true ? 50 : (资格.大 !== true || 新墙 !== 0 ? 80 : 100)
+        var 新好 = 夹(好键, Math.min(原好 + 变, Math.max(原好, 门)), 作者表)
+        补丁[好键] = 新好
+      } else if (变 < 0) {
+        补丁[好键] = 夹(好键, 原好 + 变, 作者表)
+      } else continue
+      var 档位 = 引擎.取档位(补丁[好键], 关系.档)
+      if (档位?.名 && typeof 看[档键] === 'string') 补丁[档键] = 档位.名
+      已算.add(好键)
+      命中数++
+    }
+    return 命中数 > 0
+  }
+  function 结算日常好感回合(图, 原变量, 消息, 选项) {
+    if (!Array.isArray(图?.关系) || !图.关系.length || 消息?.role !== 'assistant' || 消息.status !== 'complete' ||
+        typeof 消息.content !== 'string' || !文本(消息.id) || !Number.isSafeInteger(Number(消息.sequence))) return null
+    if (选项?.同轮行动 !== true) return null
+    var 看 = 读变量(原变量), 会话 = 文本(选项?.会话)
+    if (!会话 || 文本(消息.conversationId) !== 会话) return null
+    var 账 = 归事件信号会话(图, 看, 会话), 轮次 = Number(消息.sequence)
+    if (轮次 <= 账.轮次 || 账.消息 === 文本(消息.id)) return null
+    var 本轮正文 = 引擎.还原角色工具正文(消息)?.正文 ?? 消息.content
+    var 屏们 = 引擎.拆屏(本轮正文).屏们
+    var 发送现场 = 事件发送现场(看, 会话, 文本(选项?.当前节点 || 看.当前节点))
+    var 完成补丁 = {}
+    if (!结算日常好感信号(图, 本轮正文, 屏们, 发送现场, 账, 看, 完成补丁)) return null
+    账.轮次 = 轮次
+    账.消息 = 文本(消息.id)
+    if (Object.prototype.hasOwnProperty.call(看, 事件信号账键)) 完成补丁[事件信号账键] = JSON.stringify(账)
+    var 写 = 写变量补丁结果(完成补丁, 原变量)
+    return 写.好 ? { 补丁: 写.补丁 } : null
   }
   function 事件信号回合(图, 原变量, 消息, 选项) {
     var 定义 = 图?.事件信号定义
@@ -6201,12 +6330,16 @@
       if (开始边) 账.活动.边 = 开始边.id
     }
     if (核对边 && 新提交 && 可见文本 && !已有活动 && !账.活动 && !账.待续 && !完成 && !推进 &&
-        !/\[\[EV[+-]/.test(本轮正文) && 文本(选项.玩家消息) && /^[0-9a-f]{64}$/.test(选项.正式正文摘要 || '')) {
+        !/^[ \t]*\[(?:\[)?EV[+-][1-9]\d*(?:\])?\][ \t]*$/m.test(本轮正文) && 文本(选项.玩家消息) && /^[0-9a-f]{64}$/.test(选项.正式正文摘要 || '')) {
       var 核对 = 唯一核对边(图, 看, 账, 来源, 会话, 选项.玩家原文)
       if (核对?.边.id === 核对边 && 核对时已到场(图, 核对, 屏们)) {
         账.待核开始 = { 会话, 来源, 节点: 核对.边.到, 边: 核对边, 号: 核对.号, 地点: 核对.终点.id,
           玩家: 选项.玩家消息, 玩家序: 选项.玩家序, 消息: 账.消息, 轮次, 摘要: 选项.正式正文摘要 }
       }
+    }
+    if (新提交 && 可见文本) {
+      结算日常好感信号(图, 本轮正文, 屏们, 发送现场, 账, 看, 完成补丁)
+      看 = 合并视图(看, 完成补丁)
     }
     var 补丁 = Object.assign(完成补丁, { [事件信号账键]: JSON.stringify(账) })
     var 写 = 写变量补丁结果(补丁, 原变量)
@@ -8666,6 +8799,8 @@
     return { 主曲: 主曲, 音层: 音层 }
   }
   引擎.净场景音频现场 = 净场景音频现场
+  引擎.解析日常好感信号 = 解析日常好感信号
+  引擎.结算日常好感回合 = 结算日常好感回合
   引擎.场景音频方案 = 场景音频方案
   引擎.场景立绘照明 = 场景立绘照明
   引擎.自动背景决策 = 自动背景决策

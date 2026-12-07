@@ -3043,6 +3043,26 @@
     return 下限 === null && 上限 === null ? null : { 最少: 下限, 最多: 上限 }
   }
 
+  function 会话偏好缓存键(conversationId) {
+    return conversationId ? ('eleckoi.reply_pref.' + String(conversationId)) : ''
+  }
+  function 记会话偏好缓存(conversationId, patch) {
+    const k = 会话偏好缓存键(conversationId)
+    if (!k) return
+    try {
+      const 旧 = JSON.parse(根.sessionStorage?.getItem(k) || '{}') || {}
+      根.sessionStorage?.setItem(k, JSON.stringify(Object.assign(旧, patch)))
+    } catch {}
+  }
+  function 读会话偏好缓存(conversationId) {
+    const k = 会话偏好缓存键(conversationId)
+    if (!k) return null
+    try {
+      const 值 = JSON.parse(根.sessionStorage?.getItem(k) || 'null')
+      return 值 && typeof 值 === 'object' ? 值 : null
+    } catch { return null }
+  }
+
   async function 读写回复偏好(api, patch = {}) {
     const scope = await 取偏好绑定(api)
     const hasRange = Object.hasOwn(patch, 字数键)
@@ -3095,6 +3115,7 @@
         } : { [代言键]: 档位 }
         state = await api.variables.merge(values)
         await 检查偏好绑定(api, scope)
+        记会话偏好缓存(scope.conversationId, values)
       }
       const 本局范围 = 字数上下限(state?.[原生字数键[0]], state?.[原生字数键[1]])
       const 本局档位 = 控件值转代言档位(state?.[代言键], null)
@@ -3128,12 +3149,15 @@
     // 保存时只改本局偏好。本轮原生候选及历史快照由请求装配冻结。
     await 检查偏好绑定(api, scope)
     if (hasRange && 本局字数键) {
-      await api.variables.merge({
+      const 字数补丁 = {
         [本局字数键[0]]: 提交字数?.最少 ?? 0,
         [本局字数键[1]]: 提交字数?.最多 ?? 0,
-      })
+      }
+      await api.variables.merge(字数补丁)
       await 检查偏好绑定(api, scope)
+      记会话偏好缓存(scope.conversationId, 字数补丁)
     }
+    if (hasLevel && 档位) 记会话偏好缓存(scope.conversationId, { [代言键]: 档位 })
     const 本局范围 = 本局字数键 ? (hasRange ? 提交字数 : 字数上下限(state?.[本局字数键[0]], state?.[本局字数键[1]])) : null
     const author = settings.作者 ?? {}
     const player = settings.玩家
@@ -3152,6 +3176,7 @@
   根.卡回复偏好 = Object.freeze({
     读取: api => 读写回复偏好(api),
     保存: (api, patch) => 读写回复偏好(api, patch),
+    读会话缓存: 读会话偏好缓存,
     代言档位, 代言控件值, 从控件值: 控件值转代言档位, 到控件值: 代言档位转控件值,
     有玩家代言: text => 首个玩家代言(text) >= 0, 待定代言之前, 过滤玩家代言, 显示玩家代言,
   })

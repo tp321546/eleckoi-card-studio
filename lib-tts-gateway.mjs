@@ -25,15 +25,22 @@ export const TTS_PRICE_STAMP = '参考时间：2026-12，具体以各平台官�
 export const TTS_PROVIDERS = [
   {
     id: 'qwen_local',
-    name: 'PC本地 Qwen3-TTS 1.7B（推荐·零成本）',
+    name: 'PC本地 Qwen3-TTS 1.7B（推荐·8G+显卡·零成本）',
     group: 'local',
     defaultUrl: 'http://127.0.0.1:8088',
     needsKey: false,
     supportsCloneSeed: true,
     supportsNativeSpeed: false,
-    priceRef: '¥0（本机显卡推理，8G+ 显存流畅，内置 14 种二次元声线即开即用）',
+    supportsBatch: true,
+    parallelMode: 'gpu_batch',
+    minVramGb: 8,
+    defaultBatch: 3,
+    defaultParallel: 3,
+    maxParallel: 6,
+    parallelNote: '原生多角色 GPU Tensor Batch 真并行（6G=1 / 8G默认3 / 12G=4 / 16G+=6）',
+    priceRef: '¥0（推荐 8GB+ 独立显卡，8G 默认 3 句并行 / 12G 自动 4 句并行；不足 8G 建议选云端 API）',
     freeQuota: '完全免费开源（Apache-2.0）',
-    pros: '音色最稳、无网可用、零延迟隐患、中/日/英三语原生支持',
+    pros: '音色最稳、唯一支持单卡多角色 GPU Batch 真并行预载、无网可用、中/日/英三语原生支持',
   },
   {
     id: 'gptsovits',
@@ -43,9 +50,14 @@ export const TTS_PROVIDERS = [
     needsKey: false,
     supportsCloneSeed: true,
     supportsNativeSpeed: true,
-    priceRef: '¥0（本机显卡推理，支持内置 14 声线零样本参考音频直喂）',
+    supportsBatch: false,
+    parallelMode: 'local_serial',
+    defaultParallel: 1,
+    maxParallel: 1,
+    parallelNote: '单卡不支持多角色同锅 Batch，自动安全串行预载 1 句（防爆显存与锁竞争）',
+    priceRef: '¥0（本机显卡推理，支持内置 14 声线零样本参考音频直喂，后台逐句串行预载）',
     freeQuota: '完全免费开源',
-    pros: '二次元社区最普及、支持原生语速调节与自定义角色模型包',
+    pros: '二次元社区最普及、单句推理较快、支持原生语速调节与自定义角色模型包',
   },
   {
     id: 'fish_local',
@@ -55,7 +67,12 @@ export const TTS_PROVIDERS = [
     needsKey: false,
     supportsCloneSeed: true,
     supportsNativeSpeed: false,
-    priceRef: '¥0（本机显卡推理，支持内置 14 声线内联克隆）',
+    supportsBatch: false,
+    parallelMode: 'local_serial',
+    defaultParallel: 1,
+    maxParallel: 1,
+    parallelNote: '单卡克隆无多角色 Batch 接口，自动安全串行预载 1 句（防爆显存）',
+    priceRef: '¥0（本机显卡推理，支持内置 14 声线内联克隆，后台逐句串行预载）',
     freeQuota: '完全免费开源',
     pros: '呼吸停顿自然、跨语种克隆表现强',
   },
@@ -67,7 +84,12 @@ export const TTS_PROVIDERS = [
     needsKey: false,
     supportsCloneSeed: false,
     supportsNativeSpeed: true,
-    priceRef: '¥0（本机 OpenAI 兼容语音服务端点）',
+    supportsBatch: false,
+    parallelMode: 'local_serial',
+    defaultParallel: 1,
+    maxParallel: 1,
+    parallelNote: '标准单句语音接口，单卡自动安全串行预载 1 句（防爆显存）',
+    priceRef: '¥0（本机 OpenAI 兼容语音服务端点，后台逐句串行预载）',
     freeQuota: '完全免费开源',
     pros: '兼容一切暴露 /v1/audio/speech 的本地整合包',
   },
@@ -79,9 +101,14 @@ export const TTS_PROVIDERS = [
     needsKey: false,
     supportsCloneSeed: false,
     supportsNativeSpeed: true,
+    supportsBatch: false,
+    parallelMode: 'local_serial',
+    defaultParallel: 1,
+    maxParallel: 1,
+    parallelNote: '内部合成器互斥串行，单句极速 <0.4s，串行预载速度约为播放语速 5 倍',
     priceRef: '¥0（本机 CPU/GPU 均可跑，纯正日式 Galgame 声库）',
     freeQuota: '完全免费',
-    pros: '纯正日系声优库，配合「中字日配」体验极佳',
+    pros: '纯正日系声优库，极速合成零等待，配合「中字日配」体验极佳',
   },
   {
     id: 'siliconflow',
@@ -91,9 +118,14 @@ export const TTS_PROVIDERS = [
     needsKey: true,
     supportsCloneSeed: false,
     supportsNativeSpeed: true,
+    supportsBatch: false,
+    parallelMode: 'cloud_http',
+    defaultParallel: 3,
+    maxParallel: 4,
+    parallelNote: '云端多路 HTTP 并发预载（默认 3 路，安全上限 4 路）',
     priceRef: '约 ¥35~50 / 百万字符（折合每万字约 ¥0.35~0.50）',
     freeQuota: '新注册账号通常赠送体验金',
-    pros: '国内直连快、单价低、OpenAI 标准接口兼容性好',
+    pros: '国内直连快、单价低、并发吞吐高、OpenAI 标准接口兼容性好',
   },
   {
     id: 'bailian',
@@ -103,6 +135,11 @@ export const TTS_PROVIDERS = [
     needsKey: true,
     supportsCloneSeed: false,
     supportsNativeSpeed: false,
+    supportsBatch: false,
+    parallelMode: 'cloud_http',
+    defaultParallel: 3,
+    maxParallel: 3,
+    parallelNote: '云端安全并发预载（默认 3 路，上限 3 路防 DashScope QPS 限流）',
     priceRef: '约 ¥15~45 / 百万字符（qwen3-tts-flash 按量极省）',
     freeQuota: '百炼新开通用户含免费调用额度',
     pros: '官方 Qwen3-TTS 云端版，免显卡即可获得同源高自然度人声',
@@ -115,6 +152,11 @@ export const TTS_PROVIDERS = [
     needsKey: true,
     supportsCloneSeed: true,
     supportsNativeSpeed: true,
+    supportsBatch: false,
+    parallelMode: 'cloud_http',
+    defaultParallel: 3,
+    maxParallel: 3,
+    parallelNote: '云端安全并发预载（默认 3 路，上限 3 路）',
     priceRef: '约 $15 / 百万 UTF-8 字节（折合每万中文字约 ¥1.1）',
     freeQuota: '注册含免费体验额度',
     pros: '直接支持内置 14 种二次元种子音频免上传克隆，也可填社区声线 ID',
@@ -127,6 +169,11 @@ export const TTS_PROVIDERS = [
     needsKey: true,
     supportsCloneSeed: false,
     supportsNativeSpeed: true,
+    supportsBatch: false,
+    parallelMode: 'cloud_http',
+    defaultParallel: 2,
+    maxParallel: 3,
+    parallelNote: '云端限流保护并发（默认 2 路，上限 3 路防 RPM/并发限流）',
     priceRef: 'turbo 约 $60 / 百万字符（折合每万字约 ¥4.3），hd 约 $100 / 百万字符（资源包更低）',
     freeQuota: '开放平台新号含体验金',
     pros: '中文二次元少女/少年/御姐情绪张力极强，原生支持情绪枚举',
@@ -140,6 +187,11 @@ export const TTS_PROVIDERS = [
     keyHint: '格式：appid|access_token',
     supportsCloneSeed: false,
     supportsNativeSpeed: true,
+    supportsBatch: false,
+    parallelMode: 'cloud_http',
+    defaultParallel: 2,
+    maxParallel: 3,
+    parallelNote: '云端限流保护并发（默认 2 路，上限 3 路适配个人档并发连接数）',
     priceRef: '大模型音色约 ¥1.4~4.5 / 万字（首购流量包大幅优惠）',
     freeQuota: '控制台开通赠送免费试用额度',
     pros: '抑扬顿挫与活人感顶尖，适合日常口语对白',
@@ -152,8 +204,13 @@ export const TTS_PROVIDERS = [
     needsKey: true,
     supportsCloneSeed: false,
     supportsNativeSpeed: true,
+    supportsBatch: false,
+    parallelMode: 'cloud_http',
+    defaultParallel: 2,
+    maxParallel: 3,
+    parallelNote: '云端严格并发保护（默认 2 路，上限 3 路适配 Free=2 / Starter=3 并发锁）',
     priceRef: '订阅制 $5~$22/月（折合约 $100~$160 / 百万字符，单价偏高）',
-    freeQuota: '免费档每月约 1 万字符',
+    freeQuota: '免费档每月约 1 万字符（免费档限 2 并发）',
     pros: '英/日/中跨语种电影级气息，适合预算充足的精品体验',
   },
   {
@@ -164,6 +221,11 @@ export const TTS_PROVIDERS = [
     needsKey: true,
     supportsCloneSeed: false,
     supportsNativeSpeed: true,
+    supportsBatch: false,
+    parallelMode: 'cloud_http',
+    defaultParallel: 3,
+    maxParallel: 4,
+    parallelNote: '云端多路 HTTP 并发（默认 3 路，上限 4 路；指向局域网本机时自动转 1 路串行）',
     priceRef: '官方 gpt-4o-mini-tts 约 $15 / 百万字符（中转站依渠道计费）',
     freeQuota: '视所接入中转站而定',
     pros: '与聊天模型共用同一中转 Key，支持语气指令（instructions）',
@@ -477,15 +539,17 @@ export function 识别台词语种(文 = '') {
   return 'zh'
 }
 
-/* 清洗送入 TTS 的台词：剥除舞台动作括号、多余波浪号与不可发音符号 */
+/* 清洗送入 TTS 的台词：剥除舞台动作括号、句首连续省略号（防 Qwen3-TTS EOS 卡死）与不可发音符号 */
 export function 清洗朗读台词(原文 = '') {
   let s = String(原文 || '')
     .replace(/<[^>]+>/g, '')
     .replace(/（[^）]{1,24}）/g, '')
     .replace(/\([^)]{1,24}\)/g, '')
     .replace(/【[^】]{1,20}】/g, '')
-    .replace(/[—─]{2,}/g, '，')
-    .replace(/\.{3,}|…{2,}/g, '…')
+    .replace(/^[….\s，,、；;：:~～\-—─]+/, '')
+    .replace(/[—─]{2,}|\.{3,}|…+/g, '，')
+    .replace(/[，,]{2,}/g, '，')
+    .replace(/，+$/, '')
     .replace(/\s+/g, ' ')
     .trim()
   /* 纯标点/省略号无需发声 */
@@ -523,16 +587,31 @@ export async function 扫描本机TTS() {
       /* GPT-SoVITS 根路径可能回 404/405 JSON，只要 TCP+HTTP 响应即代表进程在线 */
       const 在线 = r.status < 500
       let detail = ''
+      let vramTotalMb = 0
+      let recommendedBatch = p.provider === 'qwen_local' ? 3 : 1
       if (r.ok) {
         const txt = await r.text().catch(() => '')
         try {
           const j = JSON.parse(txt)
-          detail = j.gpu ? `${j.gpu} (${j.mode || 'ready'})` : (j.version ? `v${j.version}` : '在线')
+          vramTotalMb = Number(j.vram_total_mb) || 0
+          if (p.provider === 'qwen_local') {
+            if (Number(j.recommended_batch) >= 1) recommendedBatch = Math.min(6, Math.max(1, Number(j.recommended_batch)))
+            else if (vramTotalMb > 0) {
+              recommendedBatch = vramTotalMb < 6800 ? 1 : (vramTotalMb < 7600 ? 2 : (vramTotalMb < 11000 ? 3 : (vramTotalMb < 15500 ? 4 : 6)))
+            }
+            const vramTag = vramTotalMb > 0 ? ` · ${Math.round(vramTotalMb / 1024)}GB` : ''
+            detail = j.gpu ? `${j.gpu}${vramTag} (GPU批并行推荐${recommendedBatch}句)` : (j.version ? `v${j.version}` : '在线')
+          } else {
+            recommendedBatch = 1
+            detail = j.version ? `v${j.version} (单卡串行预载)` : '在线 (单卡串行预载)'
+          }
         } catch {
-          detail = txt.slice(0, 40).trim() || '在线'
+          detail = (txt.slice(0, 40).trim() || '在线') + (p.provider === 'qwen_local' ? '' : ' (单卡串行预载)')
         }
+      } else if (在线 && p.provider !== 'qwen_local') {
+        detail = `HTTP ${r.status} (单卡串行预载)`
       }
-      return { ...p, online: 在线, latencyMs: Date.now() - t0, detail: detail || ('HTTP ' + r.status) }
+      return { ...p, online: 在线, latencyMs: Date.now() - t0, detail: detail || ('HTTP ' + r.status), vramTotalMb, recommendedBatch }
     } catch {
       return { ...p, online: false, latencyMs: Date.now() - t0, detail: '未启动' }
     }
@@ -639,15 +718,124 @@ function 解析预设映射音色(provider, voiceId, gender = '女') {
   return 表[默认键] || voiceId
 }
 
-/* Qwen3-TTS 本机种子克隆自动注册记录 */
+/* Qwen3-TTS 本机种子克隆自动注册记录 + 单显卡实时抢占/零积压预取队列 */
 const _qwen已注册 = new Set()
+const _本地预取队列 = new Map()
+const _在途本地预取控制器 = new Map()
 
-/* 核心统一语音合成代理 */
+function 是本地单卡引擎(provider, baseUrl) {
+  return ['qwen_local', 'gptsovits', 'fish_local', 'indextts_local', 'voicevox_local'].includes(provider) ||
+    /^https?:\/\/(?:127\.0\.0\.1|localhost|192\.168\.|10\.|172\.(?:1[6-9]|2\d|3[01])\.)/i.test(String(baseUrl || ''))
+}
+export function 取平台并行策略(provider = 'qwen_local', baseUrl = '', 显存推荐 = 0) {
+  const 项 = TTS_PROVIDERS.find((x) => x.id === provider) || TTS_PROVIDERS[0]
+  if (provider === 'qwen_local') {
+    const 推荐 = Number(显存推荐) >= 1 ? Math.min(6, Math.max(1, Math.floor(Number(显存推荐)))) : (项.defaultParallel || 3)
+    return { mode: 'gpu_batch', supportsBatch: true, defaultParallel: 推荐, maxParallel: 项.maxParallel || 6, note: 项.parallelNote || '' }
+  }
+  if (是本地单卡引擎(provider, baseUrl)) {
+    return { mode: 'local_serial', supportsBatch: false, defaultParallel: 1, maxParallel: 1, note: '本机/局域网单卡引擎自动串行预载 1 句（防爆显存）' }
+  }
+  return {
+    mode: 'cloud_http',
+    supportsBatch: false,
+    defaultParallel: 项.defaultParallel || 2,
+    maxParallel: 项.maxParallel || 3,
+    note: 项.parallelNote || '',
+  }
+}
+function 是云端限流错误(err) {
+  const m = String(err?.message || err || '')
+  return err?.status === 429 || /HTTP\s*429|too_many_concurrent|rate[_\s-]*limit|Throttling|1002|1039|3003|并发|限流|请求过[于多]|频繁/i.test(m)
+}
+function 可中断等待(毫秒, 外部信号) {
+  return new Promise((resolve, reject) => {
+    if (外部信号?.aborted) return reject(造中止错())
+    const 计时 = setTimeout(() => {
+      if (外部信号) 外部信号.removeEventListener('abort', 当中止)
+      resolve()
+    }, 毫秒)
+    function 当中止() {
+      clearTimeout(计时)
+      reject(造中止错())
+    }
+    if (外部信号) 外部信号.addEventListener('abort', 当中止, { once: true })
+  })
+}
+function 造中止错(消息 = '语音请求已取消') {
+  const err = new Error(消息)
+  err.name = 'AbortError'
+  err.status = 499
+  return err
+}
+function 组合信号(外部信号, 超时毫秒 = 55000) {
+  const 超时 = AbortSignal.timeout(超时毫秒)
+  if (!外部信号) return 超时
+  if (typeof AbortSignal.any === 'function') return AbortSignal.any([外部信号, 超时])
+  return 外部信号
+}
+
+/* 核心统一语音合成代理（支持 X-TTS-Priority: live|prefetch 实时抢占、云端 429 自动退避重试与客户端断连即停） */
 export async function 合成角色语音(请求 = {}, HERE = '', 选项 = {}) {
-  const t0 = Date.now()
   const provider = String(请求.provider || 'qwen_local').trim()
   const 平台项 = TTS_PROVIDERS.find((x) => x.id === provider) || TTS_PROVIDERS[0]
   const baseUrl = String(请求.baseUrl || 平台项.defaultUrl || '').trim().replace(/\/+$/, '')
+  const 优先级 = String(选项.priority || 请求.priority || 'live').toLowerCase() === 'prefetch' ? 'prefetch' : 'live'
+  const 外部信号 = 选项.signal || null
+  if (外部信号?.aborted) throw 造中止错()
+
+  const 本地单卡 = 是本地单卡引擎(provider, baseUrl)
+  const 队列键 = baseUrl || provider
+  if (本地单卡 && 优先级 === 'live') {
+    const 在途预取 = _在途本地预取控制器.get(队列键)
+    if (在途预取) {
+      _在途本地预取控制器.delete(队列键)
+      try { 在途预取.abort() } catch {}
+    }
+  }
+  if (本地单卡 && 优先级 === 'prefetch') {
+    const 前序 = _本地预取队列.get(队列键) || Promise.resolve()
+    let 释放
+    const 当前锁 = new Promise((r) => { 释放 = r })
+    _本地预取队列.set(队列键, 前序.catch(() => {}).then(() => 当前锁))
+    try {
+      await 前序.catch(() => {})
+      if (外部信号?.aborted) throw 造中止错('过期语音预取已在排队期跳过')
+      const 预取AC = new AbortController()
+      const 联动中止 = () => { try { 预取AC.abort() } catch {} }
+      if (外部信号) 外部信号.addEventListener('abort', 联动中止, { once: true })
+      _在途本地预取控制器.set(队列键, 预取AC)
+      try {
+        return await _执行合成角色语音(请求, HERE, { ...选项, signal: 预取AC.signal, priority: 'prefetch' }, provider, baseUrl)
+      } finally {
+        if (外部信号) 外部信号.removeEventListener('abort', 联动中止)
+        if (_在途本地预取控制器.get(队列键) === 预取AC) _在途本地预取控制器.delete(队列键)
+      }
+    } finally {
+      释放()
+    }
+  }
+  try {
+    return await _执行合成角色语音(请求, HERE, { ...选项, signal: 外部信号, priority: 优先级 }, provider, baseUrl)
+  } catch (err) {
+    if (!本地单卡 && !外部信号?.aborted && 是云端限流错误(err)) {
+      await 可中断等待(780 + Math.floor(Math.random() * 240), 外部信号)
+      try {
+        return await _执行合成角色语音(请求, HERE, { ...选项, signal: 外部信号, priority: 优先级 }, provider, baseUrl)
+      } catch (err2) {
+        if (是云端限流错误(err2)) err2.status = 429
+        throw err2
+      }
+    }
+    throw err
+  }
+}
+
+async function _执行合成角色语音(请求 = {}, HERE = '', 选项 = {}, provider = 'qwen_local', baseUrl = '') {
+  const t0 = Date.now()
+  const 优先级 = 选项.priority === 'prefetch' ? 'prefetch' : 'live'
+  const 运行信号 = 选项.signal || null
+  if (运行信号?.aborted) throw 造中止错()
   const apiKey = String(请求.apiKey || '').trim()
   const who = String(请求.who || '').trim()
   const mood = String(请求.mood || '平静').trim()
@@ -667,6 +855,7 @@ export async function 合成角色语音(请求 = {}, HERE = '', 选项 = {}) {
   const 源语 = 识别台词语种(净台词)
   const 最终语 = (targetLang === 'ja' || targetLang === 'en' || targetLang === 'zh') ? targetLang : 源语
   const 朗读文本 = await 按需转译配音台词(净台词, 源语, 最终语, who, 选项.轻译回调)
+  if (运行信号?.aborted) throw 造中止错()
 
   const 包 = 读内置语音包(HERE)
   const 种子 = 包.voices.find((v) => v.id === voiceId) || null
@@ -679,31 +868,36 @@ export async function 合成角色语音(请求 = {}, HERE = '', 选项 = {}) {
     /* 优先查询本机 Qwen3-TTS 当前加载模式与是否已注册 14 种子声线 */
     let 支持Base克隆 = false
     if (种子) {
-      try {
-        const vr = await fetch(baseUrl + '/v1/voices', { signal: AbortSignal.timeout(1500) })
-        if (vr.ok) {
-          const vj = await vr.json()
-          if (Array.isArray(vj.registered_clones) && vj.registered_clones.includes(种子.id)) {
-            支持Base克隆 = true
-          } else if (种子.seedFile && !_qwen已注册.has(baseUrl + '|' + 种子.id)) {
-            const reg = await fetch(baseUrl + '/v1/tts/clone/register', {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({
-                voice_id: 种子.id,
-                ref_text: 种子.ref_text,
-                audio_base64: readFileSync(种子.seedFile).toString('base64'),
-                audio_ext: 'mp3',
-              }),
-              signal: AbortSignal.timeout(25000),
-            })
-            if (reg.ok) {
+      if (_qwen已注册.has(baseUrl + '|' + 种子.id)) {
+        支持Base克隆 = true
+      } else {
+        try {
+          const vr = await fetch(baseUrl + '/v1/voices', { signal: 组合信号(运行信号, 1500) })
+          if (vr.ok) {
+            const vj = await vr.json()
+            if (Array.isArray(vj.registered_clones) && vj.registered_clones.includes(种子.id)) {
               _qwen已注册.add(baseUrl + '|' + 种子.id)
               支持Base克隆 = true
+            } else if (种子.seedFile && !_qwen已注册.has(baseUrl + '|' + 种子.id)) {
+              const reg = await fetch(baseUrl + '/v1/tts/clone/register', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({
+                  voice_id: 种子.id,
+                  ref_text: 种子.ref_text,
+                  audio_base64: readFileSync(种子.seedFile).toString('base64'),
+                  audio_ext: 'mp3',
+                }),
+                signal: 组合信号(运行信号, 25000),
+              })
+              if (reg.ok) {
+                _qwen已注册.add(baseUrl + '|' + 种子.id)
+                支持Base克隆 = true
+              }
             }
           }
-        }
-      } catch {}
+        } catch {}
+      }
     }
 
     const 请求体 = 支持Base克隆
@@ -712,9 +906,9 @@ export async function 合成角色语音(请求 = {}, HERE = '', 选项 = {}) {
 
     const r = await fetch(baseUrl + '/v1/audio/speech', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-tts-priority': 优先级 },
       body: JSON.stringify(请求体),
-      signal: AbortSignal.timeout(45000),
+      signal: 组合信号(运行信号, 55000),
     })
     if (!r.ok) throw new Error(`本机 Qwen3-TTS 返回 HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 160)}`)
     return {
@@ -730,7 +924,7 @@ export async function 合成角色语音(请求 = {}, HERE = '', 选项 = {}) {
     if (!种子 || !种子.seedFile) throw new Error('GPT-SoVITS 需要有效的内置参考种子音频：' + voiceId)
     const r = await fetch(baseUrl + '/tts', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', 'x-tts-priority': 优先级 },
       body: JSON.stringify({
         text: 朗读文本,
         text_lang: 最终语,
@@ -740,7 +934,7 @@ export async function 合成角色语音(请求 = {}, HERE = '', 选项 = {}) {
         speed_factor: speed,
         media_type: 'wav',
       }),
-      signal: AbortSignal.timeout(45000),
+      signal: 组合信号(运行信号, 55000),
     })
     if (!r.ok) throw new Error(`本机 GPT-SoVITS 返回 HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 160)}`)
     return { audio: Buffer.from(await r.arrayBuffer()), mime: 'audio/wav', latencyMs: Date.now() - t0, spokenLang: 最终语 }
@@ -750,6 +944,7 @@ export async function 合成角色语音(请求 = {}, HERE = '', 选项 = {}) {
   if (provider === 'fish_local' || provider === 'fish_cloud') {
     if (provider === 'fish_cloud' && !apiKey) throw new Error('请填写 Fish Audio API Key')
     const 头 = { 'content-type': 'application/json' }
+    if (provider === 'fish_local') 头['x-tts-priority'] = 优先级
     if (apiKey) 头.authorization = 'Bearer ' + apiKey
     const 体 = { text: 朗读文本, format: 'mp3', prosody: { speed } }
     if (种子 && 种子.seedFile) {
@@ -758,7 +953,7 @@ export async function 合成角色语音(请求 = {}, HERE = '', 选项 = {}) {
       体.reference_id = voiceId
     }
     const url = baseUrl.endsWith('/tts') ? baseUrl : (baseUrl.includes('/v1') ? baseUrl + '/tts' : baseUrl + '/v1/tts')
-    const r = await fetch(url, { method: 'POST', headers: 头, body: JSON.stringify(体), signal: AbortSignal.timeout(45000) })
+    const r = await fetch(url, { method: 'POST', headers: 头, body: JSON.stringify(体), signal: 组合信号(运行信号, 55000) })
     if (!r.ok) throw new Error(`Fish TTS 返回 HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 160)}`)
     return { audio: Buffer.from(await r.arrayBuffer()), mime: r.headers.get('content-type') || 'audio/mpeg', latencyMs: Date.now() - t0, spokenLang: 最终语 }
   }
@@ -768,7 +963,7 @@ export async function 合成角色语音(请求 = {}, HERE = '', 选项 = {}) {
     const spk = 解析预设映射音色('voicevox_local', voiceId, gender)
     const q = await fetch(`${baseUrl}/audio_query?text=${encodeURIComponent(朗读文本)}&speaker=${encodeURIComponent(spk)}`, {
       method: 'POST',
-      signal: AbortSignal.timeout(15000),
+      signal: 组合信号(运行信号, 15000),
     })
     if (!q.ok) throw new Error(`VOICEVOX audio_query 失败 HTTP ${q.status}`)
     const queryJson = await q.json()
@@ -777,7 +972,7 @@ export async function 合成角色语音(请求 = {}, HERE = '', 选项 = {}) {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(queryJson),
-      signal: AbortSignal.timeout(30000),
+      signal: 组合信号(运行信号, 35000),
     })
     if (!syn.ok) throw new Error(`VOICEVOX synthesis 失败 HTTP ${syn.status}`)
     return { audio: Buffer.from(await syn.arrayBuffer()), mime: 'audio/wav', latencyMs: Date.now() - t0, spokenLang: 最终语 }
@@ -797,7 +992,7 @@ export async function 合成角色语音(请求 = {}, HERE = '', 选项 = {}) {
         model: 请求.model || 'qwen3-tts-flash',
         input: { text: 朗读文本, voice: spk },
       }),
-      signal: AbortSignal.timeout(30000),
+      signal: 组合信号(运行信号, 35000),
     })
     if (!r.ok) throw new Error(`阿里云百炼返回 HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 160)}`)
     const j = await r.json()
@@ -806,7 +1001,7 @@ export async function 合成角色语音(请求 = {}, HERE = '', 选项 = {}) {
       return { audio: Buffer.from(audioObj.data, 'base64'), mime: 'audio/wav', latencyMs: Date.now() - t0, spokenLang: 最终语 }
     }
     if (audioObj.url) {
-      const ar = await fetch(audioObj.url, { signal: AbortSignal.timeout(20000) })
+      const ar = await fetch(audioObj.url, { signal: 组合信号(运行信号, 20000) })
       if (!ar.ok) throw new Error('百炼音频下载失败 HTTP ' + ar.status)
       return { audio: Buffer.from(await ar.arrayBuffer()), mime: ar.headers.get('content-type') || 'audio/wav', latencyMs: Date.now() - t0, spokenLang: 最终语 }
     }
@@ -828,7 +1023,7 @@ export async function 合成角色语音(请求 = {}, HERE = '', 选项 = {}) {
         voice_setting: { voice_id: spk, speed, vol: 1, pitch: 0, emotion: MOOD_TO_MINIMAX[mood] || 'calm' },
         audio_setting: { sample_rate: 32000, bitrate: 128000, format: 'mp3', channel: 1 },
       }),
-      signal: AbortSignal.timeout(30000),
+      signal: 组合信号(运行信号, 35000),
     })
     if (!r.ok) throw new Error(`MiniMax 返回 HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 160)}`)
     const j = await r.json()
@@ -858,7 +1053,7 @@ export async function 合成角色语音(请求 = {}, HERE = '', 选项 = {}) {
         audio: { voice_type: spk, encoding: 'mp3', speed_ratio: speed },
         request: { reqid: Date.now() + '-' + Math.random().toString(36).slice(2, 8), text: 朗读文本, operation: 'query' },
       }),
-      signal: AbortSignal.timeout(30000),
+      signal: 组合信号(运行信号, 35000),
     })
     if (!r.ok) throw new Error(`火山豆包返回 HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 160)}`)
     const j = await r.json()
@@ -878,7 +1073,7 @@ export async function 合成角色语音(请求 = {}, HERE = '', 选项 = {}) {
         model_id: 请求.model || 'eleven_flash_v2_5',
         voice_settings: { stability: 0.52, similarity_boost: 0.78, speed },
       }),
-      signal: AbortSignal.timeout(30000),
+      signal: 组合信号(运行信号, 35000),
     })
     if (!r.ok) throw new Error(`ElevenLabs 返回 HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 160)}`)
     return { audio: Buffer.from(await r.arrayBuffer()), mime: 'audio/mpeg', latencyMs: Date.now() - t0, spokenLang: 最终语 }
@@ -893,11 +1088,12 @@ export async function 合成角色语音(请求 = {}, HERE = '', 选项 = {}) {
   const model = 请求.model || (是硅基 ? 'FunAudioLLM/CosyVoice2-0.5B' : 'gpt-4o-mini-tts')
   const url = baseUrl.endsWith('/audio/speech') ? baseUrl : (baseUrl.endsWith('/v1') ? baseUrl + '/audio/speech' : baseUrl + '/v1/audio/speech')
   const 头 = { 'content-type': 'application/json' }
+  if (provider === 'indextts_local') 头['x-tts-priority'] = 优先级
   if (apiKey) 头.authorization = 'Bearer ' + apiKey
   const 体 = { model, voice: spk, input: 朗读文本, response_format: 'mp3', speed }
   if (!是硅基) 体.instructions = 完整指令
 
-  const r = await fetch(url, { method: 'POST', headers: 头, body: JSON.stringify(体), signal: AbortSignal.timeout(40000) })
+  const r = await fetch(url, { method: 'POST', headers: 头, body: JSON.stringify(体), signal: 组合信号(运行信号, 45000) })
   if (!r.ok) throw new Error(`语音接口返回 HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 180)}`)
   return {
     audio: Buffer.from(await r.arrayBuffer()),
@@ -905,6 +1101,152 @@ export async function 合成角色语音(请求 = {}, HERE = '', 选项 = {}) {
     latencyMs: Date.now() - t0,
     spokenLang: 最终语,
   }
+}
+
+/* 多句并行批预合成代理（本机 Qwen3-TTS 走 GPU Tensor Batch /v1/audio/speech_batch，旧版或云端自动回退并发单句） */
+export async function 批量合成角色语音(请求 = {}, HERE = '', 选项 = {}) {
+  const t0 = Date.now()
+  const provider = String(请求.provider || 'qwen_local').trim()
+  const 平台项 = TTS_PROVIDERS.find((x) => x.id === provider) || TTS_PROVIDERS[0]
+  const baseUrl = String(请求.baseUrl || 平台项.defaultUrl || '').trim().replace(/\/+$/, '')
+  const apiKey = String(请求.apiKey || '').trim()
+  const targetLang = String(请求.lang || 'auto').trim().toLowerCase()
+  const 原始列表 = Array.isArray(请求.items) ? 请求.items.slice(0, 6) : []
+  const 外部信号 = 选项.signal || null
+  if (外部信号?.aborted) throw 造中止错()
+  if (!原始列表.length) return { ok: true, latencyMs: 0, items: [] }
+
+  /* PC 本机 Qwen3-TTS 优先走原生多说话人 GPU Batch 接口 */
+  if (provider === 'qwen_local') {
+    const 队列键 = baseUrl || provider
+    const 前序 = _本地预取队列.get(队列键) || Promise.resolve()
+    let 释放
+    const 当前锁 = new Promise((r) => { 释放 = r })
+    _本地预取队列.set(队列键, 前序.catch(() => {}).then(() => 当前锁))
+    let 回退单句 = false
+    try {
+      await 前序.catch(() => {})
+      if (外部信号?.aborted) throw 造中止错('过期批量语音预取已在排队期跳过')
+      const 预取AC = new AbortController()
+      const 联动 = () => { try { 预取AC.abort() } catch {} }
+      if (外部信号) 外部信号.addEventListener('abort', 联动, { once: true })
+      _在途本地预取控制器.set(队列键, 预取AC)
+      try {
+        const 包 = 读内置语音包(HERE)
+        const 有效项 = []
+        const 索引映射 = []
+        for (let i = 0; i < 原始列表.length; i++) {
+          const it = 原始列表[i] || {}
+          const 净 = 清洗朗读台词(it.text || '')
+          if (!净) continue
+          const 源语 = 识别台词语种(净)
+          const 终语 = (targetLang === 'ja' || targetLang === 'en' || targetLang === 'zh') ? targetLang : 源语
+          const 朗读文 = await 按需转译配音台词(净, 源语, 终语, String(it.who || ''), 选项.轻译回调)
+          if (预取AC.signal.aborted) throw 造中止错()
+          const gender = String(it.gender || '女').trim()
+          const voiceId = String(it.voiceId || (gender === '男' ? 'M01_dry_cynical_boy' : 'F02_natural_warm_girl')).trim()
+          const mood = String(it.mood || '平静').trim()
+          const 种子 = 包.voices.find((v) => v.id === voiceId) || null
+          if (种子 && !_qwen已注册.has(baseUrl + '|' + 种子.id)) {
+            try {
+              const vr = await fetch(baseUrl + '/v1/voices', { signal: 组合信号(预取AC.signal, 1500) })
+              if (vr.ok) {
+                const vj = await vr.json()
+                if (Array.isArray(vj.registered_clones) && vj.registered_clones.includes(种子.id)) {
+                  _qwen已注册.add(baseUrl + '|' + 种子.id)
+                } else if (种子.seedFile) {
+                  const reg = await fetch(baseUrl + '/v1/tts/clone/register', {
+                    method: 'POST',
+                    headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify({
+                      voice_id: 种子.id,
+                      ref_text: 种子.ref_text,
+                      audio_base64: readFileSync(种子.seedFile).toString('base64'),
+                      audio_ext: 'mp3',
+                    }),
+                    signal: 组合信号(预取AC.signal, 20000),
+                  })
+                  if (reg.ok) _qwen已注册.add(baseUrl + '|' + 种子.id)
+                }
+              }
+            } catch {}
+          }
+          const 语言名 = 终语 === 'ja' ? 'Japanese' : (终语 === 'en' ? 'English' : 'Chinese')
+          有效项.push({
+            voice: 种子 ? 种子.id : 解析预设映射音色('qwen_custom', voiceId, gender),
+            input: 朗读文,
+            language: 语言名,
+            mood,
+            instruct: MOOD_INSTRUCT_ZH[mood] || MOOD_INSTRUCT_ZH.平静,
+          })
+          索引映射.push(i)
+        }
+        if (!有效项.length) return { ok: true, latencyMs: 0, items: [] }
+        const r = await fetch(baseUrl + '/v1/audio/speech_batch', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-tts-priority': 'prefetch' },
+          body: JSON.stringify({ model: 'qwen3-tts-1.7b-base', items: 有效项 }),
+          signal: 组合信号(预取AC.signal, 75000),
+        })
+        if (r.status === 404 || r.status === 405) {
+          回退单句 = true
+        } else if (r.status === 499) {
+          throw 造中止错('批量预取已被实时播放抢占')
+        } else if (!r.ok) {
+          throw new Error(`本机 Qwen3-TTS 批量接口返回 HTTP ${r.status}`)
+        } else {
+          const j = await r.json()
+          const 返回项 = (Array.isArray(j?.items) ? j.items : []).map((row, idx) => ({
+            index: 索引映射[idx] ?? row.index ?? idx,
+            mime: row.mime || 'audio/wav',
+            audio_b64: row.audio_b64 || '',
+            duration_sec: row.duration_sec || 0,
+          })).filter((x) => x.audio_b64)
+          return { ok: true, latencyMs: Date.now() - t0, batchMode: 'gpu_batch', items: 返回项 }
+        }
+      } finally {
+        if (外部信号) 外部信号.removeEventListener('abort', 联动)
+        if (_在途本地预取控制器.get(队列键) === 预取AC) _在途本地预取控制器.delete(队列键)
+      }
+    } finally {
+      释放()
+    }
+    if (!回退单句) return { ok: true, latencyMs: Date.now() - t0, items: [] }
+  }
+
+  /* 云端平台或不支持 /speech_batch 的本地引擎：云端按各平台安全并发上限池化并发，本地严格串行回退单句合成 */
+  const 策略 = 取平台并行策略(provider, baseUrl)
+  const 本地 = 策略.mode === 'local_serial' || 是本地单卡引擎(provider, baseUrl)
+  const 出 = []
+  if (本地) {
+    for (let i = 0; i < 原始列表.length; i++) {
+      if (外部信号?.aborted) throw 造中止错()
+      const it = 原始列表[i] || {}
+      if (!清洗朗读台词(it.text || '')) continue
+      const 单 = await 合成角色语音({ ...it, provider, baseUrl, apiKey, lang: targetLang }, HERE, { ...选项, priority: 'prefetch' })
+      出.push({ index: i, mime: 单.mime || 'audio/mpeg', audio_b64: 单.audio.toString('base64') })
+    }
+  } else {
+    const 槽结果 = new Array(原始列表.length).fill(null)
+    let 游标 = 0
+    const 并发上限 = Math.max(1, Math.min(原始列表.length, Number(请求.maxConcurrency) || 策略.maxParallel || 3))
+    const 工们 = []
+    for (let w = 0; w < 并发上限; w++) {
+      工们.push((async () => {
+        while (游标 < 原始列表.length) {
+          if (外部信号?.aborted) throw 造中止错()
+          const i = 游标++
+          const it = 原始列表[i]
+          if (!it || !清洗朗读台词(it.text || '')) continue
+          const 单 = await 合成角色语音({ ...it, provider, baseUrl, apiKey, lang: targetLang }, HERE, { ...选项, priority: 'prefetch' })
+          槽结果[i] = { index: i, mime: 单.mime || 'audio/mpeg', audio_b64: 单.audio.toString('base64') }
+        }
+      })())
+    }
+    await Promise.all(工们)
+    for (const x of 槽结果) if (x) 出.push(x)
+  }
+  return { ok: true, latencyMs: Date.now() - t0, batchMode: 本地 ? 'serial_fallback' : 'cloud_parallel', effectiveConcurrency: 本地 ? 1 : 策略.maxParallel, items: 出 }
 }
 
 /* 查找本机可用 ffmpeg（兼顾系统 PATH 与常见 Python imageio_ffmpeg 二进制） */
