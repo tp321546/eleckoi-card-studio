@@ -12,6 +12,7 @@ description: >-
 > 本 Skill 与以下全局规范及参考库联动生效：
 > - 底层「情景心理五步法」与主模型/同级模型文学铁律：`~/.gemini/config/skills/living-character-narrative/SKILL.md`
 > - 零人声纯器乐 BGM 与 YuE2 LoRA 规范：`~/.gemini/config/skills/pure-instrumental-bgm/SKILL.md`
+> - **跨卡型物理隔离红线**：本 Skill **仅用于 AI Galgame / 二次元群像卡（`galgame`）**，不挂载任何战斗模组变量。制作**宝可梦专用旅程卡（`pokemon`）**必须改用专用 [pokemon-card-architect](../pokemon-card-architect/SKILL.md)；制作**修仙 / 通用自由世界战斗卡（`cultivation` / `generic`）**必须改用 [eleckoi-world-architect](../eleckoi-world-architect/SKILL.md)。四类卡型的协议行、变量表与前端模板严禁跨卡混装。
 > - 配套参考库（动手前必读）：
 >   - 人物思考回路、语气、微动作与去 AI 味标杆：[references/anime-character-archetypes.md](references/anime-character-archetypes.md)
 >   - 现代校园题材可选桥段原型（仅现代校园参考，古风/奇幻等其他题材按本作品重构）：[references/anime-galgame-patterns.md](references/anime-galgame-patterns.md)

@@ -11,7 +11,8 @@ import { join } from 'node:path'
 
 export const 公开流程清单 = Object.freeze([
   { 文件: '世界构筑与多AI协作制卡流程.md', 名称: '世界构筑与多 AI 协作制卡流程（创世/扩展/40效果原子/评审会/无损改卡）', 适用: '手机极简一键制卡、全新造世界、相似世界观扩展、多子智能体评审与已有卡诊断改卡' },
-  { 文件: 'skills/eleckoi-world-architect/SKILL.md', 别名: 'SKILL.md', 名称: 'ElecKoi World Architect Skill（AI 创世与无损改卡作业手册）', 适用: 'ElecKoi 创作工作室与外部 AI Agent 直读的完整世界构筑与引擎契约技能规范' },
+  { 文件: 'skills/eleckoi-world-architect/SKILL.md', 别名: 'SKILL.md', 名称: 'ElecKoi World Architect Skill（修仙/通用自由世界构筑与无损改卡作业手册）', 适用: '修仙（cultivation）与通用自由世界（generic）创世、40效果原子落点与已有卡诊断改卡（宝可梦/Galgame 走各自独立 Skill）' },
+  { 文件: 'skills/pokemon-card-architect/SKILL.md', 别名: 'pokemon-skill', 名称: 'Pokemon Card Architect Skill（宝可梦九世代全流程架构、1v1三阶赛事、双开局与跨卡零污染规范）', 适用: '专门制作或升级宝可梦角色卡（pokemon），含九世代72道馆、联盟四天王、八大师赛、Mod自选与变量瘦身隔离' },
   { 文件: 'skills/galgame-anime-architect/SKILL.md', 别名: 'galgame-skill', 名称: 'Galgame Anime Architect Skill（百万字二次元 Galgame 架构、性格心防五态与双开场规范）', 适用: '批量制作高质量二次元 Galgame 卡、双开场、剧情点强制主线与性格心防锁定' },
   { 文件: 'skills/galgame-anime-architect/references/anime-character-archetypes.md', 别名: 'anime-archetypes', 名称: '二次元 Galgame 人物思考回路、语气声道与去 AI 味标杆库', 适用: '日系校园/轻小说活人对话、潜台词留白、五态行为池与 10 大去 AI 味雷区' },
   { 文件: 'skills/galgame-anime-architect/references/anime-galgame-patterns.md', 别名: 'anime-patterns', 名称: '日系校园 Galgame 10 大经典剧情桥段原型与日常人际触发网格', 适用: '去 IP 化的经典主线三出口模板与 4 大日常人际支线触发链' },
@@ -34,7 +35,8 @@ export function 通用制卡流程总纲({ 精简 = false } = {}) {
       '   · 多开场与建角统一口径：按题材/需求写 1～3 个真正不同身份或起点的开场（绝不强制凑数）；`>=2` 开场时 Galgame `#form` 与普通/战斗开局页均自动提供原生多开场选择器并同步应用对应 `variableVersionId` / 变量初值；全卡玩家名统一用 `姓名`（`read_mode: required`，禁建冗余 `玩家名`）。',
       '   · 演出、12 表情、四季包与导出零死链：Gal 立绘支持 12 表情（含 `干劲/幸福/哭泣` 及别名 `开心→幸福`、`流泪→哭泣`）；支持一键挂载 4 套内置四季晴雨雪自由场景包（`/api/auto-background/builtin-packs` & `/api/auto-background/mount-builtin-pack`），跨地点零别名冲突且内置 `放学后/课后/午休/半夜` 时段别名兜底；`#form` 随作者皮肤换肤、开场图兼容 `背景` 与 `CG`；`ach_rel60` 带未入局门控与初值基线保护；变量支持 `最小/最大` AST 范围夹取；导出前强制 1-based `#P1` 短号检查与实体 ZIP 零死链终检；所有场景/探索/战斗 BGM 一律纯器乐禁人声（本地 YuE2 须挂 `yue2-instrumental-kto` LoRA）。',
       '   · 世界构筑与无损改卡（00292+）：先判「相似世界观扩展 vs 全新造一个世界」；全新世界按轻快/标准/丰富三档体量底线构筑 `eleckoi.free-world` 并严守 40 种效果原子落点（招式/外物/使用/两者，严禁把外物落点的瞬移/保命/阵法错放进招式，天气/场地须先在世界定义表中存在）；推荐由世界架构师/战斗数值师/叙事编剧/质检官 4 角色同级模型协作评审定稿；改已有卡一律走安全副本并另存为新角色，绝不覆盖原卡。',
-      '   · 详版接口与流程：随时读 `GET /api/ai/workflow-guide`（`?doc=世界构筑与多AI协作制卡流程.md` / `?doc=SKILL.md` / `?doc=galgame-skill`）、`vault/接口速查.md` 及随包流程文档。',
+      '   · 分卡型 Skill 物理隔离（00307+）：四类卡型严格隔离——宝可梦卡走 `?doc=pokemon-skill`（严禁声明修仙/通用专属变量如 `战斗_功法/战斗_碾压/战斗_距离/战斗_这一下/装备_行/名声/势力好感/战斗_借力/开局_档/前世_档/轮回_周目/战利_档`），AI Galgame 卡走 `?doc=galgame-skill`，修仙/通用战斗卡走 `?doc=SKILL.md`，纯普通剧情卡走 `分卡型制卡流程.md`。',
+      '   · 详版接口与流程：随时读 `GET /api/ai/workflow-guide`（`?doc=世界构筑与多AI协作制卡流程.md` / `?doc=SKILL.md` / `?doc=pokemon-skill` / `?doc=galgame-skill`）、`vault/接口速查.md` 及随包流程文档。',
     ].join('\n')
   }
 
@@ -71,14 +73,14 @@ export function 通用制卡流程总纲({ 精简 = false } = {}) {
     '- **常驻与注意力预算原则**：不设死常驻条数上限，按常驻总字数/估算 Token 控体量（工作台与编译链提供非阻断式注意力软体检，并自动在导出时剥离运行期无用的制卡期 `<人物>/<演法>` 规范段）；全卡玩家名统一使用 `姓名`（`read_mode: required`，禁建冗余 `玩家名`）。',
     '- **普通 × 修仙 / 通用战斗卡**：先在「造世界」定属性/五行克制/状态/品阶/功法/装备/破境关卡，再在「战斗模组」配招式/人物档/教习/商铺/四工艺；默认开启 AI 主动三选一（`每轮剧情候选: true`，不锁死路线，常留自由输入）。',
     '- **大型开放世界卡**：同一工程按世界 → 人物 → 路线 → 玩法分批推进，稳定 ID 保持不变；严守四层注意力分散，确保常驻 System Prompt 保持精炼。',
-    '- **专用旅程（宝可梦）**：使用宝可梦专用呈现与训练家自设、图鉴、招式与入队流程，不混用普通/修仙词表。',
+    '- **专用旅程（宝可梦）**：独立加载 `skills/pokemon-card-architect/SKILL.md`（`?doc=pokemon-skill`），使用宝可梦专用呈现、双开局（自由自选/经典研究所）、全程 1v1 单打、九世代 72 道馆→地区联盟→世界锦标赛八大师三阶赛事与玩家可选 Mod；严禁混入修仙/通用专属变量（`战斗_功法/装备_行/战利_档/轮回_周目` 等）或 Galgame 标签协议。',
     '',
     '## 四、详版流程与工作台接口速查',
-    '- `GET /api/ai/workflow-guide`：获取本总纲 JSON（加 `?format=md` 返回 Markdown；加 `?doc=世界构筑与多AI协作制卡流程.md`、`?doc=SKILL.md` 或 `?doc=galgame-skill` 读取详版）。',
+    '- `GET /api/ai/workflow-guide`：获取本总纲 JSON（加 `?format=md` 返回 Markdown；加 `?doc=世界构筑与多AI协作制卡流程.md`、`?doc=SKILL.md`、`?doc=pokemon-skill` 或 `?doc=galgame-skill` 读取详版）。',
     '- `GET /api/接口速查` / `vault/接口速查.md`：读取当前工程真实变量、媒体代号、导图与套装模板接口清单。',
     '- `GET /api/auto-background/builtin-packs` · `POST /api/auto-background/mount-builtin-pack`：查询并一键挂载内置四季晴雨雪自由场景包（4 套预设，可选雨天环境音，0 别名冲突）。',
     '- `GET / POST /api/card/cultivation-opening`：读写修仙问道开局建角配置（内置模板 `xiuxian-creation-page`）。',
-    '- 详版随包文档：`世界构筑与多AI协作制卡流程.md` · `skills/eleckoi-world-architect/SKILL.md` · `skills/galgame-anime-architect/SKILL.md` · `分卡型制卡流程.md` · `开放世界制卡流程.md` · `战斗模组分步制作流程.md` · `前端美化制作流程.md` · `AI制卡说明书.md`。',
+    '- 详版随包文档：`世界构筑与多AI协作制卡流程.md` · `skills/eleckoi-world-architect/SKILL.md` · `skills/pokemon-card-architect/SKILL.md` · `skills/galgame-anime-architect/SKILL.md` · `分卡型制卡流程.md` · `开放世界制卡流程.md` · `战斗模组分步制作流程.md` · `前端美化制作流程.md` · `AI制卡说明书.md`。',
   ].join('\n')
 }
 
@@ -111,7 +113,7 @@ export function 工作流接口响应(根, 查询) {
     type: 'application/json; charset=utf-8',
     body: JSON.stringify({
       ok: true,
-      版本: '00298',
+      版本: '00307',
       总纲: md,
       精简版: 通用制卡流程总纲({ 精简: true }),
       详版文档: 公开流程清单.map(x => ({ ...x, 读取接口: '/api/ai/workflow-guide?doc=' + encodeURIComponent(x.文件) + '&format=md' })),

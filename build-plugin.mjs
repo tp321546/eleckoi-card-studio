@@ -128,6 +128,7 @@ for (const f of ['AI制卡说明书.md', '制卡说明书.md', 'AGENTS.md', '制
   '关联地图.md', '对照表.md',
   /* **世界构筑 Skill**：创作工作室与外部 AI 的标准创世/改卡技能书，同样双向一致。 */
   'skills/eleckoi-world-architect/SKILL.md',
+  'skills/pokemon-card-architect/SKILL.md',
   'skills/galgame-anime-architect/SKILL.md',
   'skills/galgame-anime-architect/references/anime-character-archetypes.md',
   'skills/galgame-anime-architect/references/anime-galgame-patterns.md']) {
