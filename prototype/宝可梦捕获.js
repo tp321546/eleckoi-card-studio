@@ -5,7 +5,34 @@
  */
 (function(根) {
   function 建立() {
-    var 球表 = {精灵球:10,超级球:15,高级球:20,大师球:10};
+    var 球表 = {
+      精灵球:10, 超级球:15, 高级球:20, 大师球:10,
+      纪念球:10, 豪华球:10, 治愈球:10, 友友球:10,
+      先机球:10, 计时球:10, 黑暗球:15, 捕网球:10, 网纹球:10,
+      潜水球:10, 巢穴球:10, 重复球:25, 速度球:10, 沉重球:20,
+      月亮球:20, 甜蜜球:20, 梦境球:10, 究极球:10
+    };
+    function 球倍率十倍(球, 状态们, 上下文) {
+      var 基 = 球表[球] || 10;
+      if (!上下文 || typeof 上下文 !== 'object') return 基;
+      var 回合 = Math.max(1, Math.floor(Number(上下文.回合) || 1));
+      var 敌 = 上下文.敌 || {}, 环境 = 上下文.环境 || {};
+      var 类型 = [].concat(敌.类型 || 敌.元素 || (敌.图鉴 && 敌.图鉴.类型) || []);
+      var 级 = Number(敌.等级) || 20;
+      var 种速 = Number((敌.种族值 || (敌.图鉴 && 敌.图鉴.种族值) || {}).速度) || 0;
+      var 状 = (状态们 || []).map(function(x){return (typeof x==='string'?x:String(x.状态 || x.名 || x.id || '')).replace(/^st_/,'').toLowerCase();});
+      var 睡 = 状.some(function(x){return ['睡眠','sleep','slp'].indexOf(x)>=0;});
+      if (球 === '先机球') return 回合 <= 1 ? 40 : 10;
+      if (球 === '计时球') return Math.min(40, 10 + Math.max(0, (回合 - 1) * 3));
+      if (球 === '黑暗球') return /夜|晚|洞|窟|暗|深海/.test(String(环境.时辰 || '') + String(环境.地形 || '') + String(上下文.所在 || '')) ? 30 : 15;
+      if (球 === '捕网球' || 球 === '网纹球') return (类型.indexOf('水') >= 0 || 类型.indexOf('虫') >= 0) ? 35 : 10;
+      if (球 === '潜水球') return (类型.indexOf('水') >= 0 || /海|港|水|湖|河|滩|岛/.test(String(环境.地形 || '') + String(上下文.所在 || ''))) ? 35 : 10;
+      if (球 === '巢穴球') return 级 < 30 ? Math.min(36, Math.max(10, 41 - 级)) : 10;
+      if (球 === '速度球') return 种速 >= 100 ? 40 : 10;
+      if (球 === '梦境球') return 睡 ? 40 : 10;
+      if (球 === '究极球') return String(敌.类 || '') === '异兽' ? 50 : 5;
+      return 基;
+    }
     function 拷(x) {return JSON.parse(JSON.stringify(x));}
     function 拒(因) {return {可:false,因:因};}
     function 捕获率(d, 数据) {
@@ -28,7 +55,7 @@
         return 拒('当前目标不唯一，不能抛球');
       if(u.极巨 || u.太晶化 || u.已Mega || d.已Mega || d.已经太晶)
         return 拒('目标正在特殊变身中，请先结束变身再捕获');
-      if(!Object.prototype.hasOwnProperty.call(球表,球))return 拒('这个球种尚未实现捕获规则，请使用精灵球、超级球、高级球或大师球');
+      if(!Object.prototype.hasOwnProperty.call(球表,球))return 拒('该球种不可用于野生捕获，请使用精灵球、超级球、高级球、先机球、黑暗球、计时球、捕网球、潜水球、豪华球或大师球等捕获球');
       if(!Array.isArray(s.背包) || !s.背包.some(function(x){return x && x.名===球 && Number.isInteger(x.数) && x.数>0;}))
         return 拒('背包中没有可用的'+球);
       if(!Number.isInteger(u.最大生命) || !Number.isInteger(u.当前生命) || u.最大生命<=0 || u.当前生命>u.最大生命)
@@ -37,8 +64,9 @@
       if(!Number.isInteger(rate) || rate<0 || rate>255)return 拒('没有这个物种的可靠捕获率，不能抛球');
       return {可:true,因:'',捕获率:rate};
     }
-    function 参数(率, 上限, 当前, 球, 状态们) {
-      var a=Math.floor(Math.floor(率*球表[球]/10)*(3*上限-2*当前)/(3*上限));
+    function 参数(率, 上限, 当前, 球, 状态们, 上下文) {
+      var 十倍 = 球倍率十倍(球, 状态们, 上下文);
+      var a=Math.floor(Math.floor(率*十倍/10)*(3*上限-2*当前)/(3*上限));
       var 状=(状态们 || []).map(function(x){return (typeof x==='string'?x:String(x.状态 || x.名 || x.id || '')).replace(/^st_/,'').toLowerCase();});
       if(状.some(function(x){return ['睡眠','冰冻','冻结','sleep','freeze','frozen','slp','frz'].indexOf(x)>=0;}))a*=2;
       if(状.some(function(x){return ['中毒','剧毒','灼伤','烧伤','麻痹','poison','toxic','burn','paralysis','tox','psn','brn','par'].indexOf(x)>=0;}))a=Math.floor(a*15/10);
@@ -54,11 +82,11 @@
       if(态 && 态.捕获操作 && 态.捕获操作[操作])
         return {好:true,重复:true,态:态,捕获:拷(态.捕获操作[操作])};
       var q=资格(态,球,o);if(!q.可)return {好:false,因:q.因};
-      var 新ID=String(o.新个体ID || '捕获:'+操作);
+      var 新ID=String(o.新个体ID || ('pk-catch-'+操作.replace(/[^a-zA-Z0-9_-]/g,'_')));
       if((态.我方队 || []).concat(态.盒子 || []).some(function(x){return x && x.个体ID===新ID;}))
         return {好:false,因:'新个体编号已经存在，未消耗球或行动'};
       var s=拷(态), u=s.敌, d=u.档 || u;
-      var p=参数(q.捕获率,u.最大生命,u.当前生命,球,u.状态), rng=o.随机数 || Math.random, 摇动=0;
+      var p=参数(q.捕获率,u.最大生命,u.当前生命,球,u.状态,{回合:s.回合,敌:d,环境:s.环境,所在:o.所在}), rng=o.随机数 || Math.random, 摇动=0;
       if(p.概率===1)摇动=4;
       else for(var i=0;i<4;i++){
         var v=rng();if(typeof v!=='number' || !Number.isFinite(v) || v<0 || v>=1)throw new Error('捕获随机数必须在[0,1)');
@@ -70,6 +98,11 @@
       if(成功){
         对象=拷(d);对象.个体ID=新ID;对象.当前生命=u.当前生命;对象.最大生命=u.最大生命;
         对象.状态=拷(u.状态 || []);对象.资源=拷(u.资源 || {});
+        if(u.闪光===true || d.闪光===true)对象.闪光=true;
+        if(球==='治愈球'){对象.当前生命=对象.最大生命;对象.状态=[];}
+        if(球==='友友球'){对象.亲密=Math.max(Number(对象.亲密)||70,200);对象.亲密初值来源={种类:'作者配置',配置ID:'ball_friend'};}
+        else if(球==='豪华球'){对象.亲密=Math.max(Number(对象.亲密)||70,150);对象.亲密初值来源={种类:'作者配置',配置ID:'ball_luxury'};}
+        else if(对象.亲密==null && !对象.亲密初值来源){对象.亲密=70;对象.亲密初值来源={种类:'作者配置',配置ID:'wild_catch'};}
         对象.捕获球=球;对象.捕获来源={规则:'gen4-platinum',原个体ID:d.个体ID,操作ID:操作};
         if((s.我方队 || []).length<6){s.我方队=s.我方队 || [];s.我方队.push(对象);去向='队伍';}
         else{s.盒子=s.盒子 || [];s.盒子.push(对象);去向='盒子';}

@@ -41,21 +41,83 @@
   }
 
   var 剧情档名 = ['低', '较低', '中', '较高', '顶级'];
+  var 资质档表 = {
+    普通: [10, 20, 0],
+    良好: [16, 25, 0],
+    优秀: [22, 29, 1],
+    精英: [25, 31, 2],
+    传世: [28, 31, 4],
+    顶级: [24, 31, 2]
+  };
+  function 是合法培养档(档) {
+    return 档 == null || 剧情档名.includes(档) || Object.prototype.hasOwnProperty.call(资质档表, 档);
+  }
   function 剧情档内随机(档, 最大, 随机) {
     if (档 == null) return Math.floor(随机() * (最大 + 1));
-    var 索引 = 剧情档名.indexOf(档);
+    if (最大 === 31 && Object.prototype.hasOwnProperty.call(资质档表, 档) && 档 !== '顶级') {
+      var 段 = 资质档表[档];
+      return 段[0] + Math.floor(随机() * (段[1] - 段[0] + 1));
+    }
+    var 映射档 = { 普通: '中', 良好: '较高', 优秀: '较高', 精英: '顶级', 传世: '顶级' }[档] || 档;
+    var 索引 = 剧情档名.indexOf(映射档);
     if (索引 < 0) throw Error('个体培养档位无效');
     var 下限 = Math.floor(索引 * 最大 / 5);
     var 上限 = Math.max(下限, Math.floor((索引 + 1) * 最大 / 5) - (索引 < 4 ? 1 : 0));
     return 下限 + Math.floor(随机() * (上限 - 下限 + 1));
   }
+  function 保底满个体(iv, 至少项数, 随机) {
+    var 取 = typeof 随机 === 'function' ? 随机 : Math.random;
+    var 出 = Object.assign({}, iv || {});
+    var 需 = 夹(Math.round(数(至少项数, 0)), 0, 6);
+    if (需 <= 0) return 出;
+    var 已有 = 六项.filter(function(k) { return Number(出[k]) >= 31; }).length;
+    var 池 = 六项.filter(function(k) { return !(Number(出[k]) >= 31); });
+    while (已有 < 需 && 池.length) {
+      var idx = Math.floor(取() * 池.length) % 池.length;
+      var 选中 = 池.splice(idx, 1)[0];
+      出[选中] = 31;
+      已有++;
+    }
+    return 出;
+  }
+  function 初始搭档个体值(随机) {
+    var 取 = typeof 随机 === 'function' ? 随机 : Math.random;
+    var 出 = {}, 池 = 六项.slice(), 优项 = [];
+    while (优项.length < 3 && 池.length) {
+      优项.push(池.splice(Math.floor(取() * 池.length) % 池.length, 1)[0]);
+    }
+    六项.forEach(function(k) {
+      出[k] = 优项.includes(k) ? (26 + Math.floor(取() * 6)) : (18 + Math.floor(取() * 11));
+    });
+    return 保底满个体(出, 1, 取);
+  }
+  function 神兽保底个体值(源, 随机) {
+    var 取 = typeof 随机 === 'function' ? 随机 : Math.random;
+    var 基 = 是对象(源) ? 个体值(源) : 野生个体值(取);
+    六项.forEach(function(k) { if (基[k] < 20) 基[k] = 20 + Math.floor(取() * 10); });
+    return 保底满个体(基, 3, 取);
+  }
+  function 个体评定(源) {
+    var iv = 个体值(源), 总 = 0, 满 = 0, 单项 = {};
+    六项.forEach(function(k) {
+      var v = iv[k]; 总 += v; if (v >= 31) 满++;
+      单项[k] = v >= 31 ? '最佳(V)' : v >= 26 ? '了不起' : v >= 16 ? '相当好' : v >= 1 ? '不错' : '一般';
+    });
+    var 评级 = (总 >= 165 || 满 >= 4) ? '奇才传世' : (总 >= 145 || 满 >= 2) ? '潜力非凡' : 总 >= 121 ? '相当优秀' : 总 >= 91 ? '水准之上' : '中规中矩';
+    return { 总和: 总, 满分: 186, 满项数: 满, 评级: 评级, 单项: 单项 };
+  }
   function 剧情培养值(级, IV档, EV档, 方向, 随机) {
     var 取 = typeof 随机 === 'function' ? 随机 : Math.random;
     var 分项 = 是对象(IV档) ? IV档 : {默认: IV档};
-    if (Object.keys(分项).some(function(k) {return k !== '默认' && !六项.includes(k) || 分项[k] != null && !剧情档名.includes(分项[k]);})) throw Error('个体值只接受合法五档');
+    if (Object.keys(分项).some(function(k) {return k !== '默认' && !六项.includes(k) || !是合法培养档(分项[k]);})) throw Error('个体值只接受合法档位（普通/良好/优秀/精英/传世 或 低/较低/中/较高/顶级）');
+    if (!是合法培养档(EV档)) throw Error('努力值档位无效');
     if (方向 != null && !六项.includes(方向)) throw Error('努力值训练方向无效');
     var IV={}, EV={}, 预算=Math.min(EV总, Math.round(EV总 * 级 / 100));
     六项.forEach(function(k) { IV[k] = 剧情档内随机(分项[k] ?? 分项.默认, IV范围[1], 取); });
+    var 默档 = 分项.默认;
+    if (默档 && 资质档表[默档] && 资质档表[默档][2] > 0 && Object.keys(分项).length === 1) {
+      IV = 保底满个体(IV, 资质档表[默档][2], 取);
+    }
     var 总 = 剧情档内随机(EV档, 预算, 取);
     var 项 = 六项.filter(function(k) {return k !== 方向;});
     if (方向 != null) { EV[方向] = Math.min(EV单项, 总); 总 -= EV[方向]; }
@@ -293,7 +355,7 @@
   var API = {
     倾向们: 倾向们, 权重表: 权重表, 累计点数: 累计点数, 本层加点: 本层加点,
     六项: 六项, IV范围: IV范围, EV单项: EV单项, EV总: EV总,
-    野生个体值: 野生个体值, 个体值: 个体值, 加点: 加点,
+    野生个体值: 野生个体值, 初始搭档个体值: 初始搭档个体值, 神兽保底个体值: 神兽保底个体值, 个体评定: 个体评定, 个体值: 个体值, 加点: 加点,
     剧情培养值: 剧情培养值, 努力值: 努力值, 六维: 六维, 解析性格: 解析性格, 个体成长: 个体成长,
     等级上限: 等级上限, 上限: 上限,
     训练家表: 训练家表, 训练家: 训练家,

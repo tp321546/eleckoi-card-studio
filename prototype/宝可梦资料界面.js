@@ -412,11 +412,14 @@
       }).join('')+'</dl>';
     }
     function 六维构成(r){
-      return '<dl class="pkdi-compose">'+六维.map(function(k){
+      var 评 = r.个体评定 && typeof r.个体评定 === 'object' ? r.个体评定 : null;
+      var 头 = 评 ? '<p class="pkdi-iv-summary" style="margin:0 0 8px;font-size:.9em;color:#92400e;font-weight:600">先天资质总评：' + 逃(评.评级) + '（个体总和 ' + 逃(评.总和) + ' / 186' + (评.满项数 > 0 ? ' · ' + 逃(评.满项数) + 'V满项' : '') + '）</p>' : '';
+      return 头 + '<dl class="pkdi-compose">'+六维.map(function(k){
         var 种=r.种族值&&typeof r.种族值==='object'?r.种族值[k]:null;
         var 个=r.个体值&&typeof r.个体值==='object'?r.个体值[k]:null;
         var 努=r.努力值&&typeof r.努力值==='object'?r.努力值[k]:null;
-        return '<div><dt>'+逃(k)+'</dt><dd>种族值 '+逃(展(种))+' · 个体值 '+逃(展(个))+' · 努力值 '+逃(展(努))+'</dd></div>';
+        var 个文 = Number(个) >= 31 ? (展(个) + ' (V·最佳)') : 展(个);
+        return '<div><dt>'+逃(k)+'</dt><dd>种族值 '+逃(展(种))+' · 个体值 '+逃(个文)+' · 努力值 '+逃(展(努))+'</dd></div>';
       }).join('')+'</dl>';
     }
     function 招式卡(m){
@@ -460,6 +463,7 @@
       var h='<article class="pkdi-root pkdi-person" aria-label="个体资料">'+
         '<section class="pkdi-hero" aria-labelledby="pkdi-person-name">'+
           '<div class="pkdi-hero-line"><h2 class="pkdi-name" id="pkdi-person-name">'+逃(展(名))+'</h2>'+
+          (r.闪光===true?'<span class="pkdi-level pkdi-shiny-badge" data-pk-shiny="1" style="background:linear-gradient(135deg,#fef3c7,#fde68a);color:#92400e;border:1px solid #f59e0b;font-weight:700">✨ 闪光（异色）</span>':'')+
           '<span class="pkdi-level">等级 '+逃(展(r.等级))+'</span></div>'+原名+
           '<ul class="pkdi-types" aria-label="属性">'+(类型||'<li>属性资料未登记</li>')+'</ul>'+生命+
         '</section>'+

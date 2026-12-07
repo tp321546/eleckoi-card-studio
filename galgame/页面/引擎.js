@@ -738,9 +738,24 @@
   function 取档位(值, 档表) {
     const n = Number(值)
     const 表 = 档表 || []
+    const 界 = function (d) {
+      if (!d) return [0, 0]
+      if (Array.isArray(d.阈值)) return [Number(d.阈值[0]), Number(d.阈值[1])]
+      if (Array.isArray(d.范围)) return [Number(d.范围[0]), Number(d.范围[1])]
+      return [Number(d.最小 != null ? d.最小 : (d.min != null ? d.min : 0)), Number(d.最大 != null ? d.最大 : (d.max != null ? d.max : 0))]
+    }
     for (const d of 表) {
-      const 起 = d.阈值 ? d.阈值[0] : 0, 止 = d.阈值 ? d.阈值[1] : 0
+      const [起, 止] = 界(d)
       if (n >= 起 && n <= 止) return d
+    }
+    if (isFinite(n) && 表.length) {
+      let 最近 = 表[0], 最小差 = Infinity
+      for (const d of 表) {
+        const [起, 止] = 界(d)
+        const 距 = n < 起 ? (起 - n) : (n > 止 ? (n - 止) : 0)
+        if (距 < 最小差) { 最小差 = 距; 最近 = d }
+      }
+      return 最近
     }
     return 表.length ? 表[0] : null
   }

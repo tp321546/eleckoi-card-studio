@@ -1742,7 +1742,8 @@ function 瘦态(态) {
       try {
         捕果 = 捕.尝试(s,招.slice(2),{数据:W捕.宝可梦捕获率,
           操作ID:选项 && 选项.捕获操作ID,随机数:选项 && 选项.捕获随机数,
-          新个体ID:选项 && 选项.捕获新个体ID});
+          新个体ID:选项 && 选项.捕获新个体ID,
+          所在:(typeof 页!=='undefined' && 页 && 页.账 && 页.账['剧情_所在']) || ''});
         if (!捕果.好) return {好:false,错:捕果.因,话:[],事件:[]};
         if (捕果.重复) return {好:true,重复:true,态:s,捕获:捕果.捕获,话:[],事件:[],已结束:!!s.结束,回合:s.回合};
         var 捕态 = 捕果.态, 捕事 = [];
@@ -5454,7 +5455,11 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       if (切Mod) {
         确保Mod草稿();
         const id = 切Mod.getAttribute('data-pk-mod-toggle');
-        if (id) { 草稿.Mod[id] = !草稿.Mod[id]; 渲染(); }
+        if (id) {
+          草稿.Mod[id] = !草稿.Mod[id];
+          if (id === 'mod_legend_gift' && 草稿.Mod[id]) 草稿.Mod.mod_item_tier = true;
+          渲染();
+        }
         return;
       }
       const 调Mod参 = ev.target.closest?.('[data-pk-mod-par]');
@@ -6133,30 +6138,39 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
         if(D.投影)全补=D.投影(全补,v);
       }
       if(新训){
-        var 存档=JSON.parse(v['训练家队伍_档'] ?? '[]');
+        var 原队伍档=String(v['训练家队伍_档'] || '').trim();
+        var 存档=原队伍档 ? JSON.parse(原队伍档) : {};
+        if(Array.isArray(存档))存档={};
         if(!存档 || typeof 存档!=='object')throw Error('训练家队伍账无法读取');
-        // 首战队伍经过形态、配招和特性装配，重赛以实际入场的档案为准。
+        var 级推阶=function(lv){var n=Number(lv)||12;return n<=10?'新手':n<=20?'初级':n<=31?'中级':n<=43?'高级':n<=54?'资深':n<=62?'专业':n<=70?'天王级':'冠军级';};
         var 首战=JSON.parse(patch['战斗_态']);
         if(!Array.isArray(首战?.敌方队) || !首战.敌方队.length)throw Error('首战缺少正式敌方队伍');
-        var 队伍=首战.敌方队.map(function(档){
+        var 源队=Array.isArray(新训.队伍)?新训.队伍:[];
+        var 队伍=首战.敌方队.map(function(档,idx){
           var 招式=(档.招式 || []).map(function(招){
             return typeof 招==='string' ? (宝可梦数据.查招式(招)?.名 || 招) : 招?.名;
           }).filter(Boolean);
           var 特性=(档.特性 || []).find(function(项){return Number(项?.序)===Number(档.特性选中);}) || 档.特性?.[0];
-          var 特性槽=Number(档.特性槽);
-          return {物种:档.原名 || 档.名,等级:档.等级,招式,
-            ...(特性?.名?{特性:特性.名}:{}),...(特性槽>0?{特性槽}:{})};
+          var 特性槽=Number(档.特性槽 || 档.特性选中 || 0);
+          var 源项=源队[idx]||{};
+          var 等阶=String(源项.等阶 || 档.等阶 || 级推阶(档.等级));
+          return {物种:档.原名 || 档.名,名:档.名,等阶:等阶,等级:档.等级,招式,
+            ...(特性?.名?{特性:特性.名}:{}),...(特性槽>0?{特性槽}:{}),
+            ...(档.性格?{性格:档.性格}:{}),...(档.个体值?{个体值:档.个体值}:{})};
         });
-        新训=Object.assign({},新训,{队伍});
-        /* PK23-BATTLE P1：队伍账保留稳定训练家 ID，供下一场按 ID 取整队。 */
+        var 旧记=Object.hasOwn(存档,新训.名)?存档[新训.名]:null;
+        var 历史池=[].concat(旧记?.队伍||[],旧记?.离队备份||[]);
+        var 本次名集=new Set(队伍.flatMap(function(m){return [m.物种,m.名].filter(Boolean);}));
+        var 离队备份=历史池.filter(function(m){return m && !本次名集.has(m.物种) && !本次名集.has(m.名);}).slice(0,12);
+        新训=Object.assign({},新训,{等阶:新训.等阶 || 旧记?.等阶 || 级推阶(新训.等级),队伍, ...(离队备份.length?{离队备份}:{})});
         if(!新训.id && 新训.训练家ID) 新训.id=String(新训.训练家ID);
-        if(!新训.id && Object.hasOwn(存档,新训.名) && 存档[新训.名]?.id) 新训.id=String(存档[新训.名].id);
+        if(!新训.id && 旧记?.id) 新训.id=String(旧记.id);
         var 队伍账=Object.assign(Object.create(null),存档);
-        if(Object.hasOwn(队伍账,新训.名) && JSON.stringify(队伍账[新训.名])!==JSON.stringify(新训)){
+        if(旧记 && 旧记.身份!=='剧情训练家' && 新训.身份!=='剧情训练家' && JSON.stringify(旧记)!==JSON.stringify(新训)){
           throw Error('该训练家的队伍已登记，请沿用已保存的档案');
         }
         队伍账[新训.名]=新训;
-        全补['训练家队伍_档']=JSON.stringify(队伍账);
+        if(Object.hasOwn(v,'训练家队伍_档'))全补['训练家队伍_档']=JSON.stringify(队伍账);
       }
       var 原值=Object.fromEntries(Object.keys(全补).map(function(k){return [k,v[k]];}));
       return 保存({会话:cv,原值:原值,补:全补,队伍账:!!新训});
@@ -7950,7 +7964,7 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "}",
       "function 剧情建议规格() { return window.战斗模组判据.剧情候选规格(包模式(), "+JSON.stringify(o.Galgame舞台 ? 'galgame' : 'normal')+", !!window.__普通剧情图); }",
       "function 画剧情选项按钮(x) {",
-      "  return '<button class=\"bt-mv bt-opt\" data-opt=\"'+x.序+'\"><u><b>'+逃(x.文本)+'</b></u></button>';",
+      "  return '<button type=\"button\" class=\"bt-mv bt-opt\" data-opt=\"'+x.序+'\"><i class=\"bt-no\">'+(x.序+1)+'</i><u><b>'+逃(x.文本)+'</b></u></button>';",
       "}",
       "function 解析剧情建议(文本) {",
       "  const m = Array.from(String(文本 || '').matchAll(/@@O[ \\t]*([^@\\r\\n]{1,360})@@|^[ \\t]*@@O[ \\t]*([^@\\r\\n]{1,360})[ \\t]*$/gm)).at(-1);",
@@ -8419,9 +8433,11 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "function 宝可梦剧情行动(账){",
       "  if(包模式()!=='pokemon' || 等待正式开场() || !账)return '';",
       "  const 规则=本局开场规则(),忙=页.日常发送忙 || 页.日常发送待核对 || 页.队伍忙 || 页.队伍待存 || 页.待遇;",
-      "  const 伙伴=初始伙伴场景(账,规则) && !账.宝可梦_初始伙伴 && !首发队().length && Array.isArray(规则.领取候选)",
+      "  const 有动态三选一=剧情建议可选() && Array.isArray(页.选项) && 页.选项.length>0;",
+      "  const 伙伴=!有动态三选一 && 初始伙伴场景(账,规则) && !账.宝可梦_初始伙伴 && !首发队().length && Array.isArray(规则.领取候选)",
       "    ? 规则.领取候选.map((名,i)=>'<button type=\"button\" class=\"bt-mv\" data-pk-starter=\"'+i+'\"'+(忙?' disabled':'')+'>领取'+逃(名)+'</button>').join('') : '';",
       "  const 遭遇=登记遭遇表().map((e,i)=>{",
+      "    if(e?.显示固定按钮!==true)return '';",
       "    const 入=遭遇入口(e);",
        "    const 可见禁用=入.开赛关闭===true&&(!入.剧情节点||String(账&&账.当前节点||'')===String(入.剧情节点));",
        "    if(!入.剧情节点 || !入.剧情按钮 || (!可见禁用&&!遭遇可选(e,账)) || !首发队().length)return '';",
@@ -8479,7 +8495,17 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
        "  return 宝可梦收藏.关键库存({配置,账,训练家装备,训练家装备明细,训练家可装,队伍:首发队(),盒子:页.盒子 || [],道具表:宝可梦数据.物品表(),Z规则:宝可梦机制约束.Z规则(),提示});",
        "}",
       "function 打开关键库存() {",
-      "  const v=收藏库存投影(); v.战中=在战斗(); if(v.战中)v.条目.forEach(function(t){t.可使用=false;t.锁定原因='战斗中不能更改携带或资格';}); 信息框(\"关键道具与资格\",宝可梦资料界面.关键库存(v));",
+      "  const v=收藏库存投影(); v.战中=在战斗(); if(v.战中)v.条目.forEach(function(t){t.可使用=false;t.锁定原因='战斗中不能更改携带或资格';});",
+      "  let 礼HTML='';",
+      "  try{",
+      "    const a=宝可梦奖励.读账(页.账?.['宝可梦_奖励账']),表=宝可梦数据.物品表();",
+      "    const 礼列=Object.keys(a.库存||{}).filter(k=>k.indexOf('gift_')===0 && Number(a.库存[k])>0).map(id=>{",
+      "      const t=表.find(x=>x.id===id);",
+      "      return t?('<article class=\"bt-info-move\"><b>'+逃(t.名)+' ×'+Number(a.库存[id])+'</b> <span class=\"pk-mod-pill\">'+(t.馈赠==='高级'?'金色高阶馈赠':'神兽本命馈赠')+'</span><br><small>'+逃(t.说明||t.描述||'')+'（前往「队伍 → 个体详情 → 管理携带」装备）</small></article>'):'';",
+      "    }).filter(Boolean);",
+      "    if(礼列.length)礼HTML='<div style=\"margin-top:12px\"><h4 class=\"pk-m8-list-t\">已获神兽本命馈赠（可在队伍管理携带装备）</h4>'+礼列.join('')+'</div>';",
+      "  }catch(e){}",
+      "  信息框(\"关键道具与资格\",宝可梦资料界面.关键库存(v)+礼HTML);",
       "}",
       "function 徽章投影() { const 基础=宝可梦收藏.徽章({配置:奖励规则(),账:页.账 && 页.账[\"宝可梦_奖励账\"],总数:页.账 && 页.账[\"训练家_徽章\"]}); if(typeof 宝可梦赛事!=='undefined' && 宝可梦赛事.读进度){ const p=宝可梦赛事.读进度(页.账 && 页.账['宝可梦_奖励账'], 页.账 && 页.账['训练家_徽章']); if(p.总徽章>基础.总数)基础.总数=p.总徽章; } return 基础; }",
       "function 打开徽章(默认栏,默认区) { 打开赛事殿堂(默认栏 || 'gyms', 默认区); }",
@@ -8601,6 +8627,7 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "    ).join('') + '</div>') : '';",
       "    return '<div class=\"pk-mod-card'+(开?' on':'')+'\"><button type=\"button\" class=\"pk-mod-toggle\" data-pk-ingame-mod=\"'+逃(m.id)+'\"'+(锁?' disabled':'')+'><span class=\"pk-mod-head\"><b>'+逃(m.名)+'</b><em class=\"pk-mod-pill\">'+(开?'已开启':'关闭')+'</em></span><small>'+逃(m.简)+'</small></button>'+档条+'</div>';",
       "  }).join('') + '</div>';",
+      "  h += '<details style=\"margin-top:10px;padding:8px 10px;border:1px solid var(--sk-bd);border-radius:10px;background:var(--sk-bg2);font-size:12px;line-height:1.55\"><summary style=\"cursor:pointer;font-weight:700;color:var(--sk-ac)\">✦ 神兽本命馈赠（192件）与携带品阶图鉴说明</summary><div style=\"margin-top:6px\"><p style=\"margin:0 0 4px\">• <b>192件专属神兽馈赠</b>：涵盖全部 <b>71</b> 只传说/幻兽/悖谬/异兽的 <b>142</b> 件双词条普通本命馈赠（16大复合流派：攻速、双防、特攻先制、命回、灼毒/麻冻/睡乱开局、锁招强攻等）+ <b>25</b> 只一级主神兽的 <b>50</b> 件金色高阶馈赠（6大巅峰流派，全属性翻倍）。开启后击败对应神兽即可掉落，在「队伍 → 个体详情 → 管理携带」自由装备或卸下。</p><p style=\"margin:0\">• <b>携带道具五档品阶</b>：白（破损 ×0.5）· 绿（普通 ×1）· 蓝（精良 ×1.25）· 紫（稀有 ×1.5）· 金（神赐 ×2），自动折算携带物数值加成与每回合回复效果。</p></div></details>';",
       "  if (!锁) h += '<div style=\"margin-top:12px;display:flex;justify-content:flex-end;gap:8px\"><button type=\"button\" class=\"bt-btn bt-btn-p\" data-pk-ingame-modsave>保存难度与 Mod 设置</button></div>';",
       "  h += '</div>';",
       "  信息框('玩法 Mod 与旅途难度', h);",
@@ -8720,6 +8747,30 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "    const 赛果=宝可梦赛事.结算赛事胜利({赛事信息:态.赛事信息,胜利:胜,战败:败,战斗ID:态.战斗ID,奖励账:合补['宝可梦_奖励账'] ?? (页.账 && 页.账['宝可梦_奖励账']),金钱:合补['训练家_金钱'] ?? (页.账 && 页.账['训练家_金钱']),徽章:合补['训练家_徽章'] ?? (页.账 && 页.账['训练家_徽章']),可命令等级:页.账 && 页.账['训练家_可命令等级'],我方队:持久队伍投影(态,页.队伍),固定奖励已发徽章:合补['训练家_徽章']!==undefined,固定奖励已发金钱:合补['训练家_金钱']!==undefined});",
       "    if(赛果 && 赛果.有变动){ Object.assign(合补, 赛果.补丁); if(赛果.提示)页.日志.push('（'+赛果.提示+'）'); if(赛果.庆典)态.赛事庆典=赛果.庆典; }",
       "  }",
+      "  if(包模式()==='pokemon'){",
+      "    const 同命胜=态.结束==='击杀' && ((态.我?.同命倒序===2 && 态.敌?.同命倒序===1) || (态.我?.同命倒序===1 && 态.敌?.同命倒序===2)) && Number(态.我.当前生命)===0;",
+      "    const 胜=['击杀','击败','胜利'].includes(态.结束) && 态.我 && (Number(态.我.当前生命)>0 || 同命胜) && 态.敌 && Number(态.敌.当前生命)<=0;",
+      "    if(胜 && typeof 宝可梦奖励.结算神兽馈赠==='function'){",
+      "      const 敌列=Array.isArray(态.敌方队)&&态.敌方队.length?态.敌方队:(态.敌?[态.敌]:[]);",
+      "      const 地区=String(态.赛事信息?.地区 || 态.奖励遇敌?.地区 || 态.程序遭遇?.地区 || 页.账?.['剧情_所在'] || '旅途秘境');",
+      "      const 礼果=宝可梦奖励.结算神兽馈赠({账:合补['宝可梦_奖励账'] ?? (页.账 && 页.账['宝可梦_奖励账']),战斗ID:态.战斗ID,敌方队:敌列,地区,馈赠组:typeof 宝可梦数据!=='undefined' && 宝可梦数据.馈赠 && 宝可梦数据.馈赠.神兽,mod配置:(态.选项 && 态.选项.mod配置) || 持物Mod快照()});",
+      "      if(礼果 && 礼果.好 && 礼果.有变动){ Object.assign(合补, 礼果.补丁); if(礼果.提示)页.日志.push('（'+礼果.提示+'）'); }",
+      "    }",
+      "    const 是野生=!!(态.程序遭遇?.野生===true || 态.对手演出?.场型==='野生战' || (!态.训练家身份?.敌方 && !态.对手演出?.称呼));",
+      "    if(胜 && !是野生 && 合补['训练家_金钱']===undefined && typeof 宝可梦奖励.结算普通训练家奖金==='function'){",
+      "      const 敌列=Array.isArray(态.敌方队)&&态.敌方队.length?态.敌方队:(态.敌?[态.敌]:[]);",
+      "      const 敌训级=Number(态.训练家?.敌方?.训练家?.等级 || 态.训练家?.敌方?.等级 || 2);",
+      "      const 钱果=宝可梦奖励.结算普通训练家奖金({账:合补['宝可梦_奖励账'] ?? (页.账 && 页.账['宝可梦_奖励账']),战斗ID:态.战斗ID,敌方队:敌列,敌训等级:敌训级,对手名:态.训练家身份?.敌方?.名 || 态.对手演出?.称呼 || '训练家',金钱:页.账 && 页.账['训练家_金钱']});",
+      "      if(钱果 && 钱果.好 && 钱果.有变动){ Object.assign(合补, 钱果.补丁); if(钱果.提示)页.日志.push('（'+钱果.提示+'）'); }",
+      "    }",
+      "    if(typeof 并入图鉴账文本==='function'){",
+      "      const 敌见=(Array.isArray(态.敌方队)&&态.敌方队.length?态.敌方队:(态.敌?[态.敌]:[])).map(u=>u?.档||u).filter(Boolean);",
+      "      const 我收=(Array.isArray(态.我方队)?态.我方队:[]).concat(Array.isArray(态.盒子)?态.盒子:[]).map(u=>u?.档||u).filter(Boolean);",
+      "      const 原奖=合补['宝可梦_奖励账'] ?? (页.账 && 页.账['宝可梦_奖励账']);",
+      "      const 新奖=并入图鉴账文本(原奖,敌见,我收);",
+      "      if(新奖 && 新奖!==原奖)合补['宝可梦_奖励账']=新奖;",
+      "    }",
+      "  }",
       "  return 合补;",
       "}",
       "function 战后场次键() {",
@@ -8746,11 +8797,15 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "  const 展开=!!键 && 页.战后见过在战===键 && 页.战后已收起!==键;",
       "  let 内容='',明细='';",
       "  if(键){",
-      "    let 记录=null;try{记录=宝可梦奖励.读账(页.账?.['宝可梦_奖励账']).战斗[态.战斗ID];}catch(e){}",
-      "    if(!记录){try{const 原奖=JSON.parse(String(页.账?.['宝可梦_奖励账']||'null'));记录=原奖&&原奖.战斗&&原奖.战斗['赛事:'+态.战斗ID]||null;}catch(e){}}",
-      "    const 入账=[];if(记录?.金钱>0)入账.push('₽+'+记录.金钱);if(记录?.徽章>0)入账.push('徽章 +'+记录.徽章);",
+      "    let 账本=null,记录=null;try{账本=JSON.parse(String(页.账?.['宝可梦_奖励账']||'null'));记录=账本&&账本.战斗&&账本.战斗[态.战斗ID]||null;}catch(e){}",
+      "    const 赛记=账本&&账本.战斗&&账本.战斗['赛事:'+态.战斗ID]||null;",
+      "    const 训记=账本&&账本.战斗&&账本.战斗['训练家战利:'+态.战斗ID]||null;",
+      "    const 礼记=账本&&账本.战斗&&账本.战斗['馈赠:'+态.战斗ID]||null;",
+      "    const 主记=记录||赛记||训记;",
+      "    const 入账=[];if(主记?.金钱>0)入账.push('₽+'+主记.金钱);if((记录?.徽章||赛记?.徽章)>0)入账.push('徽章 +'+Number(记录?.徽章||赛记?.徽章));",
       "    (记录?.普通掉落 || []).forEach(x=>入账.push(x.名+' ×'+x.数量));",
-      "    if(记录?.道具?.length){const 表=奖励规则().道具表;记录.道具.forEach(x=>{const t=表.find(d=>d.id===x.道具ID);if(t)入账.push(t.名+' ×'+x.数量);});}",
+      "    if(记录?.道具?.length){const 表=(typeof 宝可梦数据!=='undefined'&&宝可梦数据.物品表)?宝可梦数据.物品表():奖励规则().道具表;记录.道具.forEach(x=>{const t=表.find(d=>d.id===x.道具ID);if(t)入账.push(t.名+' ×'+x.数量);});}",
+      "    if(礼记?.道具?.length){礼记.道具.forEach(x=>{if(x?.名)入账.push('神兽馈赠·'+x.名+' ×'+(x.数量||1));});}",
       "    const 经验=(态.战后经验 || []).map(x=>{",
       "      const 名=逃(x.名)+' · 队伍第'+Number(x.位)+'位',级='Lv.'+Number(x.等级),进度=x.满级?'已满级':Number(x.级内)+' / '+Number(x.下级所需);",
       "      const 条=x.满级?'<progress max=\"1\" value=\"1\" aria-label=\"'+名+'经验\"></progress>':'<progress max=\"'+Number(x.下级所需)+'\" value=\"'+Number(x.级内)+'\" aria-label=\"'+名+'经验\"></progress>';",
@@ -8774,7 +8829,7 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "}",
       "function 在战斗() { return !!(页.态 && !页.态.结束); }",
       "function 持物禁用原因() { return 清状态占用()?'请先核对恢复结果':包模式()!=='pokemon'?'当前战斗规则不能管理持物':在战斗()?'战斗中不能更改携带':页.持物忙 || 页.资格忙 || 页.盒子忙 || 页.开战忙 || 页.开战待存 || 页.日常发送忙 || 页.日常发送待核对 || 页.首发选择忙 || 页.出招忙 || 动作事务.状态().忙 || 动作事务.状态().待?'请先完成当前操作':''; }",
-      "function 持物Mod快照() { const m=本卡模组(),o=Object.assign({},m.选项 || {},资料选项预填),c=m.mod || o.mod配置 || {}; return JSON.parse(JSON.stringify(typeof Mod层!=='undefined' && Mod层.规范配置?Mod层.规范配置(c):{})); }",
+      "function 持物Mod快照() { const m=本卡模组(),o=Object.assign({},m.选项 || {},资料选项预填); let c=m.mod || o.mod配置 || {}; if(typeof 宝可梦开局配置!=='undefined' && 宝可梦开局配置.合成生效Mod){ let 玩配=页.开局配置; if(!玩配 && 页.账 && 页.账['宝可梦_开局配置']){ try{玩配=JSON.parse(String(页.账['宝可梦_开局配置']));}catch(e){} } if(玩配)c=宝可梦开局配置.合成生效Mod(c,玩配); } return JSON.parse(JSON.stringify(typeof Mod层!=='undefined' && Mod层.规范配置?Mod层.规范配置(c):{})); }",
       "function 持物投影(u) {",
       "  const 表=宝可梦数据.物品表(),c=奖励规则(),a=宝可梦奖励.读账(页.账 && 页.账['宝可梦_奖励账']),mod=持物Mod快照(),当前=[];",
       "  function 查(x){const k=宝可梦数据.物品键(x);return 表.find(function(t){return t.id===k || t.名===k || t.原名===k;});}",
@@ -8989,8 +9044,9 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "}",
       "function 伙伴战况标签(盒,u,状态格) {",
       "  if(包模式()!=='pokemon')return '';",
+      "  const 闪=(u?.闪光===true || u?.档?.闪光===true)?'<span class=\"bt-type-tag bt-shiny-tag\" data-pk-shiny=\"1\" style=\"background:linear-gradient(135deg,#fef3c7,#fde68a);color:#92400e;border:1px solid #f59e0b;font-weight:700\">✨闪光</span>':'';",
       "  const 属性=Array.isArray(u.元素)?u.元素:u.元素?[u.元素]:[];",
-      "  const 属性栏=属性.map(t=>'<span class=\"bt-type-tag\" data-pk-type=\"'+逃(String(t))+'\">'+逃(String(t))+'</span>').join('');",
+      "  const 属性栏=闪+属性.map(t=>'<span class=\"bt-type-tag\" data-pk-type=\"'+逃(String(t))+'\">'+逃(String(t))+'</span>').join('');",
       "  return '<div class=\"bt-card-meta\">'+(状态格?'<span class=\"bt-buffs bt-name-status\" aria-label=\"战斗状态\">'+状态格+'</span>':'')+属性栏+(盒.id==='bt-me'?伙伴亲密标签(u.档 || u):'')+'</div>';",
       "}",
       "function 宝可梦人际来源(账) {",
@@ -9137,6 +9193,631 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "  页.领悟选择={...选,池招:null};",
       "  return 提交升级领悟(票,位);",
       "}",
+      String.raw`
+function 并入图鉴账文本(原账文本, 见过列, 收服列) {
+  if (typeof 宝可梦奖励 === 'undefined' || typeof 宝可梦数据 === 'undefined') return 原账文本;
+  let 账;
+  try { 账 = 宝可梦奖励.读账(原账文本); } catch (e) { return 原账文本; }
+  const 旧 = (账.图鉴 && typeof 账.图鉴 === 'object' && !Array.isArray(账.图鉴)) ? 账.图鉴 : {};
+  const 见 = new Set(Array.isArray(旧.见) ? 旧.见 : []);
+  const 收 = new Set(Array.isArray(旧.收) ? 旧.收 : []);
+  const 闪 = new Set(Array.isArray(旧.闪) ? 旧.闪 : []);
+  const 识 = (u, 已收) => {
+    const d = u && (u.档 || u);
+    if (!d) return;
+    const g = 宝可梦数据.查图鉴 && 宝可梦数据.查图鉴(d.原名 || d.图 || (d.图鉴 && d.图鉴.id) || d.名);
+    if (!g || !g.id) return;
+    见.add(g.id);
+    if (已收) 收.add(g.id);
+    if (d.闪光 === true || (u && u.闪光 === true)) 闪.add(g.id);
+  };
+  (Array.isArray(见过列) ? 见过列 : []).forEach(u => 识(u, false));
+  (Array.isArray(收服列) ? 收服列 : []).forEach(u => 识(u, true));
+  账.图鉴 = { 见: Array.from(见), 收: Array.from(收), 闪: Array.from(闪) };
+  return JSON.stringify(账);
+}
+function 读取洛托姆图鉴投影() {
+  let 账 = { 图鉴: {} };
+  try { 账 = 宝可梦奖励.读账(页.账 && 页.账['宝可梦_奖励账']); } catch (e) {}
+  const 旧 = (账 && 账.图鉴) || {};
+  const 见 = new Set(Array.isArray(旧.见) ? 旧.见 : []);
+  const 收 = new Set(Array.isArray(旧.收) ? 旧.收 : []);
+  const 闪 = new Set(Array.isArray(旧.闪) ? 旧.闪 : []);
+  const 识 = (u, 已收) => {
+    const d = u && (u.档 || u);
+    if (!d) return;
+    const g = 宝可梦数据.查图鉴 && 宝可梦数据.查图鉴(d.原名 || d.图 || (d.图鉴 && d.图鉴.id) || d.名);
+    if (!g || !g.id) return;
+    见.add(g.id);
+    if (已收) 收.add(g.id);
+    if (d.闪光 === true || (u && u.闪光 === true)) 闪.add(g.id);
+  };
+  (页.队伍 || []).concat(页.盒子 || []).forEach(u => 识(u, true));
+  ((页.态 && 页.态.敌方队) || []).forEach(u => 识(u, false));
+  return { 见, 收, 闪, 总数: Array.isArray(宝可梦数据.图鉴) ? 宝可梦数据.图鉴.length : 0 };
+}
+function 打开洛托姆图鉴() {
+  if (包模式() !== 'pokemon') return;
+  const p = 读取洛托姆图鉴投影();
+  const 全 = Array.isArray(宝可梦数据.图鉴) ? 宝可梦数据.图鉴 : [];
+  const 已录 = 全.filter(g => g && g.id && (p.见.has(g.id) || p.收.has(g.id)));
+  let h = '<div class="pk-tour-wrap"><div class="pk-tour-banner"><b>📱 洛托姆全世代图鉴记录</b>' +
+    '<small>已目击 ' + p.见.size + ' 种 · 已收服 ' + p.收.size + ' 种 · ✨异色闪光 ' + p.闪.size + ' 种（图鉴库共 ' + p.总数 + ' 形态）</small></div>';
+  if (!已录.length) {
+    h += '<p>旅途刚刚开始，遭遇或收服的宝可梦会自动记录在洛托姆图鉴中。</p></div>';
+    return 信息框('洛托姆图鉴', h);
+  }
+  h += '<div class="pk-gym-grid">' + 已录.map(g => {
+    const 已收 = p.收.has(g.id), 已闪 = p.闪.has(g.id);
+    const 种 = g.种族值 || {}, 总和 = ['生命','攻击','防御','特攻','特防','速度'].reduce((s,k)=>s+(Number(种[k])||0),0);
+    const 系 = (g.类型 || []).map(t => '<span class="bt-type-tag" data-pk-type="' + 逃(t) + '">' + 逃(t) + '</span>').join('');
+    const 类别 = 已闪 ? '✨闪光收藏' : (已收 ? '已收服' : '仅目击');
+    let 进文 = '';
+    if (g.进化 && g.进化.前身) {
+      const 前 = 宝可梦数据.查图鉴(g.进化.前身);
+      进文 = '由 ' + (前 ? 前.名 : g.进化.前身) + (g.进化.等级 ? (' Lv.' + g.进化.等级) : (g.进化.道具 ? (' 使用 ' + (宝可梦数据.查道具(g.进化.道具)?.名 || g.进化.道具)) : (g.进化.方式 === 'levelFriendship' ? ' 亲密达标' : (g.进化.方式 === 'trade' ? ' 通信/联系绳' : '')))) + ' 进化';
+    }
+    return '<article class="pk-gym-card' + (已收 ? ' done' : '') + '" data-bt-filter-item data-cat="' + 类别 + '">' +
+      '<div class="pk-gym-top"><span class="pk-gym-badge">' + (已收 ? '✓ 已收服' : '👁 目击') + (已闪 ? ' · ✨闪光' : '') + '</span><div>' + 系 + '</div></div>' +
+      '<b>' + 逃(g.名) + ' <small style="font-weight:400;opacity:.75">' + 逃(g.原名 || '') + '</small></b>' +
+      '<small>种族总和 ' + 总和 + (进文 ? (' ｜ ' + 逃(进文)) : '') + '</small></article>';
+  }).join('') + '</div></div>';
+  信息框('洛托姆图鉴', h);
+}
+function 重算伙伴面板(只) {
+  if (!只 || typeof 养成值 === 'undefined' || typeof 宝可梦数据 === 'undefined') return 只;
+  const g = 宝可梦数据.查图鉴(只.原名 || 只.图 || (只.图鉴 && 只.图鉴.id) || 只.名);
+  const 种 = (g && g.种族值) || 只.种族值;
+  if (!种) return 只;
+  const 性格表 = (宝可梦数据.规则包 && 宝可梦数据.规则包()?.个体成长 || {}).性格;
+  const 成长 = 养成值.个体成长(种, Number(只.等级) || 1, 只.个体值, 只.努力值, 只.性格, { 性格表 });
+  const 旧满 = Number(只.最大生命 || (只.六维 && 只.六维.生命) || 0);
+  只.六维 = JSON.parse(JSON.stringify(成长.六维));
+  if (!只.努力值) 只.努力值 = JSON.parse(JSON.stringify(成长.努力值));
+  const 新满 = (typeof 战斗模块 !== 'undefined' && 战斗模块.生命上限)
+    ? 战斗模块.生命上限(只, 只.六维.生命, Object.assign({}, 本卡模组().选项 || {}, { 模式: 'pokemon' }))
+    : 只.六维.生命;
+  只.最大生命 = 新满;
+  if (只.当前生命 == null) 只.当前生命 = 新满;
+  else if (Number(只.当前生命) <= 0) 只.当前生命 = 0;
+  else 只.当前生命 = Math.max(1, Math.min(新满, Number(只.当前生命) + Math.max(0, 新满 - (旧满 || 新满))));
+  return 只;
+}
+function 解锁物种等级招式(只, 旧级, 新级, 是进化) {
+  const 自动 = [], 待悟 = [];
+  if (!只 || typeof 宝可梦数据 === 'undefined' || !宝可梦数据.学招) return { 自动, 待悟 };
+  let 学表 = null;
+  try { 学表 = 宝可梦数据.学招(只.原名 || 只.名); } catch (e) { 学表 = null; }
+  if (!学表 || typeof 学表 !== 'object') return { 自动, 待悟 };
+  const 上限 = Math.min(4, Number(当前领悟上限()) || 4);
+  const 已有 = new Set((只.招式 || []).map(领悟招名).filter(Boolean));
+  const 候选 = [];
+  Object.keys(学表).forEach(k => {
+    const lv = Number(学表[k]);
+    if (!Number.isFinite(lv)) return;
+    const 命中 = 是进化 ? (lv <= 新级 && (lv <= 1 || lv === 新级 || (只.招式 || []).length < 上限)) : (lv > 旧级 && lv <= 新级);
+    if (!命中) return;
+    const m = 宝可梦数据.查招式(k);
+    if (m && m.名 && !已有.has(m.名)) 候选.push({ m, lv });
+  });
+  候选.sort((a, b) => a.lv - b.lv);
+  const 唯一 = [];
+  const 见 = new Set();
+  候选.forEach(({ m }) => { if (!见.has(m.名)) { 见.add(m.名); 唯一.push(m); } });
+  只.招式 = Array.isArray(只.招式) ? 只.招式.slice() : [];
+  只.招式PP = Object.assign({}, 只.招式PP || {});
+  let 档 = 只;
+  唯一.forEach(m => {
+    const 原ID = typeof 宝可梦训练事务 !== 'undefined' ? 宝可梦训练事务.解析原招(m.id || m.名) : null;
+    if (档.招式.length < 上限) {
+      if (原ID && typeof 宝可梦训练事务 !== 'undefined') 档 = 宝可梦训练事务.入池(档, 原ID);
+      档.招式 = 档.招式.concat(m.名);
+      const pp = Number(m.PP != null ? m.PP : m.pp);
+      if (pp > 0) 档.招式PP[m.名] = { 当前: pp, 最大: pp };
+      自动.push(m.名);
+    } else {
+      待悟.push(m.名);
+    }
+  });
+  Object.assign(只, 档);
+  if (待悟.length) {
+    只.待领悟招式 = Array.from(new Set((Array.isArray(只.待领悟招式) ? 只.待领悟招式 : []).concat(待悟)));
+    只.待领悟招式 = 可领悟招式(只);
+  }
+  return { 自动, 待悟: 只.待领悟招式 || [] };
+}
+function 授予伙伴经验计算(只, 增量, 直升级) {
+  if (!只 || typeof 经验成长 === 'undefined') return { 好: false, 因: '缺少经验成长模块' };
+  const 顶 = (typeof 养成值 !== 'undefined' && 养成值.等级上限 && 养成值.等级上限()?.主角上限) || 100;
+  const 旧级 = Math.max(1, Math.min(顶, Math.round(Number(只.等级) || 1)));
+  if (旧级 >= 顶) return { 好: false, 因: (只.昵称 || 只.名) + ' 已达最高等级 Lv.' + 顶 };
+  const 旧经 = (Number.isInteger(只.经验) && 只.经验 >= 0) ? 只.经验 : 经验成长.累计门槛(旧级);
+  const 新总 = (Number(直升级) > 0)
+    ? Math.max(旧经, 经验成长.累计门槛(Math.min(顶, 旧级 + Math.round(Number(直升级)))))
+    : (旧经 + Math.max(1, Math.round(Number(增量) || 0)));
+  const 判 = 经验成长.升级到(新总, 旧级, { 上限: 顶 });
+  const 新只 = 队伍复制(只);
+  新只.经验 = 新总;
+  新只.等级 = Math.max(旧级, Number(判.等级) || 旧级);
+  let 招果 = { 自动: [], 待悟: [] };
+  if (新只.等级 > 旧级) {
+    重算伙伴面板(新只);
+    招果 = 解锁物种等级招式(新只, 旧级, 新只.等级, false);
+  }
+  return { 好: true, 档: 新只, 旧级, 新级: 新只.等级, 升了: 新只.等级 - 旧级, 获得: 新总 - 旧经, 招果 };
+}
+function 直接教会伙伴招式(只, 招名) {
+  if (!只 || typeof 宝可梦数据 === 'undefined') return { 好: false, 因: '缺少招式数据模块' };
+  const m = 宝可梦数据.查招式(String(招名 || '').trim());
+  if (!m || !m.id || !m.名) return { 好: false, 因: '未找到正式招式「' + String(招名 || '') + '」' };
+  const 原ID = typeof 宝可梦训练事务 !== 'undefined' ? 宝可梦训练事务.解析原招(m.id) : m.id;
+  if (!原ID) return { 好: false, 因: '「' + m.名 + '」属于特殊衍生招式，不能直接传授' };
+  const 已上场 = (只.招式 || []).map(领悟招名);
+  const 已池 = Array.isArray(只.学习?.备用原招ID) ? 只.学习.备用原招ID : [];
+  if (已上场.includes(m.名) || 已池.includes(原ID)) {
+    return { 好: true, 重复: true, 档: 只, 话: (只.昵称 || 只.名) + '已经掌握「' + m.名 + '」' };
+  }
+  let 新只 = 队伍复制(只);
+  if (typeof 宝可梦训练事务 !== 'undefined') 新只 = 宝可梦训练事务.入池(新只, 原ID);
+  const 上限 = Math.min(4, Number(当前领悟上限()) || 4);
+  新只.招式 = Array.isArray(新只.招式) ? 新只.招式.slice() : [];
+  新只.招式PP = Object.assign({}, 新只.招式PP || {});
+  if (Array.isArray(新只.待领悟招式)) 新只.待领悟招式 = 新只.待领悟招式.filter(n => n !== m.名);
+  if (新只.招式.length < 上限) {
+    新只.招式.push(m.名);
+    const pp = Number(m.PP != null ? m.PP : m.pp);
+    if (pp > 0) 新只.招式PP[m.名] = { 当前: pp, 最大: pp };
+    return { 好: true, 档: 新只, 话: (新只.昵称 || 新只.名) + '学会并装备了新招式「' + m.名 + '」！' };
+  }
+  return { 好: true, 档: 新只, 话: (新只.昵称 || 新只.名) + '领悟了「' + m.名 + '」（招式槽已满4个，已存入「已学招式」备用池可随时替换）！' };
+}
+function 查询可进化列表(只, 指定道具名) {
+  if (!只 || typeof 宝可梦数据 === 'undefined' || !Array.isArray(宝可梦数据.图鉴)) return [];
+  const 当前图 = 宝可梦数据.查图鉴(只.原名 || 只.图 || (只.图鉴 && 只.图鉴.id) || 只.名);
+  if (!当前图 || !当前图.原名) return [];
+  const 级 = Math.max(1, Number(只.等级) || 1);
+  const 亲 = Number(只.亲密 != null ? 只.亲密 : 70);
+  const 指定物 = 指定道具名 ? 宝可梦数据.查道具(指定道具名) : null;
+  const 是联系绳 = 指定道具名 === '联系绳' || (指定物 && 指定物.id === 'it_linkingcord');
+  const 携名 = Array.isArray(只.携带) ? 只.携带[0] : (只.携带 || 只.持物 || '');
+  const 携物 = 携名 ? 宝可梦数据.查道具(typeof 携名 === 'object' ? (携名.id || 携名.名) : 携名) : null;
+  const 出 = [];
+  for (const g of 宝可梦数据.图鉴) {
+    if (!g || !g.进化 || g.进化.前身 !== 当前图.原名) continue;
+    if (/-Totem$|-Starter$/i.test(String(g.原名 || ''))) continue;
+    const 方 = String(g.进化.方式 || 'level');
+    const 需道具 = String(g.进化.道具 || '').trim();
+    if (指定道具名) {
+      if (是联系绳 && 方 === 'trade') {
+        出.push({ 图: g, 原因: '联系绳通信感应进化' });
+      } else if (方 === 'useItem' && 指定物 && String(指定物.原名 || '').toLowerCase() === 需道具.toLowerCase()) {
+        出.push({ 图: g, 原因: '使用' + (指定物.名 || 指定道具名) + '进化' });
+      }
+      continue;
+    }
+    if (方 === 'useItem') continue;
+    if (方 === 'trade') {
+      if ((需道具 && 携物 && String(携物.原名 || '').toLowerCase() === 需道具.toLowerCase()) || (!需道具 && 级 >= 36)) {
+        出.push({ 图: g, 原因: 需道具 ? ('携带' + (携物.名 || 需道具) + '进化') : '等级达标突破进化' });
+      }
+      continue;
+    }
+    if (方 === 'levelFriendship') {
+      if (亲 >= 160 || 级 >= 22) 出.push({ 图: g, 原因: '羁绊亲密进化' + (g.进化.条件 ? ('（' + g.进化.条件 + '）') : '') });
+      continue;
+    }
+    if (方 === 'levelMove') {
+      const 需招 = g.进化.招式 ? 宝可梦数据.查招式(g.进化.招式) : null;
+      const 会 = 需招 && (只.招式 || []).some(x => 领悟招名(x) === 需招.名);
+      if (会 || 级 >= 28) 出.push({ 图: g, 原因: 需招 ? ('习得「' + 需招.名 + '」进化') : '习得特定招式进化' });
+      continue;
+    }
+    if (方 === 'levelHold') {
+      if ((需道具 && 携物 && String(携物.原名 || '').toLowerCase() === 需道具.toLowerCase()) || 级 >= 32) {
+        出.push({ 图: g, 原因: '等级与携带条件达标' });
+      }
+      continue;
+    }
+    const 需级 = Math.max(1, Number(g.进化.等级) || 16);
+    if (级 >= 需级) 出.push({ 图: g, 原因: 'Lv.' + 需级 + ' 成长进化' });
+  }
+  return 出;
+}
+function 查询进化链可达(只, 目标名) {
+  if (!只 || !目标名 || typeof 宝可梦数据 === 'undefined') return null;
+  const 当前图 = 宝可梦数据.查图鉴(只.原名 || 只.图 || (只.图鉴 && 只.图鉴.id) || 只.名);
+  const 目标图 = 宝可梦数据.查图鉴(目标名);
+  if (!当前图 || !目标图 || 当前图.id === 目标图.id) return null;
+  let 游标 = 目标图;
+  for (let 步 = 0; 步 < 3 && 游标 && 游标.进化 && 游标.进化.前身; 步++) {
+    if (游标.进化.前身 === 当前图.原名) return 目标图;
+    游标 = 宝可梦数据.查图鉴(游标.进化.前身);
+  }
+  return null;
+}
+function 执行伙伴进化计算(只, 目标图) {
+  if (!只 || !目标图 || !目标图.id) return { 好: false, 因: '缺少有效的进化目标形态' };
+  const 旧图 = 宝可梦数据.查图鉴(只.原名 || 只.图 || (只.图鉴 && 只.图鉴.id) || 只.名);
+  const 旧名 = String(只.名 || 旧图?.名 || '伙伴');
+  const 新只 = 队伍复制(只);
+  let 槽键 = '普';
+  if (旧图 && 旧图.特性 && 新只.特性) {
+    const 旧特 = 宝可梦数据.查特性(typeof 新只.特性 === 'object' ? (新只.特性.名 || 新只.特性.原名) : 新只.特性);
+    const 旧特原 = String(旧特?.原名 || '').toLowerCase();
+    if (旧特原 && String(旧图.特性.隐藏 || '').toLowerCase() === 旧特原) 槽键 = '隐藏';
+    else if (旧特原 && String(旧图.特性.普2 || '').toLowerCase() === 旧特原) 槽键 = '普2';
+  } else if (Number(新只.特性槽) === 2) 槽键 = '普2';
+  else if (Number(新只.特性槽) === 3) 槽键 = '隐藏';
+  if (目标图.特性) {
+    const 新特原 = 目标图.特性[槽键] || 目标图.特性.普 || 目标图.特性.普2 || 目标图.特性.隐藏;
+    const 新特 = 新特原 ? 宝可梦数据.查特性(新特原) : null;
+    if (新特 && 新特.名) 新只.特性 = 新特.名;
+    else if (新特原) 新只.特性 = 新特原;
+  }
+  if (新只.昵称 && 新只.昵称 === 旧名) delete 新只.昵称;
+  新只.名 = 目标图.名;
+  新只.原名 = 目标图.原名;
+  新只.图 = 目标图.id;
+  if (新只.图鉴 && typeof 新只.图鉴 === 'object') 新只.图鉴 = JSON.parse(JSON.stringify(目标图));
+  else if (typeof 新只.图鉴 === 'string') 新只.图鉴 = 目标图.id;
+  新只.类型 = Array.isArray(目标图.类型) ? 目标图.类型.slice() : [];
+  新只.种族值 = JSON.parse(JSON.stringify(目标图.种族值));
+  重算伙伴面板(新只);
+  const 招果 = 解锁物种等级招式(新只, Math.max(1, (Number(新只.等级) || 1) - 1), Number(新只.等级) || 1, true);
+  const 称 = 新只.昵称 ? (旧名 + '（' + 新只.昵称 + '）') : 旧名;
+  let 话 = '✨ 进化之光闪耀！' + 称 + '成功进化为「' + 目标图.名 + '」！';
+  if (招果.自动.length) 话 += '并掌握了「' + 招果.自动.join('」「') + '」！';
+  else if (招果.待悟.length) 话 += '可在个体资料中领悟新招式！';
+  return { 好: true, 档: 新只, 旧名, 新名: 目标图.名, 招果, 话 };
+}
+function 打开伙伴进化确认(来源, 位) {
+  if (包模式() !== 'pokemon' || 在战斗() || 清状态占用() || 其他操作占用()) return 动作提示('当前不能执行进化');
+  const u = 查看来源(来源)[位];
+  if (!u || !u.个体ID) return;
+  const 可进 = 查询可进化列表(u, '');
+  if (!可进.length) return 动作提示('当前尚未满足进化条件');
+  页.待进化上下文 = { 来源, 位, 个体ID: u.个体ID, 快照: JSON.stringify(u) };
+  const 按钮 = 可进.map(x =>
+    '<button type="button" class="bt-btn bt-btn-p" data-pk-evolve-to="' + 逃(x.图.id) + '" style="margin:4px 0;display:block;width:100%;text-align:left">' +
+    '✨ 进化为 <b>' + 逃(x.图.名) + '</b> <small>（' + 逃((x.图.类型 || []).join('/')) + ' · ' + 逃(x.原因) + '）</small></button>'
+  ).join('');
+  信息框(伙伴显示名(u) + ' · 进化确认', '<p>请选择要进化的目标形态（进化后个体值、性格、闪光、昵称与亲密全部完整继承）：</p>' + 按钮);
+}
+async function 确认界面伙伴进化(目标物种ID) {
+  const ctx = 页.待进化上下文;
+  if (!ctx || 在战斗() || 清状态占用() || 其他操作占用()) return;
+  const 目标图 = 宝可梦数据.查图鉴(目标物种ID);
+  if (!目标图) return 动作提示('未找到目标进化形态');
+  页.队伍忙 = true;
+  try {
+    const 会话 = await 动作会话(), 原 = await 读正式账严格();
+    if (await 动作会话() !== 会话) throw Error('会话已变化');
+    const 盒中 = ctx.来源 === '盒子', 键 = 盒中 ? '盒子_档' : '队伍_档';
+    const 队 = 原['队伍_档'] ? 队伍读数组(原['队伍_档'], '队伍') : 队伍复制(首发队());
+    const 盒 = 队伍读数组(原['盒子_档'], '盒子');
+    const 列 = 盒中 ? 盒 : 队;
+    const 只 = 列[ctx.位];
+    if (!只 || 只.个体ID !== ctx.个体ID || JSON.stringify(只) !== ctx.快照) throw Error('伙伴资料已变化，请重新打开');
+    if (!查询可进化列表(只, '').some(x => x.图.id === 目标图.id)) throw Error('当前个体不满足该形态进化条件');
+    const 果 = 执行伙伴进化计算(只, 目标图);
+    if (!果.好) throw Error(果.因);
+    列[ctx.位] = 果.档;
+    const 补 = { [键]: JSON.stringify(列) };
+    const 新奖 = 并入图鉴账文本(原['宝可梦_奖励账'], [], [果.档]);
+    if (新奖 && 新奖 !== 原['宝可梦_奖励账']) 补['宝可梦_奖励账'] = 新奖;
+    if (!盒中) Object.assign(补, 合宝可梦状态栏补丁(原, 补, 列));
+    await 写变量(补, { 会话, 原值: 原 });
+    if (盒中) 页.盒子 = 列; else 页.队伍 = 列;
+    页.账 = Object.assign({}, 原, 补); 页.变量 = Object.assign({}, 页.变量 || {}, 补);
+    页.待进化上下文 = null;
+    页.日志.push('（' + 果.话 + '）');
+    关闭资料(); 画(); 画日志();
+    动作提示(果.话);
+  } catch (e) {
+    动作提示('进化未完成：' + String(e.message || e));
+  } finally {
+    页.队伍忙 = false;
+  }
+}
+const 薄荷性格映射 = {
+  '固执薄荷':'固执','内敛薄荷':'内敛','爽朗薄荷':'爽朗','胆小薄荷':'胆小','大胆薄荷':'大胆',
+  '淘气薄荷':'淘气','温和薄荷':'温和','慎重薄荷':'慎重','勇敢薄荷':'勇敢','冷静薄荷':'冷静','认真薄荷':'认真'
+};
+const 战外进化道具集 = new Set(['火之石','水之石','雷之石','叶之石','月之石','日之石','光之石','暗之石','觉醒之石','冰之石','联系绳']);
+const 糖果经验表 = { '神奇糖果': -1, '经验糖果S': 800, '经验糖果M': 3000, '经验糖果L': 10000, '经验糖果XL': 30000 };
+const 战外药品表 = {
+  '伤药': { 血: 20 }, '好伤药': { 血: 60 }, '厉害伤药': { 血: 120 }, '全满药': { 血: 99999 },
+  '全复药': { 血: 99999, 净: '全部' }, '橙橙果': { 血: 10 }, '文柚果': { 比: 0.25 },
+  '活力碎片': { 复活: 0.5 }, '活力块': { 复活: 1 },
+  '万灵药': { 净: '全部' }, '解毒药': { 净: '毒' }, '解麻药': { 净: '麻痹' },
+  '灼伤药': { 净: '灼伤' }, '解冻药': { 净: '冰冻' }, '清醒药': { 净: '睡眠' }
+};
+function 是战外直接可用道具(名) {
+  return !!(战外药品表[名] || Object.hasOwn(糖果经验表, 名) || 战外进化道具集.has(名) ||
+    Object.hasOwn(薄荷性格映射, 名) || ['银色王冠','金色王冠','特性胶囊','特性膏药'].includes(名));
+}
+function 异常匹配(状态项, 净类) {
+  if (净类 === '全部') return true;
+  const s = String(typeof 状态项 === 'string' ? 状态项 : (状态项?.状态 || 状态项?.名 || '')).toLowerCase();
+  if (净类 === '毒') return /毒|psn|tox|poison/.test(s);
+  if (净类 === '麻痹') return /麻|par/.test(s);
+  if (净类 === '灼伤') return /灼|烧|brn|burn/.test(s);
+  if (净类 === '冰冻') return /冻|冰|frz|freeze/.test(s);
+  if (净类 === '睡眠') return /睡|眠|slp|sleep/.test(s);
+  return false;
+}
+function 打开战外用物选择(道具名, 指定个体ID) {
+  if (包模式() !== 'pokemon' || 在战斗() || 清状态占用() || 其他操作占用()) return 动作提示('请先结束当前战斗或操作');
+  const 包 = 战外药包((页.账 || {})['战斗_背包']);
+  const 队 = 首发队();
+  if (!队.length) return 动作提示('当前队伍中没有宝可梦伙伴');
+  if (!道具名 && 指定个体ID) {
+    const u = 队.find(x => x.个体ID === 指定个体ID);
+    if (!u) return;
+    const 可用 = 包.filter(x => x && Number(x.数 ?? x.份数) > 0 && 是战外直接可用道具(String(x.名 || x.词条 || '').trim()));
+    if (!可用.length) return 动作提示('背包中暂无可用的恢复、糖果、进化石或培育道具（可前往友好商店选购）');
+    const html = 可用.map(x => {
+      const n = String(x.名 || x.词条).trim(), c = Number(x.数 ?? x.份数);
+      const t = 宝可梦数据.查道具(n);
+      return '<article class="bt-info-move"><b>' + 逃(n) + ' ×' + c + '</b><p>' + 逃(t?.说明 || '') + '</p>' +
+        '<button type="button" class="bt-btn bt-btn-p" data-pk-item-apply="' + 逃(n) + '" data-pk-item-mon="' + 逃(u.个体ID) + '">对 ' + 逃(伙伴显示名(u)) + ' 使用</button></article>';
+    }).join('');
+    return 信息框('对 ' + 伙伴显示名(u) + ' 使用道具', html);
+  }
+  const 行 = 包.find(x => x && String(x.名 || x.词条 || '').trim() === 道具名 && Number(x.数 ?? x.份数) > 0);
+  if (!行) return 动作提示('背包中没有可用的「' + 道具名 + '」');
+  const html = 队.map((u, i) => {
+    const 满 = Number(u.最大生命 || 宝可梦资料.投影(u, { 选项: 本卡模组().选项 || {} }).最大生命 || 1);
+    const 血 = u.当前生命 == null ? 满 : Number(u.当前生命);
+    let 备注 = 'Lv.' + (u.等级 || 1) + ' · HP ' + 血 + '/' + 满;
+    let 可点 = true;
+    if (战外进化道具集.has(道具名)) {
+      const 进 = 查询可进化列表(u, 道具名);
+      if (进.length) 备注 += ' · ✨可进化为 ' + 进.map(e => e.图.名).join(' / ');
+      else { 备注 += ' · 不适用'; 可点 = false; }
+    }
+    return '<button type="button" class="bt-btn" data-pk-item-apply="' + 逃(道具名) + '" data-pk-item-mon="' + 逃(u.个体ID) + '"' + (可点 ? '' : ' disabled') + ' style="display:block;width:100%;text-align:left;margin:4px 0">' +
+      '<b>' + (i + 1) + ' · ' + 逃(伙伴显示名(u)) + '</b> <small>（' + 逃(备注) + '）</small></button>';
+  }).join('');
+  信息框('选择使用对象 · ' + 道具名, html);
+}
+async function 执行战外道具使用(道具名, 个体ID, 附加参) {
+  if (包模式() !== 'pokemon' || 在战斗() || 清状态占用() || 其他操作占用()) return 动作提示('当前不能使用战外道具');
+  const u0 = (首发队() || []).find(x => x.个体ID === 个体ID);
+  if (!u0) return 动作提示('未找到目标伙伴');
+  if (道具名 === '银色王冠' && !附加参) {
+    const iv = Object.assign({ 生命:0,攻击:0,防御:0,特攻:0,特防:0,速度:0 }, u0.个体值 || {});
+    const 项 = [['生命','HP'],['攻击','攻击'],['防御','防御'],['特攻','特攻'],['特防','特防'],['速度','速度']];
+    if (项.every(([k]) => Number(iv[k]) >= 31)) return 动作提示(伙伴显示名(u0) + ' 已经是 6V 满个体，无需使用银色王冠');
+    const btns = 项.map(([k, lb]) => {
+      const v = Number(iv[k]) || 0;
+      return '<button type="button" class="bt-btn" data-pk-item-apply="银色王冠" data-pk-item-mon="' + 逃(个体ID) + '" data-pk-item-arg="' + k + '"' + (v >= 31 ? ' disabled' : '') + ' style="margin:4px">' +
+        逃(lb) + '：' + v + (v >= 31 ? ' (已满V)' : ' → 31 (V)') + '</button>';
+    }).join('');
+    return 信息框('银色王冠极限特训 · ' + 伙伴显示名(u0), '<p>请选择要提升至 31（V·最佳）的一项个体值：</p><div>' + btns + '</div>');
+  }
+  if (战外进化道具集.has(道具名) && !附加参) {
+    const 进 = 查询可进化列表(u0, 道具名);
+    if (!进.length) return 动作提示(伙伴显示名(u0) + ' 无法使用「' + 道具名 + '」进化');
+    if (进.length > 1) {
+      const btns = 进.map(e =>
+        '<button type="button" class="bt-btn bt-btn-p" data-pk-item-apply="' + 逃(道具名) + '" data-pk-item-mon="' + 逃(个体ID) + '" data-pk-item-arg="' + 逃(e.图.id) + '" style="margin:4px;display:block;width:100%;text-align:left">✨ 进化为 <b>' + 逃(e.图.名) + '</b></button>'
+      ).join('');
+      return 信息框(道具名 + ' · 选择进化形态', btns);
+    }
+    附加参 = 进[0].图.id;
+  }
+  页.队伍忙 = true;
+  try {
+    const 会话 = await 动作会话(), 原 = await 读正式账严格();
+    if (await 动作会话() !== 会话) throw Error('会话已变化');
+    const 队 = 原['队伍_档'] ? 队伍读数组(原['队伍_档'], '队伍') : 队伍复制(首发队());
+    const 位 = 队.findIndex(x => x && x.个体ID === 个体ID);
+    if (位 < 0) throw Error('队伍中未找到该伙伴');
+    const 包 = 队伍复制(战外药包(原['战斗_背包']));
+    const 包位 = 包.findIndex(x => x && String(x.名 || x.词条 || '').trim() === 道具名 && Number(x.数 ?? x.份数) > 0);
+    if (包位 < 0) throw Error('背包中没有「' + 道具名 + '」');
+    let 只 = 队伍复制(队[位]), 话 = '', 记图鉴 = false;
+    if (战外药品表[道具名]) {
+      const 规 = 战外药品表[道具名];
+      const 满 = Number(只.最大生命 || 宝可梦资料.投影(只, { 选项: 本卡模组().选项 || {} }).最大生命 || 1);
+      const 血 = 只.当前生命 == null ? 满 : Number(只.当前生命);
+      const 状 = Array.isArray(只.状态) ? 只.状态 : [];
+      if (规.复活) {
+        if (血 > 0) throw Error(伙伴显示名(只) + ' 并未昏厥，无需使用' + 道具名);
+        只.当前生命 = Math.max(1, Math.round(满 * 规.复活)); 只.最大生命 = 满; 只.倒下 = false; 只.状态 = [];
+        话 = '对' + 伙伴显示名(只) + '使用了' + 道具名 + '，从昏厥中恢复至 ' + 只.当前生命 + '/' + 满 + ' HP！';
+      } else {
+        const 需回血 = (规.血 || 规.比) && 血 > 0 && 血 < 满;
+        const 需净 = 规.净 && 状.some(s => 异常匹配(s, 规.净));
+        if ((规.血 || 规.比) && 血 <= 0) throw Error(伙伴显示名(只) + ' 处于昏厥状态，请先使用活力碎片或活力块');
+        if (!需回血 && !需净) throw Error(伙伴显示名(只) + ' 当前状态良好，无需使用' + 道具名);
+        if (需回血) {
+          const 增 = 规.比 ? Math.max(1, Math.round(满 * 规.比)) : Number(规.血);
+          只.当前生命 = Math.min(满, 血 + 增); 只.最大生命 = 满;
+        }
+        if (需净) 只.状态 = 状.filter(s => !异常匹配(s, 规.净));
+        话 = '对' + 伙伴显示名(只) + '使用了' + 道具名 + (需回血 ? ('（HP ' + 只.当前生命 + '/' + 满 + '）') : '') + (需净 ? '，异常状态已解除' : '') + '！';
+      }
+    } else if (Object.hasOwn(糖果经验表, 道具名)) {
+      const v = 糖果经验表[道具名];
+      const 果 = v === -1 ? 授予伙伴经验计算(只, 0, 1) : 授予伙伴经验计算(只, v, 0);
+      if (!果.好) throw Error(果.因);
+      只 = 果.档;
+      话 = '给' + 伙伴显示名(只) + '喂食了' + 道具名 + (果.升了 > 0 ? ('，升至 Lv.' + 果.新级 + (果.招果.自动.length ? ('，学会「' + 果.招果.自动.join('」「') + '」') : '') + '！') : ('（获得 ' + 果.获得 + ' 经验）！'));
+    } else if (战外进化道具集.has(道具名)) {
+      const 目标图 = 宝可梦数据.查图鉴(附加参);
+      if (!目标图 || !查询可进化列表(只, 道具名).some(e => e.图.id === 目标图.id)) throw Error('进化目标不匹配');
+      const 果 = 执行伙伴进化计算(只, 目标图);
+      if (!果.好) throw Error(果.因);
+      只 = 果.档; 话 = 果.话; 记图鉴 = true;
+    } else if (道具名 === '银色王冠') {
+      const iv = Object.assign({ 生命:0,攻击:0,防御:0,特攻:0,特防:0,速度:0 }, 只.个体值 || {});
+      if (!Object.hasOwn(iv, 附加参) || Number(iv[附加参]) >= 31) throw Error('所选个体值已达 31');
+      iv[附加参] = 31; 只.个体值 = iv; 重算伙伴面板(只);
+      话 = '使用银色王冠完成了极限特训！' + 伙伴显示名(只) + ' 的「' + 附加参 + '」个体值提升至 31（V·最佳）！';
+    } else if (道具名 === '金色王冠') {
+      const iv = Object.assign({ 生命:0,攻击:0,防御:0,特攻:0,特防:0,速度:0 }, 只.个体值 || {});
+      if (['生命','攻击','防御','特攻','特防','速度'].every(k => Number(iv[k]) >= 31)) throw Error('已经是 6V 满个体，无需使用金色王冠');
+      只.个体值 = { 生命:31,攻击:31,防御:31,特攻:31,特防:31,速度:31 }; 重算伙伴面板(只);
+      话 = '✨ 使用金色王冠完成了完美极限特训！' + 伙伴显示名(只) + ' 全部六项个体值均已达到 31（6V·传世）！';
+    } else if (Object.hasOwn(薄荷性格映射, 道具名)) {
+      const 目标性名 = 薄荷性格映射[道具名];
+      const 表 = (宝可梦数据.规则包 && 宝可梦数据.规则包()?.个体成长 || {}).性格 || [];
+      const 性 = 表.find(x => x && x.名 === 目标性名) || { 名: 目标性名, 升: null, 降: null, 倍: 1.1 };
+      if ((typeof 只.性格 === 'string' ? 只.性格 : 只.性格?.名) === 目标性名) throw Error(伙伴显示名(只) + ' 已经是「' + 目标性名 + '」性格倾向');
+      只.性格 = JSON.parse(JSON.stringify(性)); 重算伙伴面板(只);
+      话 = '对' + 伙伴显示名(只) + '使用了' + 道具名 + '，能力成长倾向转为「' + 目标性名 + '」！';
+    } else if (道具名 === '特性胶囊' || 道具名 === '特性膏药') {
+      const g = 宝可梦数据.查图鉴(只.原名 || 只.图 || 只.名);
+      if (!g || !g.特性) throw Error('无法读取该物种特性表');
+      const 现特 = 宝可梦数据.查特性(typeof 只.特性 === 'object' ? (只.特性.名 || 只.特性.原名) : 只.特性);
+      const 现原 = String(现特?.原名 || '').toLowerCase();
+      let 新特原 = '';
+      if (道具名 === '特性胶囊') {
+        if (!g.特性.普2) throw Error(伙伴显示名(只) + ' 只有一种常规特性，无法使用特性胶囊');
+        if (现原 === String(g.特性.隐藏 || '').toLowerCase()) throw Error(伙伴显示名(只) + ' 当前为隐藏特性，请使用特性膏药');
+        新特原 = (现原 === String(g.特性.普 || '').toLowerCase()) ? g.特性.普2 : g.特性.普;
+      } else {
+        if (!g.特性.隐藏) throw Error(伙伴显示名(只) + ' 没有隐藏特性，未消耗特性膏药');
+        新特原 = (现原 === String(g.特性.隐藏).toLowerCase()) ? g.特性.普 : g.特性.隐藏;
+      }
+      const 新特 = 宝可梦数据.查特性(新特原);
+      只.特性 = (新特 && 新特.名) ? 新特.名 : 新特原;
+      话 = '对' + 伙伴显示名(只) + '使用了' + 道具名 + '，特性变更为「' + 只.特性 + '」！';
+    } else {
+      throw Error('该道具暂不支持战外直接使用');
+    }
+    const 旧数 = Number(包[包位].数 ?? 包[包位].份数);
+    if (旧数 <= 1) 包.splice(包位, 1);
+    else { 包[包位].数 = 旧数 - 1; delete 包[包位].份数; }
+    队[位] = 只;
+    const 补 = { '队伍_档': JSON.stringify(队), '战斗_背包': JSON.stringify(包) };
+    if (记图鉴) {
+      const 新奖 = 并入图鉴账文本(原['宝可梦_奖励账'], [], [只]);
+      if (新奖 && 新奖 !== 原['宝可梦_奖励账']) 补['宝可梦_奖励账'] = 新奖;
+    }
+    Object.assign(补, 合宝可梦状态栏补丁(原, 补, 队));
+    await 写变量(补, { 会话, 原值: 原 });
+    页.队伍 = 队;
+    const 模 = 本卡模组(); if (模) 模.背包 = 包;
+    页.账 = Object.assign({}, 原, 补); 页.变量 = Object.assign({}, 页.变量 || {}, 补);
+    页.日志.push('（' + 话 + '）');
+    关闭资料(); 画(); 画日志();
+    动作提示(话);
+  } catch (e) {
+    动作提示('道具未使用：' + String(e.message || e));
+  } finally {
+    页.队伍忙 = false;
+  }
+}
+const 友好商店目录 = [
+  { 名:'精灵球', 价:200, 类:'精灵球' }, { 名:'超级球', 价:600, 类:'精灵球' }, { 名:'高级球', 价:800, 类:'精灵球' },
+  { 名:'先机球', 价:1000, 类:'精灵球' }, { 名:'黑暗球', 价:1000, 类:'精灵球' }, { 名:'计时球', 价:1000, 类:'精灵球' },
+  { 名:'捕网球', 价:1000, 类:'精灵球' }, { 名:'潜水球', 价:1000, 类:'精灵球' }, { 名:'巢穴球', 价:1000, 类:'精灵球' },
+  { 名:'重复球', 价:1000, 类:'精灵球' }, { 名:'豪华球', 价:1000, 类:'精灵球' }, { 名:'治愈球', 价:300, 类:'精灵球' },
+  { 名:'友友球', 价:1000, 类:'精灵球' }, { 名:'速度球', 价:1000, 类:'精灵球' }, { 名:'梦境球', 价:1200, 类:'精灵球' },
+  { 名:'伤药', 价:200, 类:'恢复药品' }, { 名:'好伤药', 价:700, 类:'恢复药品' }, { 名:'厉害伤药', 价:1500, 类:'恢复药品' },
+  { 名:'全满药', 价:2500, 类:'恢复药品' }, { 名:'全复药', 价:3000, 类:'恢复药品' }, { 名:'活力碎片', 价:2000, 类:'恢复药品' },
+  { 名:'活力块', 价:4000, 类:'恢复药品' }, { 名:'万灵药', 价:600, 类:'恢复药品' }, { 名:'解毒药', 价:200, 类:'恢复药品' },
+  { 名:'解麻药', 价:200, 类:'恢复药品' }, { 名:'灼伤药', 价:200, 类:'恢复药品' }, { 名:'文柚果', 价:500, 类:'恢复药品' },
+  { 名:'火之石', 价:3000, 类:'进化奇物' }, { 名:'水之石', 价:3000, 类:'进化奇物' }, { 名:'雷之石', 价:3000, 类:'进化奇物' },
+  { 名:'叶之石', 价:3000, 类:'进化奇物' }, { 名:'月之石', 价:3000, 类:'进化奇物' }, { 名:'日之石', 价:3000, 类:'进化奇物' },
+  { 名:'光之石', 价:3000, 类:'进化奇物' }, { 名:'暗之石', 价:3000, 类:'进化奇物' }, { 名:'觉醒之石', 价:3000, 类:'进化奇物' },
+  { 名:'冰之石', 价:3000, 类:'进化奇物' }, { 名:'联系绳', 价:5000, 类:'进化奇物' },
+  { 名:'经验糖果S', 价:800, 类:'培育特训' }, { 名:'经验糖果M', 价:2400, 类:'培育特训' }, { 名:'经验糖果L', 价:6000, 类:'培育特训' },
+  { 名:'神奇糖果', 价:10000, 类:'培育特训' }, { 名:'固执薄荷', 价:12000, 类:'培育特训' }, { 名:'内敛薄荷', 价:12000, 类:'培育特训' },
+  { 名:'爽朗薄荷', 价:12000, 类:'培育特训' }, { 名:'胆小薄荷', 价:12000, 类:'培育特训' }, { 名:'大胆薄荷', 价:12000, 类:'培育特训' },
+  { 名:'温和薄荷', 价:12000, 类:'培育特训' }, { 名:'特性胶囊', 价:15000, 类:'培育特训' }, { 名:'特性膏药', 价:30000, 类:'培育特训' },
+  { 名:'银色王冠', 价:20000, 类:'培育特训' }, { 名:'金色王冠', 价:80000, 类:'培育特训' }
+];
+function 打开友好商店() {
+  if (包模式() !== 'pokemon' || 在战斗()) return 动作提示('战斗中不能逛友好商店');
+  const 钱 = Math.max(0, Math.round(Number((页.账 || {})['训练家_金钱'] ?? 0)));
+  const 包 = 战外药包((页.账 || {})['战斗_背包']);
+  const 查数 = n => { const r = 包.find(x => x && String(x.名 || x.词条 || '').trim() === n); return r ? Number(r.数 ?? r.份数) || 0 : 0; };
+  let h = '<div class="pk-tour-wrap"><div class="pk-tour-banner"><b>🏪 宝可梦友好商店（Poké Mart）</b>' +
+    '<small>当前持有金钱：<b>₽ ' + 钱 + '</b> · 选购后直接存入背包</small></div><div class="pk-gym-grid">';
+  h += 友好商店目录.map(item => {
+    const t = 宝可梦数据.查道具(item.名);
+    const 已有 = 查数(item.名);
+    return '<article class="pk-gym-card" data-bt-filter-item data-cat="' + 逃(item.类) + '">' +
+      '<div class="pk-gym-top"><span class="pk-gym-badge">' + 逃(item.类) + '</span><span class="pk-lv-pill">₽ ' + item.价 + '</span></div>' +
+      '<b>' + 逃(item.名) + (已有 > 0 ? (' <small style="font-weight:400;opacity:.8">（背包 ×' + 已有 + '）</small>') : '') + '</b>' +
+      '<small>' + 逃(t?.说明 || '') + '</small>' +
+      '<div style="display:flex;gap:6px;margin-top:6px">' +
+      '<button type="button" class="bt-btn bt-btn-p" data-pk-mart-buy="' + 逃(item.名) + '" data-pk-mart-qty="1"' + (钱 < item.价 ? ' disabled' : '') + '>购买 ×1</button>' +
+      '<button type="button" class="bt-mini" data-pk-mart-buy="' + 逃(item.名) + '" data-pk-mart-qty="5"' + (钱 < item.价 * 5 ? ' disabled' : '') + '>×5</button>' +
+      '</div></article>';
+  }).join('') + '</div></div>';
+  信息框('友好商店', h);
+}
+async function 购买商店物品(名, 数) {
+  if (包模式() !== 'pokemon' || 在战斗() || 清状态占用() || 其他操作占用()) return 动作提示('请先完成当前操作');
+  const 商项 = 友好商店目录.find(x => x.名 === 名);
+  const 量 = Math.max(1, Math.min(99, Math.round(Number(数) || 1)));
+  if (!商项) return;
+  const 总价 = 商项.价 * 量;
+  页.队伍忙 = true;
+  try {
+    const 会话 = await 动作会话(), 原 = await 读正式账严格();
+    if (await 动作会话() !== 会话) throw Error('会话已变化');
+    const 旧钱 = Math.max(0, Math.round(Number(原['训练家_金钱'] ?? 0)));
+    if (旧钱 < 总价) throw Error('余额不足（需要 ₽' + 总价 + '，当前 ₽' + 旧钱 + '）');
+    const 包 = 剧情赠物背包(原['战斗_背包'], [{ 名: 商项.名, 数: 量 }], 持物Mod快照());
+    const 新钱 = 旧钱 - 总价;
+    const 补 = { '训练家_金钱': 新钱, '战斗_背包': JSON.stringify(包) };
+    Object.assign(补, 合宝可梦状态栏补丁(原, 补, null));
+    await 写变量(补, { 会话, 原值: 原 });
+    const 模 = 本卡模组(); if (模) 模.背包 = 包;
+    页.账 = Object.assign({}, 原, 补); 页.变量 = Object.assign({}, 页.变量 || {}, 补);
+    页.日志.push('（友好商店购入：' + 商项.名 + ' ×' + 量 + '，花费 ₽' + 总价 + '，余额 ₽' + 新钱 + '）');
+    画(); 画日志(); 打开友好商店();
+    动作提示('已购入 ' + 商项.名 + ' ×' + 量 + '（余额 ₽' + 新钱 + '）');
+  } catch (e) {
+    动作提示('购买未完成：' + String(e.message || e));
+  } finally {
+    页.队伍忙 = false;
+  }
+}
+async function 一键宝可梦中心恢复() {
+  if (包模式() !== 'pokemon' || 在战斗() || 清状态占用() || 其他操作占用()) return 动作提示('战斗中不能使用宝可梦中心恢复');
+  const 首发 = 首发队();
+  if (!首发.length) return 动作提示('当前还没有同行伙伴');
+  页.队伍忙 = true;
+  try {
+    const 会话 = await 动作会话(), 原 = await 读正式账严格();
+    if (await 动作会话() !== 会话) throw Error('会话已变化');
+    const 队 = 原['队伍_档'] ? 队伍读数组(原['队伍_档'], '队伍') : 队伍复制(首发);
+    const 新队 = 队.map(u => {
+      const 只 = 队伍复制(u);
+      const 满 = Number(只.最大生命 || 宝可梦资料.投影(只, { 选项: 本卡模组().选项 || {} }).最大生命 || 1);
+      只.最大生命 = 满; 只.当前生命 = 满; 只.倒下 = false; 只.状态 = [];
+      const pp表 = {};
+      (只.招式 || []).forEach(m => {
+        const 招名 = 领悟招名(m), 招 = 宝可梦数据.查招式(招名);
+        const pp = Number(招?.PP ?? 招?.pp ?? 只.招式PP?.[招名]?.最大 ?? 0);
+        if (招名 && pp > 0) pp表[招名] = { 当前: pp, 最大: pp };
+      });
+      只.招式PP = pp表;
+      return 只;
+    });
+    const 补 = { '队伍_档': JSON.stringify(新队) };
+    Object.assign(补, 合宝可梦状态栏补丁(原, 补, 新队));
+    await 写变量(补, { 会话, 原值: 原 });
+    页.队伍 = 新队;
+    页.账 = Object.assign({}, 原, 补); 页.变量 = Object.assign({}, 页.变量 || {}, 补);
+    const 话 = '💖 宝可梦中心恢复完成：同行全部伙伴的 HP、异常状态与招式 PP 已完全恢复！';
+    页.日志.push('（' + 话 + '）');
+    关闭资料(); 画(); 画日志();
+    动作提示(话);
+  } catch (e) {
+    动作提示('中心恢复未完成：' + String(e.message || e));
+  } finally {
+    页.队伍忙 = false;
+  }
+}
+`,
       "function 打开个体(来源, 位) {",
       "  const u = 查看来源(来源)[位]; if (!u) return;",
       "  const a = u.档 || u, 模式=包模式();",
@@ -9147,6 +9828,9 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "  if(来源==='敌方' && a.玩家称呼)h += '<p>你的称呼：'+逃(a.玩家称呼)+'</p>';",
       "  if(模式==='pokemon' && (来源==='队伍' || 来源==='盒子')) {",
       "    h += '<button class=\"bt-mini\" data-info-held'+(持物禁用原因()?' disabled':'')+'>管理携带</button>';",
+      "    if(来源==='队伍' && !在战斗())h+='<button class=\"bt-mini\" data-pk-use-on=\"'+逃(String(a.个体ID||''))+'\"'+(领悟操作可用()?'':' disabled')+'>使用道具</button>';",
+      "    const 可进=!在战斗()?查询可进化列表(a,''):[];",
+      "    if(可进.length)h+='<button class=\"bt-btn bt-btn-p\" data-pk-evolve'+(领悟操作可用()?'':' disabled')+' style=\"background:linear-gradient(135deg,#f59e0b,#d97706);border-color:#b45309;color:#fff\">✨ 可进化（'+逃(可进.map(x=>x.图.名).join(' / '))+'）</button>';",
       "    const 待=可领悟招式(a);",
       "    if(待.length)h+='<button class=\"bt-btn bt-btn-p\" data-info-learn'+(领悟操作可用()?'':' disabled')+'>升级领悟（'+待.length+'）</button>';",
       "    if(typeof 宝可梦训练事务!=='undefined')h+='<button class=\"bt-btn\" data-info-pool'+(领悟操作可用()?'':' disabled')+'>已学招式 / 训练进度</button>';",
@@ -9206,18 +9890,22 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       '  if (包模式() !== "pokemon") return 名;',
       '  const 种族 = String(档?.名 || 名);',
       '  const 昵称 = typeof 档?.昵称 === "string" ? 档.昵称.trim() : "";',
-      '  return 昵称 && 昵称 !== 种族 ? 种族 + "（" + 昵称 + "）" : 名;',
+      '  const 基础 = 昵称 && 昵称 !== 种族 ? 种族 + "（" + 昵称 + "）" : 名;',
+      '  return ((档?.闪光 === true || u?.闪光 === true) && !基础.includes("✨")) ? 基础 + " ✨" : 基础;',
       '}',
       "function 打开队伍() {",
       "  const 战中=在战斗(),源=战中?(页.态.我方同场?'同场':'战队'):'队伍',队=查看来源(源);",
-      "  const 模式=包模式(),说明=模式==='cultivation'?(战中?'本场队员共同出战。':'队员按剧情配置一同出战。'):模式==='pokemon'?(战中?'战斗结束后可调整队伍顺序。战中换人请打开个体资料。':'开战前确认本场首发。'):(战中?'战中换人请打开个体资料。':'出战安排按本卡规则处理。');",
+      "  const 模式=包模式(),说明=模式==='cultivation'?(战中?'本场队员共同出战。':'队员按剧情配置一同出战。'):模式==='pokemon'?(战中?'战斗结束后可调整队伍顺序。战中换人请打开个体资料。':'开战前确认本场首发，可直接使用道具或进化。'):(战中?'战中换人请打开个体资料。':'出战安排按本卡规则处理。');",
       "  const rows=队.map((u,i)=>{",
       "    const 资料='<button class=\"bt-btn\" data-info-mon=\"'+i+'\" data-info-source=\"'+源+'\">'+(i+1)+' · '+逃(伙伴显示名(u))+'</button>';",
       "    if(战中)return '<article>'+资料+(源==='同场'?(u.当前生命>0?' · 同场 · 生命 '+u.当前生命+' / '+u.最大生命:' · 已倒下'):'')+'</article>';",
       "    const 控=(向,词,禁)=>'<button type=\"button\" class=\"bt-mini\" data-team-order=\"'+向+'\" data-team-id=\"'+逃(String(u.个体ID || ''))+'\"'+(禁?' disabled':'')+'>'+词+'</button>';",
       "    const 恢复='<button type=\"button\" class=\"bt-mini\" data-info-recover=\"'+逃(String(u.个体ID || ''))+'\">使用恢复道具</button>';",
+      "    const 培育='<button type=\"button\" class=\"bt-mini\" data-pk-use-on=\"'+逃(String(u.个体ID || ''))+'\">培育/道具</button>';",
+      "    const 可进=模式==='pokemon'?查询可进化列表(u,''):[];",
+      "    const 进钮=可进.length?'<button type=\"button\" class=\"bt-mini\" data-pk-team-evolve=\"'+i+'\" style=\"background:#fef3c7;color:#92400e;border-color:#f59e0b;font-weight:700\">✨进化</button>':'';",
       "    const 血=Number.isInteger(u.当前生命) && Number.isInteger(u.最大生命) ? ' HP '+u.当前生命+' / '+u.最大生命 : '';",
-      "    return '<article>'+资料+血+(模式==='pokemon'?' '+控(-1,'上移',i===0)+' '+控(1,'下移',i===队.length-1)+' '+恢复:'')+'</article>';",
+      "    return '<article>'+资料+血+(模式==='pokemon'?' '+控(-1,'上移',i===0)+' '+控(1,'下移',i===队.length-1)+' '+恢复+' '+培育+(进钮?' '+进钮:''):'')+'</article>';",
       "  });",
       "  信息框('队伍','<p>'+说明+'</p><div class=\"bt-info-list\">'+(rows.join('')||'<p>暂无队员</p>')+'</div>');",
       "}",
@@ -9607,21 +10295,26 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "  try{源=战中 && Array.isArray(页.态?.背包)?页.态.背包:战外药包(页.账?.['战斗_背包']);}",
       "  catch(e){return 信息框(类别+' · 背包','<p>正式背包暂时无法读取。</p>');}",
       "  const 球 = 类别 === '精灵球';",
-      "  let h = '<nav><button class=\"bt-mini\" data-info-items=\"道具\">回复 / 战斗道具</button><button class=\"bt-mini\" data-info-items=\"精灵球\">精灵球</button></nav>';",
+      "  let h = '<nav style=\"display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px\"><button class=\"bt-mini\" data-info-items=\"道具\">回复 / 培育道具</button><button class=\"bt-mini\" data-info-items=\"精灵球\">精灵球</button>' + (!战中 ? '<button class=\"bt-mini\" data-info-mart>🏪 友好商店</button>' : '') + '</nav>';",
       "  if(学习书可用())h+='<button class=\"bt-mini\" data-study-books>学习书 / 当前店铺</button>';",
-      "  const 列 = 源.filter(function(x) { return /球/.test(x.名 || x.词条 || '') === 球; });",
+      "  const 列 = 源.filter(function(x) { return /球$/.test(String(x.名 || x.词条 || '').trim()) === 球; });",
       "  h += 列.map(function(x,i) {",
-      "    const 名 = x.名 || x.词条 || '', 定 = 道具定义(名), 数 = x.数 != null ? x.数 : x.份数;",
+      "    const 名 = String(x.名 || x.词条 || '').trim(), 定 = 道具定义(名), 查 = typeof 宝可梦数据!=='undefined' && 宝可梦数据.查道具 ? 宝可梦数据.查道具(名) : null, 数 = x.数 != null ? x.数 : x.份数;",
       "    const 捕判 = 球 && typeof 宝可梦捕获!=='undefined' ? 宝可梦捕获.资格(页.态,名,{数据:window.宝可梦捕获率}) : null;",
       "    const 恢复=!战中 && !球 && 恢复道具名(名);",
       "    if(恢复){",
-      "      const 描述=名==='伤药'?'恢复可行动伙伴的生命。':名==='活力碎片'?'让昏厥的伙伴醒来并恢复一半生命。':'让昏厥的伙伴醒来并恢复全部生命。';",
-      "      return '<article class=\"bt-info-move\"><b>'+逃(名)+' ×'+逃(展示值(数))+'</b><p>'+描述+'</p><button type=\"button\" class=\"bt-btn\" data-bag-recover=\"'+逃(名)+'\"'+(Number(数)>0?'':' disabled')+'>选择使用</button></article>';",
+      "      const 描述=名==='伤药'?'恢复可行动伙伴的生命（20 HP）。':名==='活力碎片'?'让昏厥的伙伴醒来并恢复一半生命。':'让昏厥的伙伴醒来并恢复全部生命。';",
+      "      return '<article class=\"bt-info-move\"><b>'+逃(名)+' ×'+逃(展示值(数))+'</b><p>'+描述+'</p><div style=\"display:flex;gap:6px;flex-wrap:wrap\"><button type=\"button\" class=\"bt-btn bt-btn-p\" data-pk-bag-use=\"'+逃(名)+'\"'+(Number(数)>0?'':' disabled')+'>立即使用</button><button type=\"button\" class=\"bt-btn\" data-bag-recover=\"'+逃(名)+'\"'+(Number(数)>0?'':' disabled')+'>选择使用</button></div></article>';",
+      "    }",
+      "    if(!战中 && !球 && typeof 是战外直接可用道具==='function' && 是战外直接可用道具(名)){",
+      "      const 说明文=(查 && 查.说明) || (定 && (定.描述 || 定.说明 || 定.演出)) || '战外直接对队伍伙伴使用。';",
+      "      return '<article class=\"bt-info-move\"><b>'+逃(名)+' ×'+逃(展示值(数))+'</b><p>'+逃(说明文)+'</p><div><button type=\"button\" class=\"bt-btn bt-btn-p\" data-pk-bag-use=\"'+逃(名)+'\"'+(Number(数)>0?'':' disabled')+'>选择伙伴使用</button></div></article>';",
       "    }",
       "    const 因 = !战中 ? '请在战斗中使用' : 球 ? (捕判 ? 捕判.可 ? '' : 捕判.因 : '捕获模块尚未接入') : !定 ? '道具效果未配置' : Number(数) <= 0 ? '数量不足' : '';",
       "    const 目标 = 球 ? '当前程序登记的野生目标' : 定 && 定.目标 || '自身';",
-      "    return '<article class=\"bt-info-move\"><b>' + 逃(String(名)) + ' ×' + 逃(展示值(数)) + '</b><p>' + 逃(展示值(定 && (定.描述 || 定.说明 || 定.演出))) + '</p><small>目标：' + 逃(String(目标)) + ' · 使用消耗一份及本回合行动</small><div><button class=\"bt-btn\" data-info-use=\"' + 逃(String(名)) + '\"' + (因 ? ' disabled' : '') + '>选择使用</button>' + (因 ? '<span>' + 逃(因) + '</span>' : '') + '</div></article>';",
-      "  }).join('') || '<p>背包没有此类物品</p>';",
+      "    const 说明文 = (查 && 查.说明) || (定 && (定.描述 || 定.说明 || 定.演出)) || '';",
+      "    return '<article class=\"bt-info-move\"><b>' + 逃(String(名)) + ' ×' + 逃(展示值(数)) + '</b><p>' + 逃(展示值(说明文)) + '</p><small>目标：' + 逃(String(目标)) + ' · 使用消耗一份及本回合行动</small><div><button class=\"bt-btn\" data-info-use=\"' + 逃(String(名)) + '\"' + (因 ? ' disabled' : '') + '>选择使用</button>' + (因 ? '<span>' + 逃(因) + '</span>' : '') + '</div></article>';",
+      "  }).join('') || '<p>背包没有此类物品' + (!战中 ? '（可点击上方「🏪 友好商店」补充）' : '') + '</p>';",
       "  信息框(类别 + ' · 背包',h);",
       "}",
       "function 战斗操作栏可动() {",
@@ -9744,8 +10437,8 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "  if (!n) { const party = 取('bt-party'); if(!party || !party.parentNode) return; n = document.createElement('nav'); n.id = 'bt-pokemon-nav'; n.className = 'bt-pokemon-nav'; party.parentNode.insertBefore(n,party); }",
       "  const 外观=取('bt-gear'),外观层=取('bt-set'); if(外观 && 外观.parentNode)外观.parentNode.removeChild(外观); if(外观层 && 外观层.parentNode)外观层.parentNode.removeChild(外观层);",
       "  n.style.display = '';",
-      "  n.innerHTML = '<button class=\"bt-btn\" data-info-team>队伍资料</button><button class=\"bt-btn\" data-info-box' + (在战斗() ? ' disabled title=\"战斗中不能调整盒子\"' : '') + '>盒子</button>';",
-      "  if(!在战斗())n.innerHTML+='<button class=\"bt-btn\" data-info-items=\"精灵球\">精灵球</button><button class=\"bt-btn\" data-info-items=\"道具\">道具</button>';",
+      "  n.innerHTML = '<button class=\"bt-btn\" data-info-team>队伍资料</button><button class=\"bt-btn\" data-info-box' + (在战斗() ? ' disabled title=\"战斗中不能调整盒子\"' : '') + '>盒子</button><button class=\"bt-btn\" data-info-pokedex>洛托姆图鉴</button>';",
+      "  if(!在战斗())n.innerHTML+='<button class=\"bt-btn\" data-info-items=\"精灵球\">精灵球</button><button class=\"bt-btn\" data-info-items=\"道具\">道具</button><button class=\"bt-btn\" data-info-mart>友好商店</button><button class=\"bt-btn\" data-info-pkcenter>宝可梦中心</button>';",
       "  const 金 = 页.账 && 页.账['训练家_金钱']; if(金 != null && 金 !== '') n.innerHTML += '<span class=\"bt-wallet\">₽ ' + 逃(String(金)) + '</span>';",
       "  const 旅伴=取('bt-pk-travel-bond'),队=页.队伍 || [];if(旅伴){旅伴.hidden=在战斗() || !队.length;旅伴.innerHTML=队.length?伙伴亲密标签(队[0]):'';}",
       "  const 徽=徽章投影(); n.innerHTML += '<button class=\"bt-mini bt-badges\" data-info-badges aria-label=\"查看旅行徽章\">✦ ' + 逃(String(徽.总数)) + ' 枚徽章</button>';",
@@ -9756,7 +10449,7 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "  if(!页.开场流程)n.innerHTML += '<button class=\"bt-mini\" data-pk-start-settings>旅途设置</button>';",
        "  n.innerHTML += '<button class=\"bt-mini\" data-info-league>联盟与八大师</button><button class=\"bt-mini\" data-info-trainer>训练家档案</button>'+(允许自由挑战菜单() && 登记遭遇表().some(x=>!x.剧情节点)?'<button class=\"bt-mini\" data-info-encounters>旅行与挑战</button>':'')+'<button class=\"bt-mini\" data-info-relations>人际关系</button><button class=\"bt-mini\" data-info-keys>关键道具 / 资格</button>';",
       "  if(外观){ if(typeof n.insertBefore==='function')n.insertBefore(外观,n.firstChild); else if(typeof n.appendChild==='function')n.appendChild(外观); } if(外观层 && typeof n.appendChild==='function')n.appendChild(外观层);",
-       "  const 分组=[['队伍与收藏','[data-info-team],[data-info-box],[data-info-items]'],['旅途与赛事','[data-info-badges],[data-info-league],[data-info-trainer],[data-info-encounters],[data-info-relations],[data-info-keys],.bt-wallet'],['界面与玩法Mod','#bt-gear,#bt-set,[data-info-pkmods],[data-pk-start-settings]'],['记录与恢复','[data-send-record],[data-pk-summary],[data-pk-snapshot-save],[data-pk-snapshot-load]']];",
+       "  const 分组=[['队伍与收藏','[data-info-team],[data-info-box],[data-info-pokedex],[data-info-items],[data-info-mart],[data-info-pkcenter]'],['旅途与赛事','[data-info-badges],[data-info-league],[data-info-trainer],[data-info-encounters],[data-info-relations],[data-info-keys],.bt-wallet'],['界面与玩法Mod','#bt-gear,#bt-set,[data-info-pkmods],[data-pk-start-settings]'],['记录与恢复','[data-send-record],[data-pk-summary],[data-pk-snapshot-save],[data-pk-snapshot-load]']];",
       "  for(const [标题,选择] of 分组){const 项=[...n.querySelectorAll(选择)];if(!项.length)continue;const 组=document.createElement('section');组.className='bt-menu-group';const 头=document.createElement('h3');头.textContent=标题;组.appendChild(头);const 行=document.createElement('div');行.className='bt-menu-items';项.forEach(x=>行.appendChild(x));组.appendChild(行);n.appendChild(组);}",
       "}",
       "/* ELE-013 R5：开局设置先读宿主变量，再校验版本/会话，不一致就回退本地草稿。",
@@ -9936,7 +10629,7 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
        "  if((b=t.closest('[data-pk-m8-pick]'))){const [rStr,nm]=String(b.getAttribute('data-pk-m8-pick')||'').split(':');if(rStr==='0')页.选八强对手=nm;else 页.选半决对手=nm;打开赛事殿堂('masters8',页.赛事选中区);return true;}",
        "  if((b=t.closest('[data-pk-tour-fight]'))){发起赛事挑战(b.getAttribute('data-pk-tour-fight')).catch(e=>动作提示(e.message));return true;}",
        "  if((b=t.closest('[data-pk-ingame-diff]'))){if(页.局内Mod草稿){页.局内Mod草稿.难度=b.getAttribute('data-pk-ingame-diff')||'普通';打开玩法Mod设置();}return true;}",
-       "  if((b=t.closest('[data-pk-ingame-mod]'))){if(页.局内Mod草稿){const id=b.getAttribute('data-pk-ingame-mod');if(id)页.局内Mod草稿.Mod[id]=!页.局内Mod草稿.Mod[id];打开玩法Mod设置();}return true;}",
+       "  if((b=t.closest('[data-pk-ingame-mod]'))){if(页.局内Mod草稿){const id=b.getAttribute('data-pk-ingame-mod');if(id){页.局内Mod草稿.Mod[id]=!页.局内Mod草稿.Mod[id];if(id==='mod_legend_gift'&&页.局内Mod草稿.Mod[id])页.局内Mod草稿.Mod.mod_item_tier=true;}打开玩法Mod设置();}return true;}",
        "  if((b=t.closest('[data-pk-ingame-modpar]'))){if(页.局内Mod草稿){const [id,k,vs]=String(b.getAttribute('data-pk-ingame-modpar')||'').split(':');const v=Number(vs);if(id&&k&&Number.isFinite(v)){页.局内Mod草稿.Mod参数[id]=Object.assign({},页.局内Mod草稿.Mod参数[id]||{}, {[k]:v});打开玩法Mod设置();}}return true;}",
        "  if(t.closest('[data-pk-ingame-modsave]')){保存玩法Mod设置();return true;}",
        "  if(t.closest('[data-info-trainer]')){打开训练家档案();return true;}",
@@ -9965,6 +10658,16 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "  if ((b=t.closest('[data-info-recover]'))) { try{开恢复道具(b.getAttribute('data-info-recover'),b.getAttribute('data-info-recover-drug'));}catch(e){动作提示(e.message);} return true; }",
       "  if ((b=t.closest('[data-recover-remove]'))) { if(!页.队伍忙 && !页.队伍待存 && !页.恢复待发){页.恢复队列=(页.恢复队列 || []).filter(x=>x.票!==b.getAttribute('data-recover-remove'));画恢复准备();}return true; }",
       "  if ((b=t.closest('[data-recover-item]'))) { 提交道具恢复(b.getAttribute('data-recover-token'),b.getAttribute('data-recover-item')); return true; }",
+      "  if (t.closest('[data-info-pokedex]')) { 打开洛托姆图鉴(); return true; }",
+      "  if (t.closest('[data-info-mart]')) { 打开友好商店(); return true; }",
+      "  if ((b=t.closest('[data-pk-mart-buy]'))) { 购买商店物品(b.getAttribute('data-pk-mart-buy'), Number(b.getAttribute('data-pk-mart-qty')||'1')); return true; }",
+      "  if (t.closest('[data-info-pkcenter]')) { 一键宝可梦中心恢复(); return true; }",
+      "  if (t.closest('[data-pk-evolve]')) { const v=页.查看个体; if(v)打开伙伴进化确认(v.来源,v.位); return true; }",
+      "  if ((b=t.closest('[data-pk-team-evolve]'))) { 打开伙伴进化确认('队伍',Number(b.getAttribute('data-pk-team-evolve'))); return true; }",
+      "  if ((b=t.closest('[data-pk-evolve-to]'))) { 确认界面伙伴进化(b.getAttribute('data-pk-evolve-to')); return true; }",
+      "  if ((b=t.closest('[data-pk-bag-use]'))) { 打开战外用物选择(b.getAttribute('data-pk-bag-use'), ''); return true; }",
+      "  if ((b=t.closest('[data-pk-use-on]'))) { 打开战外用物选择('', b.getAttribute('data-pk-use-on')); return true; }",
+      "  if ((b=t.closest('[data-pk-item-apply]'))) { 执行战外道具使用(b.getAttribute('data-pk-item-apply'), b.getAttribute('data-pk-item-mon'), b.getAttribute('data-pk-item-arg')||''); return true; }",
       "  if (t.closest('[data-info-team]')) { 打开队伍(); return true; }",
       "  if (t.closest('[data-info-box]')) { 打开盒子(); return true; }",
       "  if ((b=t.closest('[data-info-use]'))) { if(动作事务.状态().忙 || 动作事务.状态().待) { 动作提示('本轮正在提交，请稍候'); return true; } if(!b.disabled && 手点道具(道具动作(b.getAttribute('data-info-use')))){关闭资料();画();} return true; }",
@@ -10006,7 +10709,8 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       '  if (!盒) return;',
       '  if (!u) { 盒.className = "bt-card bt-dead"; 盒.innerHTML = "<div class=\\"bt-hint\\">" + 空话 + "</div>"; return }',
       '  const b = 血条(u);',
-      '  const 名 = 盒.id === "bt-me" ? 伙伴显示名(u, "？") : String(u.名 || (u.档 && u.档.名) || "？");',
+      '  const 原敌名 = String(u.名 || (u.档 && u.档.名) || "？");',
+      '  const 名 = 盒.id === "bt-me" ? 伙伴显示名(u, "？") : ((包模式()==="pokemon" && (u?.闪光===true || u?.档?.闪光===true) && !原敌名.includes("✨")) ? (原敌名 + " ✨") : 原敌名);',
       '  const 级 = (u.档 && u.档.等级 != null) ? u.档.等级 : "";',
       '  const PK=包模式()==="pokemon", 表=页.态?.状态表 || {};',
       '  const 状 = PK ? 宝可梦战况状态(u,表) : (u.状态 || []).map(function (s) {',
@@ -12955,8 +13659,10 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "  if(nav){const gear=取('bt-gear'),set=取('bt-set'),rbtn=取('bt-reply-btn'),rpan=取('bt-reply-panel');if(gear)nav.insertBefore(gear,nav.firstChild);if(rbtn)nav.insertBefore(rbtn,gear?gear.nextSibling:nav.firstChild);if(set)nav.appendChild(set);if(rpan)nav.appendChild(rpan);}",
       "  if(nav){for(const [标题,选择] of [['界面与外观','#bt-gear,#bt-reply-btn,#bt-set,#bt-reply-panel'],['记录与恢复','[data-v2-show-log],#bt-say-pick']]){const 组=[...nav.querySelectorAll('.bt-menu-group')].find(g=>g.querySelector('h3')?.textContent===标题);const 行=组&&组.querySelector('.bt-menu-items');if(行)nav.querySelectorAll(选择).forEach(x=>{if(x.parentNode!==行)行.appendChild(x);});}}",
       "  const state=页.态,active=!!(state && (!state.结束 || state.待演出 || Number(state.演出已确认回合 || 0)<Number(state.刚结束回合 || 0)));",
-      "  const story=!!(window.__普通剧情图 && !active && !等待正式开场()),sv=story && 剧情状态();",
-      "  const storyActive=!!(story && (!sv || sv.忙 || sv.待 || sv.错误 || (sv.选项 || []).length || moves?.querySelector?.('[data-pk-starter],[data-encounter-request]')));",
+      "  const outOfBattle=!active && !等待正式开场();",
+      "  const story=!!(window.__普通剧情图 && outOfBattle),sv=story && 剧情状态();",
+      "  const hasStoryBtns=!!moves?.querySelector?.('[data-opt],[data-pk-starter],[data-encounter-request],[data-story-route],[data-story-start-current]');",
+      "  const storyActive=!!(outOfBattle && (hasStoryBtns || (story && (!sv || sv.忙 || sv.待 || sv.错误 || (sv.选项 || []).length))));",
       "  mid.classList.toggle('bt-story-active',storyActive);mid.hidden=!active && !storyActive;selection.hidden=!active;const arena=document.getElementById('bt-arena');if(arena && !active)arena.style.display='none';",
       "  if(!active){const shell=document.querySelector('.bt-shell');if(shell&&shell.classList&&typeof shell.classList.remove==='function')shell.classList.remove('bt-live');if(wrap&&wrap.classList&&typeof wrap.classList.remove==='function')wrap.classList.remove('bt-fight');const turn=document.getElementById('bt-turn');if(turn)turn.textContent='日常';}",
       "  // Existing info/nav actions remain the only public entries. Advanced nodes stay",
@@ -12966,7 +13672,8 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "  const 设置菜单=function(){const 菜=document.querySelector('.bt-v2-menu');if(!菜)return;const 导=菜.querySelector('.bt-pokemon-nav');if(导)页.菜单HTML=导.outerHTML;const 摘=菜.querySelector('summary');if(摘 && !摘.__bt菜单绑定){摘.__bt菜单绑定=true;摘.addEventListener('click',function(ev){ev.preventDefault();信息框('菜单 / 设置','');const 盒=document.getElementById('bt-info');const 节=盒&&盒.querySelector('.bt-info');const 现导=菜.querySelector('.bt-pokemon-nav');if(节&&现导)节.appendChild(现导);else if(节)节.insertAdjacentHTML('beforeend',页.菜单HTML||'<p>暂无菜单项</p>');});}};设置菜单();",
       "  画战斗操作栏();刷新战斗布局();",
       "  const 窄屏=typeof matchMedia==='function'&&matchMedia('(max-width:600px)').matches;",
-      "  if(story)设置招式面板(storyActive,false);",
+      "  if(outOfBattle && storyActive)设置招式面板(true,false);",
+      "  else if(story)设置招式面板(false,false);",
       "  else 设置招式面板(窄屏&&!页.招式用户开?false:!!页.招式开);",
       "}",
       "/* ============================================================",
@@ -13240,12 +13947,13 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       '     · 队里不满 6 只   → 加进去',
       '     · 满了            → 进盒子，并告诉玩家一句',
       '   ============================================================ */',
-      'const 境界级 = { "新手": 5, "初级": 15, "中级": 25, "高级": 35, "精英": 45, "大师": 55, "传说": 70 };',
-      'function 境界到级(s) {',
+      'const 境界级 = { "新手": 5, "初级": 15, "中级": 25, "高级": 35, "资深": 48, "专业": 58, "天王级": 66, "冠军级": 78, "精英": 45, "大师": 55, "传说": 70 };',
+      'function 境界到级(s, 随机) {',
       '  var k = String(s || "").trim();',
+      '  if (随机 && typeof 开战协议 !== "undefined" && 开战协议 && typeof 开战协议.抽等阶等级 === "function" && Object.prototype.hasOwnProperty.call(境界级, k)) {',
+      '    return 开战协议.抽等阶等级(k, 随机);',
+      '  }',
       '  if (境界级[k]) return 境界级[k];',
-      '  /* 没写 / 写了个不认识的：按「新手」算，**不猜高** ——',
-      '     猜高会让一只刚跟着你的宝可梦直接 45 级，比猜低难看得多。 */',
       '  return 5;',
       '}',
       'function 造队员(名, 级) {',
@@ -13340,40 +14048,74 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "  catch (e) { return 显示队伍待核对(e); }",
       "  finally { if (页.队伍忙 === 锁) 页.队伍忙 = false; }",
       "}",
+      String.raw`
+function 解析宝可梦G条(原文, 属性) {
+  const 句 = String(原文 || '').trim(), a = 属性 || {};
+  const mm = /^@@G[ \t]+(-?)金钱=([+-]?[1-9]\d*)(?:[ \t]+因=(?:"[^"\r\n]*"|[^\s@"]+))?@@$/.exec(句);
+  if (mm) {
+    const 额 = Math.abs(Number(mm[2]));
+    if (!Number.isSafeInteger(额) || 额 < 1 || 额 > 999999) return { 错: '剧情金钱变动须为 1 至 999999 的整数' };
+    const 扣 = mm[1] === '-' || mm[2].startsWith('-');
+    return { 种: '金钱', 变化: 扣 ? -额 : 额, 因: String(a.因 || '') };
+  }
+  const mi = /^@@G[ \t]+(-?)(?:物品|道具)=("[^"\r\n]+"|[^\s@="]+)(?:[ \t]+数=([+-]?[1-9]\d*))?(?:[ \t]+因=(?:"[^"\r\n]*"|[^\s@"]+))?@@$/.exec(句);
+  if (mi) {
+    let 数 = mi[3] ? Number(mi[3]) : 1;
+    if (!Number.isSafeInteger(数) || 数 === 0 || Math.abs(数) > 999) return { 错: '剧情物品数量须为 ±1 至 ±999 的非零整数' };
+    if (mi[1] === '-' && 数 > 0) 数 = -数;
+    return { 种: '物品', 名: mi[2].replace(/^"|"$/g, ''), 数 };
+  }
+  const 经档 = String(a.经验 || (a.类 === '经验' ? a.名 : '') || '').trim();
+  if (经档) {
+    const 合法档 = ['轻度','标准','特训','顿悟','随手指点','常规训练','刻苦特训','极限特训','生死磨炼'];
+    if (!合法档.includes(经档)) return { 错: '剧情经验档位须为 轻度 / 标准 / 特训 / 顿悟' };
+    return { 种: '经验', 档: 经档, 目标: String(a.目标 || '').trim() };
+  }
+  const 传招 = String(a.招式 || (a.类 === '招式' ? a.名 : '') || '').trim();
+  if (传招) {
+    if (!宝可梦数据.查招式(传招)) return { 错: '剧情传授招式「' + 传招 + '」不在正式招式库中' };
+    return { 种: '招式', 招式: 传招, 目标: String(a.目标 || '').trim() };
+  }
+  const 进形 = String(a.进化 || (a.类 === '进化' ? a.名 : '') || '').trim();
+  if (进形) {
+    if (!宝可梦数据.查图鉴(进形)) return { 错: '剧情进化形态「' + 进形 + '」不在正式图鉴中' };
+    return { 种: '进化', 形态: 进形, 目标: String(a.目标 || '').trim() };
+  }
+  return { 错: '剧情交接须按 @@G 物品=名 数=±N@@、@@G 金钱=±N@@、@@G 经验=档位@@、@@G 招式=招式名@@ 或 @@G 进化=形态名@@ 书写' };
+}
+`,
       "function 剧情交接声明(文本) {",
       "  if(包模式()!=='pokemon')return null;",
-      "  const 文=输出协议.宿主正文(文本), 声明=输出协议.取声明(文);",
-      "  const 条件=/@@(?:J[ \\t]|G[ \\t]+(?:物品|道具|-?金钱)=)/.test(文);",
+      "  const 原文=输出协议.宿主正文(文本);",
+      "  const 文=(typeof 输出协议.剥建议行==='function'?输出协议.剥建议行(原文):原文), 声明=输出协议.取声明(文);",
+      "  const 条件=/@@(?:J[ \\t]|G[ \\t]+(?:-?(?:物品|道具|金钱)|经验|招式|学习|领悟|技能|进化)=)/.test(文);",
       "  if(!条件 || 声明.some(x=>x.类型==='称呼'))return null;",
       "  const 错=因=>({因});",
       "  const J=声明.filter(x=>x.类型==='队'), G=声明.filter(x=>x.类型==='得');",
-      "  const r=输出协议.解析(文), 行=文.trim().split(/\\r?\\n/);",
+      "  const r=输出协议.解析(文), 行=文.trim().split(/\\r?\\n/).filter(l=>l.trim());",
       "  if(!声明.length || r.协议问题.length || J.length>1 || J.length+G.length!==声明.length || 声明.some(x=>x.格式!=='@@') ||",
       "     行.length<=声明.length || !行.slice(0,-声明.length).some(x=>x.trim()) ||",
       "     !声明.every((x,i)=>行[行.length-声明.length+i].trim()===x.原文))return 错('剧情交接未按完成回复末尾的格式确认');",
-      "  if(J.length && (!r.入.length || r.离?.length || r.入.some(x=>!Object.hasOwn(境界级,x.境))))return 错('剧情入队未确认合法物种与培养境界');",
-      "  const 赠物=[], 金钱们=[];",
+      "  if(J.length && (!r.入.length || r.离?.length || r.入.some(x=>!Object.hasOwn(境界级,x.境))))return 错('剧情入队未确认合法物种与八阶等阶');",
+      "  const 赠物=[], 金钱们=[], 经验们=[], 学招们=[], 进化们=[];",
       "  for(const d of G){",
-      "    const mm=/^@@G[ \\t]+(-?)金钱=([+-]?[1-9]\\d*)(?:[ \\t]+因=(?:\"[^\"\\r\\n]*\"|[^\\s@\"]+))?@@$/.exec(d.原文);",
-      "    if(mm){",
-      "      const 额=Math.abs(Number(mm[2]));",
-      "      if(!Number.isSafeInteger(额) || 额<1 || 额>999999)return 错('剧情金钱变动须为 1 至 999999 的整数');",
-      "      const 扣=mm[1]==='-' || mm[2].startsWith('-');",
-      "      金钱们.push({变化:扣?-额:额,因:String(d.属性?.因||'')});",
-      "      continue;",
-      "    }",
-      "    const m=/^@@G[ \\t]+(?:物品|道具)=(\"[^\"\\r\\n]+\"|[^\\s@=\"]+)[ \\t]+数=([1-9]\\d*)@@$/.exec(d.原文);",
-      "    if(!m || !Number.isSafeInteger(Number(m[2])))return 错('剧情赠物须给出可核对的物品与正整数数量，或按 @@G 金钱=±数@@ 写金钱变动');",
-      "    赠物.push({名:m[1].replace(/^\"|\"$/g,''),数:Number(m[2])});",
+      "    const 解=解析宝可梦G条(d.原文,d.属性);",
+      "    if(解.错)return 错(解.错);",
+      "    if(解.种==='金钱')金钱们.push(解);",
+      "    else if(解.种==='物品')赠物.push(解);",
+      "    else if(解.种==='经验')经验们.push(解);",
+      "    else if(解.种==='招式')学招们.push(解);",
+      "    else if(解.种==='进化')进化们.push(解);",
       "  }",
-      "  return {入:r.入,离:[],赠物,金钱们,剧情交接:true};",
+      "  return {入:r.入,离:[],赠物,金钱们,经验们,学招们,进化们,剧情交接:true};",
       "}",
       "function 剧情补交节点证据(账) {",
       "  return JSON.stringify([String(账?.当前节点 || ''), String(账?.剧情_所在 || ''), String(账?.宝可梦_开局配置会话 || '')]);",
       "}",
       "function 剧情补交声明(文本) {",
       "  if(包模式()!=='pokemon')return null;",
-      "  const 文=输出协议.宿主正文(文本), 全部=输出协议.取声明(文);",
+      "  const 原文=输出协议.宿主正文(文本);",
+      "  const 文=(typeof 输出协议.剥建议行==='function'?输出协议.剥建议行(原文):原文), 全部=输出协议.取声明(文);",
       "  const 补=全部.filter(x=>x && x.属性 && typeof x.属性.补==='string' && /^j_[0-9a-f]{16}$/.test(x.属性.补));",
       "  if(!补.length)return null;",
       "  const 原补数=(文.match(/补=j_[0-9a-f]{16}/g)||[]).length;",
@@ -13429,16 +14171,20 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "  if(!原条 || 原条.status!=='complete' || 宝可梦剧情补交.摘要(原条.content)!==待.原摘要){await 清除剧情补交(声.令牌,会话);return true;}",
       "  let 本账={}; try{本账=JSON.parse(当前['战斗_战前']||'{}')||{};}catch(e){本账={};}",
       "  if((本账.剧情交接回执||[]).includes(String(待.原消息ID))){await 清除剧情补交(声.令牌,会话);return true;}",
-      "  let 入=[],赠物=[],金钱们=[];",
+      "  let 入=[],赠物=[],金钱们=[],经验们=[],学招们=[],进化们=[];",
       "  for(const d of 声.J)(d.属性.入||[]).forEach(x=>入.push(x));",
       "  for(const d of 声.G){",
       "    const 去补=d.原文.replace(/(?:^|[ \\t]+)补=j_[0-9a-f]{16}(?=[ \\t]|@@|$)/g,' ').replace(/[ \\t]+@@$/,'@@').replace(/[ \\t]{2,}/g,' ');",
-      "    const mm=/^@@G[ \\t]+(-?)金钱=([+-]?[1-9]\\d*)(?:[ \\t]+因=(?:\"[^\"\\r\\n]*\"|[^\\s@\"]+))?@@$/.exec(去补);",
-      "    if(mm){const 额=Math.abs(Number(mm[2]));if(!Number.isSafeInteger(额)||额<1||额>999999)return 动作提示('剧情补交金钱变动须为 1 至 999999 的整数');金钱们.push({变化:(mm[1]==='-'||mm[2].startsWith('-'))?-额:额,因:String(d.属性?.因||'')});continue;}",
-      "    const m=/^@@G[ \\t]+(?:物品|道具)=(\"[^\"\\r\\n]+\"|[^\\s@=\"]+)[ \\t]+数=([1-9]\\d*)@@$/.exec(去补);if(!m||!Number.isSafeInteger(Number(m[2])))return 动作提示('剧情补交赠物须给出可核对的物品与正整数数量');赠物.push({名:m[1].replace(/^\"|\"$/g,''),数:Number(m[2])});",
+      "    const 解=解析宝可梦G条(去补,d.属性);",
+      "    if(解.错)return 动作提示(解.错);",
+      "    if(解.种==='金钱')金钱们.push(解);",
+      "    else if(解.种==='物品')赠物.push(解);",
+      "    else if(解.种==='经验')经验们.push(解);",
+      "    else if(解.种==='招式')学招们.push(解);",
+      "    else if(解.种==='进化')进化们.push(解);",
       "  }",
-      "  if(!入.length && !赠物.length && !金钱们.length){await 清除剧情补交(声.令牌,会话);return true;}",
-      "  const 好=await 提交队伍声明({入,离:[],赠物,金钱们,剧情交接:true,补交令牌:声.令牌,原节点:待.原节点},待.原消息ID);",
+      "  if(!入.length && !赠物.length && !金钱们.length && !经验们.length && !学招们.length && !进化们.length){await 清除剧情补交(声.令牌,会话);return true;}",
+      "  const 好=await 提交队伍声明({入,离:[],赠物,金钱们,经验们,学招们,进化们,剧情交接:true,补交令牌:声.令牌,原节点:待.原节点},待.原消息ID);",
       "  if(好)页.已吃=消息.id;",
       "  return 好;",
       "  }catch(e){页.日志.push('（剧情补交处理未确认：'+String(e.message||e)+'）');return false;}",
@@ -13587,6 +14333,38 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "  await 写变量({'战斗_战前':新账},{会话,原值:账,核对键:['战斗_态','队伍_档','当前节点','剧情_选项提交凭据','剧情_战斗绑定']});",
       "  结.话.forEach(t=>页.日志.push('（战前记下：'+t+'）'));",
       "}",
+      String.raw`
+function 是剧情携带或关键物(t) {
+  if (!t || !t.id || typeof 宝可梦数据 === 'undefined' || typeof 宝可梦数据.物品表 !== 'function') return false;
+  const 表 = 宝可梦数据.物品表();
+  if (!Array.isArray(表) || !表.some(q => q && q.id === t.id)) return false;
+  const 名 = String(t.名 || '').trim();
+  if (/球$/.test(名) || (Array.isArray(t.分类) && t.分类.includes('isPokeball'))) return false;
+  if (typeof 战外进化道具集 !== 'undefined' && 战外进化道具集.has(名)) return false;
+  if (['伤药','好伤药','厉害伤药','全满药','全复药','活力碎片','活力块','银色王冠','金色王冠','橙橙果','文柚果'].includes(名)) return false;
+  return true;
+}
+function 匹配剧情伙伴目标(队, 盒, 目标词) {
+  const q = String(目标词 || '').trim();
+  if (!q || q === '首发' || q === '当前伙伴') return 队.length ? [{ 处: '队伍', 位: 0, 档: 队[0] }] : [];
+  if (q === '全队' || q === '全部' || q === '全体') return 队.map((档, 位) => ({ 处: '队伍', 位, 档 }));
+  const 低 = q.toLowerCase();
+  const 找 = (列, 处) => {
+    const 命中 = [];
+    列.forEach((u, 位) => {
+      if (!u) return;
+      if ([u.个体ID, u.昵称, u.名, u.原名].some(s => typeof s === 'string' && s.trim().toLowerCase() === 低)) {
+        命中.push({ 处, 位, 档: u });
+      }
+    });
+    return 命中;
+  };
+  const 队中 = 找(队, '队伍');
+  if (队中.length) return [队中[0]];
+  const 盒中 = 找(盒, '盒子');
+  return 盒中.length ? [盒中[0]] : [];
+}
+`,
       "function 剧情赠物背包(原,赠物,mod) {",
       "  const 包=队伍复制(战外药包(原));",
       "  for(const 声明 of 赠物){",
@@ -13595,7 +14373,8 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "    if(行.length>1)throw Error('背包存在重复道具行，请先核对存档');",
       "    const 旧=行[0], 原数=旧 ? Number(旧.数 ?? 旧.份数) : 0, 数=原数+声明.数;",
       "    if(!Number.isSafeInteger(原数) || 原数<0 || !Number.isSafeInteger(数))throw Error('剧情道具数量超过合法范围');",
-      "    if(旧){旧.名=t.名;旧.数=数;delete 旧.份数;}",
+      "    if(数<=0){if(旧)包.splice(包.indexOf(旧),1);}",
+      "    else if(旧){旧.名=t.名;旧.数=数;delete 旧.份数;}",
       "    else 包.push({名:t.名,数});",
       "  }",
       "  return 包;",
@@ -13664,12 +14443,35 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "    if (!队伍同值(当前['战斗_战前'], 原账['战斗_战前'])) throw Error('战前账已变化，请刷新核对队伍更新');",
       "    if (原态 && !队伍同值(当前['战斗_态'], 原账['战斗_态'])) throw Error('战斗存档已变化，请刷新核对队伍更新');",
       "    const 队 = 队伍复制(原队), 盒 = 队伍复制(原盒), 话 = [];",
-      "    const 赠物 = r.赠物?.length ? 剧情赠物背包(当前.战斗_背包,r.赠物,mod) : null;",
+      "    let 背包赠物=[], 携带赠物=[];",
+      "    for(const 声明 of (Array.isArray(r.赠物)?r.赠物:[])){",
+      "      const t=数据装配.宝可梦剧情道具(声明.名,mod);",
+      "      if(声明.数>0 && 是剧情携带或关键物(t))携带赠物.push({t,数:声明.数});",
+      "      else 背包赠物.push(声明);",
+      "    }",
+      "    const 赠物 = 背包赠物.length ? 剧情赠物背包(当前.战斗_背包,背包赠物,mod) : null;",
+      "    let 奖励账改='';",
+      "    if(携带赠物.length && typeof 宝可梦奖励!=='undefined'){",
+      "      const 奖账=宝可梦奖励.读账(当前['宝可梦_奖励账']), 奖规=奖励规则();",
+      "      for(const 项 of 携带赠物){",
+      "        const 登记=(奖规?.道具表||[]).find(q=>q && q.id===项.t.id);",
+      "        const 地区=(登记 && 登记.地区) || String(当前['剧情_所在'] || '关都');",
+      "        const 源ID='story_'+输出协议.尝试确认串(JSON.stringify([会话,id,项.t.id]));",
+      "        奖账.库存[项.t.id]=Number(奖账.库存[项.t.id]||0)+项.数;",
+      "        奖账.来源[项.t.id]=Array.isArray(奖账.来源[项.t.id])?奖账.来源[项.t.id]:[];",
+      "        for(let k=0;k<项.数;k++)奖账.来源[项.t.id].push({来源:'剧情交接',来源ID:源ID,地区});",
+      "        话.push('剧情获赠携带/关键道具：'+项.t.名+' ×'+项.数+'（可在「管理携带」或「关键道具」中装备）');",
+      "      }",
+      "      奖励账改=JSON.stringify(奖账);",
+      "    }",
+      "    for(const 声明 of 背包赠物){",
+      "      话.push(声明.数>0?('剧情获赠：'+声明.名+' ×'+声明.数):('剧情消耗：扣除 '+声明.名+' ×'+Math.abs(声明.数)));",
+      "    }",
       "    const 已救治=包模式()==='pokemon' && 读恢复账(当前['宝可梦_道具恢复']);",
       "    const 野档=已救治?.野生, 野生=野档 && 战后野生用药对象(原态);",
       "    const 同一个体=野生 && 野档.战斗ID===野生.战斗ID && 野档.个体ID===野生.个体ID &&",
       "      野档.最大生命===野生.最大生命 && Number.isInteger(野档.当前生命) && 野档.当前生命>0 && 野档.当前生命<=野档.最大生命;",
-      "    let 记录野生入队=false,新入=0; const 新增=[];",
+      "    let 记录野生入队=false,新入=0,队盒成长改=false; const 新增=[];",
       "    (Array.isArray(r.入) ? r.入 : []).forEach(function (x, i) {",
       "      const 名 = String(x && x.名 || '').trim(); if (!名) return;",
       "      if(包模式()!=='pokemon'){",
@@ -13704,7 +14506,8 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "      if(旧ID && (!敌档 || 宝可梦数据.查图鉴(敌档.原名 || 敌档.图鉴?.id || 敌档.名)?.id!==图.id))throw Error('当前会话未找到可转入的该个体');",
       "      const 在场=敌档 && 原态.敌?.档?.个体ID===旧ID ? 原态.敌 : null;",
       "      const 驻=敌档 && !在场 ? 原态.敌驻?.[(原态.敌方队 || []).indexOf(敌档)] : null;",
-      "      const 只=敌档 ? 队伍复制(敌档) : 数据装配.宝可梦剧情新个体(图.id,境界到级(x.境),资料,{包:取包(),mod,随机:敌方配招.造随(JSON.stringify([会话,id,i]))});",
+      "      const 等级随=领取补丁?null:敌方配招.造随(JSON.stringify([会话,id,i,'lv']));",
+      "      const 只=敌档 ? 队伍复制(敌档) : 数据装配.宝可梦剧情新个体(图.id,境界到级(x.境,等级随),资料,{包:取包(),mod,随机:敌方配招.造随(JSON.stringify([会话,id,i]))});",
       "      if(敌档){",
       "        delete 只.野生;",
       "        if(在场 || 驻){",
@@ -13722,16 +14525,49 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "          只.剧情入队来源={战斗ID:野档.战斗ID,原个体ID:野档.个体ID};记录野生入队=true;",
       "        }",
       "      }else{",
-      "        只.个体ID='pk-剧情-'+输出协议.尝试确认串(JSON.stringify([会话,id,i]));",
+      "        只.个体ID='pk-story-'+输出协议.尝试确认串(JSON.stringify([会话,id,i]));",
       "        if(队.concat(盒).some(u=>u?.个体ID===只.个体ID))throw Error('队伍中已有本次交接编号');",
       "        初始化新队员亲密(只);",
       "      }",
       "      只.剧情个体=true;",
       "      if(!只.获得记录)只.获得记录={种类:'剧情交接',消息ID:id};",
       "      新入++;if(入队称呼)新增.push(只);",
-      "      if (队.length < 6) { 队.push(只); 话.push('「' + 名 + '」加入了队伍'); }",
-      "      else { 盒.push(只); 话.push('队伍满了 6 只，「' + 名 + '」先寄在盒子里'); }",
+      "      const 显名=伙伴显示名(只,名);",
+      "      if (队.length < 6) { 队.push(只); 话.push('「' + 显名 + '」（Lv.' + 只.等级 + '）加入了队伍'); }",
+      "      else { 盒.push(只); 话.push('队伍满了 6 只，「' + 显名 + '」（Lv.' + 只.等级 + '）先寄在盒子里'); }",
       "    });",
+      "    if(包模式()==='pokemon'){",
+      "      for(const 项 of (Array.isArray(r.经验们)?r.经验们:[])){",
+      "        const 目标们=匹配剧情伙伴目标(队,盒,项.目标);",
+      "        if(!目标们.length){话.push('剧情经验未匹配到伙伴「'+(项.目标||'首发')+'」');continue;}",
+      "        for(const t of 目标们){",
+      "          const L=Math.max(1,Number(t.档.等级)||1);",
+      "          const 增量=(项.档==='轻度'||项.档==='随手指点')?Math.round(经验成长.升级所需(L)*0.45):(项.档==='标准'||项.档==='常规训练')?Math.round(经验成长.升级所需(L)*0.9):(项.档==='特训'||项.档==='刻苦特训'||项.档==='极限特训')?Math.round(经验成长.同级一场(L)*0.85):Math.round(经验成长.同级一场(L)*1.45);",
+      "          const 果=授予伙伴经验计算(t.档,增量,0);",
+      "          if(!果.好){话.push(果.因);continue;}",
+      "          (t.处==='盒子'?盒:队)[t.位]=果.档;队盒成长改=true;",
+      "          话.push(伙伴显示名(果.档)+' 通过剧情历练获得 '+果.获得+' 经验'+(果.升了>0?('，升至 Lv.'+果.新级+(果.招果.自动.length?('，领悟「'+果.招果.自动.join('」「')+'」'):'')+'！'):'！'));",
+      "        }",
+      "      }",
+      "      for(const 项 of (Array.isArray(r.学招们)?r.学招们:[])){",
+      "        const 目标们=匹配剧情伙伴目标(队,盒,项.目标);",
+      "        if(!目标们.length){话.push('剧情传授未匹配到伙伴「'+(项.目标||'首发')+'」');continue;}",
+      "        const t=目标们[0], 果=直接教会伙伴招式(t.档,项.招式);",
+      "        if(!果.好){话.push(果.因);continue;}",
+      "        if(!果.重复){(t.处==='盒子'?盒:队)[t.位]=果.档;队盒成长改=true;}",
+      "        话.push(果.话);",
+      "      }",
+      "      for(const 项 of (Array.isArray(r.进化们)?r.进化们:[])){",
+      "        const 目标们=匹配剧情伙伴目标(队,盒,项.目标);",
+      "        if(!目标们.length){话.push('剧情进化未匹配到伙伴「'+(项.目标||'首发')+'」');continue;}",
+      "        const t=目标们[0], 目标图=查询进化链可达(t.档,项.形态);",
+      "        if(!目标图){话.push(伙伴显示名(t.档)+' 无法按进化链进化为「'+项.形态+'」');continue;}",
+      "        const 果=执行伙伴进化计算(t.档,目标图);",
+      "        if(!果.好){话.push(果.因);continue;}",
+      "        (t.处==='盒子'?盒:队)[t.位]=果.档;队盒成长改=true;",
+      "        话.push(果.话);",
+      "      }",
+      "    }",
       "    const 离们 = (Array.isArray(r.离) ? r.离 : String(r.离 || '').split(/[,，、]/)).map(x => String(x).trim()).filter(Boolean);",
       "    if (离们.length && 包模式() === 'pokemon') 话.push('请在盒子中确认调整队伍，伙伴不会自动离队');",
       "    else if (离们.length) {",
@@ -13749,8 +14585,14 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "if(r.剧情交接)本账.剧情交接回执=(本账.剧情交接回执 || []).concat(id);",
       "    const 补={'战斗_战前':ZJ.写(本账)};",
       "    if(r.补交令牌)补['宝可梦_剧情补交']=宝可梦剧情补交.清除(当前['宝可梦_剧情补交']||'');",
-      "    if(r.入?.length || r.离?.length)Object.assign(补,{'队伍_档':JSON.stringify(队),'盒子_档':JSON.stringify(盒)});",
-      "    if(赠物){补.战斗_背包=JSON.stringify(赠物);话.push('剧情交付已记入背包');}",
+      "    if(r.入?.length || r.离?.length || 队盒成长改)Object.assign(补,{'队伍_档':JSON.stringify(队),'盒子_档':JSON.stringify(盒)});",
+      "    if(赠物){补.战斗_背包=JSON.stringify(赠物);}",
+      "    if(包模式()==='pokemon' && (奖励账改 || r.入?.length || 队盒成长改)){",
+      "      const 基奖=奖励账改 || 当前['宝可梦_奖励账'];",
+      "      const 新奖=typeof 并入图鉴账文本==='function'?并入图鉴账文本(基奖,[],队.concat(盒)):基奖;",
+      "      if(新奖 && 新奖!==当前['宝可梦_奖励账'])补['宝可梦_奖励账']=新奖;",
+      "      else if(奖励账改)补['宝可梦_奖励账']=奖励账改;",
+      "    }",
       "    if(包模式()==='pokemon' && Array.isArray(r.金钱们) && r.金钱们.length){",
       "      const 旧钱=Math.round(Number(当前['训练家_金钱'] ?? 0));",
       "      if(!Number.isSafeInteger(旧钱) || 旧钱<0)throw Error('训练家金钱存档异常，请先核对存档');",
@@ -13760,8 +14602,8 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "      补['训练家_金钱']=Math.min(99999999,新钱);",
       "      话.push(总变>=0?('剧情入账：获得 ₽'+总变+'（当前余额 ₽'+补['训练家_金钱']+'）'):('剧情支出：支付 ₽'+(-总变)+'（当前余额 ₽'+补['训练家_金钱']+'）'));",
       "    }",
-      "    if(包模式()==='pokemon' && (r.入?.length || 赠物 || Object.hasOwn(补,'训练家_金钱')))Object.assign(补,合宝可梦状态栏补丁(当前,补,r.入?.length?队:null));",
-      "    if(包模式()==='pokemon' && r.入?.length)Object.assign(补,补行动索引(补,当前,false));",
+      "    if(包模式()==='pokemon' && (r.入?.length || 队盒成长改 || 赠物 || Object.hasOwn(补,'训练家_金钱')))Object.assign(补,合宝可梦状态栏补丁(当前,补,(r.入?.length || 队盒成长改)?队:null));",
+      "    if(包模式()==='pokemon' && (r.入?.length || 队盒成长改))Object.assign(补,补行动索引(补,当前,false));",
       "    if(推进 && 新入)Object.assign(补,推进);",
       "    if(领取补丁){",
       "      if(推进 && 推进.当前节点!==领取补丁.当前节点)throw Error('初始伙伴终点与开局配置不符');",
@@ -14543,11 +15385,7 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "  const 待=页.日常待AI;",
       "  if(待 && String(待.会话||'')===String(会话) && Array.isArray(待.基线) && 待.基线.includes(String(消息.id)) && String(页.启动待开战消息||'')!==String(消息.id))return false;",
       "  const 队=首发队();",
-      "  const 目标ID=String(目标||'');",
-      "  const 目标项=目标ID?队.map((x,i)=>({x,i})).filter(z=>String(z.x.个体ID||'')===目标ID):[];",
-      "  const lead=目标项.length===1?目标项[0]:null;",
-      "  const 唯一ID=!!目标ID && 队.filter(x=>String(x.个体ID||'')===目标ID).length===1;",
-      "  const 可战=!!(lead && 唯一ID && !lead.x.倒下 && !(lead.x.当前生命!=null && Number(lead.x.当前生命)<=0));",
+      "  const 可出战=(u)=>!!(u && !u.倒下 && !(u.当前生命!=null && Number(u.当前生命)<=0));",
       "  const 记录=页.本次发送记录;",
       "  let 本次记录=null;",
       "  if(记录 && String(记录.conversationId||'')===String(会话)){",
@@ -14557,6 +15395,25 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "  const 记录首发=本次记录 && 本次记录.首发 && !本次记录.首发.来源消息 ? 本次记录.首发 : null;",
       "  const 页面首发=页.首发确认 && !页.首发确认.来源消息 ? 页.首发确认 : null;",
       "  const 菜单=记录首发 || 页面首发, 菜单ID=首发稳定ID(菜单);",
+      "  let 目标ID=String(目标||'').trim();",
+      "  let 目标项=目标ID?队.map((x,i)=>({x,i})).filter(z=>String(z.x.个体ID||'')===目标ID):[];",
+      "  if(!目标项.length && 目标ID){",
+      "    const 按名=队.map((x,i)=>({x,i})).filter(z=>可出战(z.x) && [z.x.名,z.x.原名,z.x.昵称].map(v=>String(v||'').trim()).includes(目标ID));",
+      "    if(按名.length===1 && 按名[0].x.个体ID){目标项=按名;目标ID=String(按名[0].x.个体ID);}",
+      "  }",
+      "  if(!目标项.length && !目标ID){",
+      "    if(菜单ID){",
+      "      const 按菜单=队.map((x,i)=>({x,i})).filter(z=>String(z.x.个体ID||'')===菜单ID && 可出战(z.x));",
+      "      if(按菜单.length===1){目标项=按菜单;目标ID=菜单ID;}",
+      "    }",
+      "    if(!目标项.length){",
+      "      const 健在=队.map((x,i)=>({x,i})).filter(z=>可出战(z.x) && z.x.个体ID);",
+      "      if(健在.length){目标项=[健在[0]];目标ID=String(健在[0].x.个体ID);}",
+      "    }",
+      "  }",
+      "  const lead=目标项.length===1?目标项[0]:null;",
+      "  const 唯一ID=!!目标ID && 队.filter(x=>String(x.个体ID||'')===目标ID).length===1;",
+      "  const 可战=!!(lead && 唯一ID && 可出战(lead.x));",
       "  if(!目标ID || !可战 || (菜单ID && 菜单ID!==目标ID)){",
       "    const k=JSON.stringify([会话,消息.id,消息.文本]);",
       "    const 失败=页.K首发失败 || (页.K首发失败=new Set());",
@@ -15137,8 +15994,19 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       '  if (包 && 包.尚未接) 页.日志.push("（这个战斗包只接了名字和招式：属性 / 克制 / 面板按默认值，先当「能打」用）");',
       "  态.开战消息 = 页.待遇 ? 页.待遇.消息 : \"\";",
       "  if (开战伤势) 态.战前核对={消息:开战伤势.消息,原消息们:[...new Set(本场伤势登记.map(d=>d.原消息))],按现状:开战伤势.按现状===true,敌伤账键:本场敌伤账键};",
+      "  if (包模式()==='pokemon' && 态.敌 && (态.敌.闪光===true || 态.敌.档?.闪光===true)) {",
+      "    页.日志.push('（✨ 闪耀着异色光芒！出现了闪光的 ' + String(态.敌.名 || 态.敌.档?.名 || '宝可梦') + '！）');",
+      "  }",
       '  if (!渡劫) await 记敌级(态, 全量);',
-      '  await 写变量(写回(态, 战利额外()));',
+      '  const 开战回写 = 写回(态, 战利额外());',
+      "  if (包模式()==='pokemon' && typeof 并入图鉴账文本==='function') {",
+      "    const 敌见=(Array.isArray(态.敌方队)&&态.敌方队.length?态.敌方队:(态.敌?[态.敌]:[])).map(u=>u?.档||u).filter(Boolean);",
+      "    const 我收=(Array.isArray(态.我方队)?态.我方队:[]).concat(Array.isArray(页.盒子)?页.盒子:[]).map(u=>u?.档||u).filter(Boolean);",
+      "    const 原奖=开战回写['宝可梦_奖励账'] ?? 全量['宝可梦_奖励账'];",
+      "    const 新奖=并入图鉴账文本(原奖,敌见,我收);",
+      "    if(新奖 && 新奖!==原奖){开战回写['宝可梦_奖励账']=新奖;if(页.账)页.账['宝可梦_奖励账']=新奖;}",
+      "  }",
+      '  await 写变量(开战回写);',
 
       '  画();',
       '}',
@@ -17139,10 +18007,13 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
   "        const 特 = (x && x.特性 && typeof x.特性 === \"object\") ? String(x.特性.名 || \"\") : String((x && x.特性) || \"\");",
   "        const 只 = { 名: String((x && x.名) || \"\").trim(), 原名:x.原名, 等级: Number(x && x.等级) || 0, 特性: 特, 特性槽:x.特性槽,",
   "          招式: ((x && x.招式) || []).map(function (m) { return String((m && m.名) || \"\") }).filter(Boolean) };",
-  "        if (x && x.个体ID) 只.个体ID = String(x.个体ID);",
-  "        if (x && x.持物) 只.持物 = String(x.持物);",
-  "        if (Array.isArray(x.机制) && x.机制.length) 只.机制 = x.机制.slice();",
-  "        return 只;",
+        "        if (x && x.个体ID) 只.个体ID = String(x.个体ID);",
+        "        if (x && x.持物) 只.持物 = String(x.持物);",
+        "        if (x && x.等阶) 只.等阶 = String(x.等阶);",
+        "        if (x && x.性格) 只.性格 = x.性格;",
+        "        if (x && x.个体值) 只.个体值 = x.个体值;",
+        "        if (Array.isArray(x.机制) && x.机制.length) 只.机制 = x.机制.slice();",
+        "        return 只;",
   "      }).filter(function (x) { return x.名 });",
   "    } catch (e2) { return null }",
   "  }",
@@ -17303,7 +18174,7 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "  if(包模式()==='pokemon' && !在战斗()){",
       "    const 声明=输出协议.取声明(消息.文本);",
       "    if(!声明.some(x=>x.类型!=='无') && await 有效剧情回复(消息,消息会话)){",
-      "      if(!声明.length)await 登记剧情补交(消息,消息会话);",
+      "      if(!声明.some(x=>x.类型!=='无' || /^@@[ \\t]*N\\b/.test(x.原文||'')))await 登记剧情补交(消息,消息会话);",
       "      页.已吃=消息.id;return false;",
       "    }",
       "  }",
@@ -17675,6 +18546,11 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
        '      const 原话=表.length && !页.请求遭遇 ? await 本轮挑战原话(消息,消息会话) : "";',
       '      try{if(await 动作会话()!==消息会话 || 在战斗() || 页.待遇?.消息===消息.id || 页.已吃===消息.id)return false;}catch(e){return false;}',
       '      登记开战=宝可梦奖励.解析遭遇({表:表,请求:页.请求遭遇,原话:原话,开战:r.开[0],所在:页.变量 && 页.变量["剧情_所在"] || 页.账 && 页.账["剧情_所在"]});',
+      '      if(!登记开战.好 && 页.请求遭遇){',
+      '        页.请求遭遇=null;',
+      '        const 补原话=表.length ? await 本轮挑战原话(消息,消息会话) : "";',
+      '        登记开战=宝可梦奖励.解析遭遇({表:表,请求:null,原话:补原话,开战:r.开[0],所在:页.变量 && 页.变量["剧情_所在"] || 页.账 && 页.账["剧情_所在"]});',
+      '      }',
       '      if(!登记开战.好){动作提示(登记开战.因);return false;}',
       '    }',
       '    if(登记开战 && 登记开战.登记) {',
@@ -17709,7 +18585,17 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
        '      const 训练家标识=String(r.开[0].敌训标识||"").trim();',
        '      const 敌训名=String(r.开[0].敌训||"").trim();',
        '      const 名字键=!String(r.开[0].遇||"").trim()&&敌训名!=="野生"?(敌训名||String(r.开[0].敌||"").trim()):"";',
-       '      if(训练家标识 || 名字键){',
+       '      const 有显式敌队=!!String(r.开[0].敌队||"").trim();',
+       '      let 是动态剧情训=false;',
+       '      if(有显式敌队 && !训练家标识 && 名字键){',
+       '        try{',
+       '          const m=本卡模组(),固=m&&Array.isArray(m.训练家档案)?m.训练家档案:[];',
+       '          const 在固=固.some(a=>a&&(String(a.名||"").trim()===名字键||(Array.isArray(a.别名)&&a.别名.includes(名字键))));',
+       '          const 存=页.账&&页.账["训练家队伍_档"]?JSON.parse(页.账["训练家队伍_档"]):null;',
+       '          if(!在固 && 存 && 存[名字键] && 存[名字键].身份==="剧情训练家")是动态剧情训=true;',
+       '        }catch(e){}',
+       '      }',
+       '      if(!是动态剧情训 && (训练家标识 || 名字键)){',
        '        try{',
        '          const 环境={',
        '            表:登记遭遇表(), 登记遭遇表:登记遭遇表(), 训练家档案:卡档列表(), 摊队:摊队,',
@@ -17769,8 +18655,10 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
           "          /* 敌队（ELE-005 · W-05）：`查训` 答「这个人有没有档案」，`允许敌队` 只对宝可梦包开。",
           "             两个都不给时 `校验` 行为和以前一样（不传 = 旧口径）。 */",
           "          查训: 认得人,",
+          "          查固定训: function(n){ try { const m=本卡模组(); const 固=(m&&Array.isArray(m.训练家档案)?m.训练家档案:[]); if(固.some(a=>a&&(String(a.名||'').trim()===String(n||'').trim()||(Array.isArray(a.别名)&&a.别名.includes(String(n||'').trim())))))return true; const 原=页.账&&页.账['训练家队伍_档']?JSON.parse(页.账['训练家队伍_档']):null; if(原&&原[n]&&原[n].身份==='剧情训练家')return false; } catch(e){} return 认得人(n); },",
           "          允许敌队: 包模式() === \"pokemon\",",
-          "          允许新训练家: 本卡模组().AI训练家 === true,",
+          "          允许新训练家: 包模式() === \"pokemon\" ? 本卡模组().AI训练家 !== false : 本卡模组().AI训练家 === true,",
+          "          随机: (typeof 敌方配招!=='undefined' && 敌方配招?.造随) ? 敌方配招.造随(JSON.stringify(['k-tier-roll',消息会话,String(消息.id||''),String(r.开[0]?.敌||'')])) : Math.random,",
       '          遇敌: function (形) { if (typeof 遇敌表 === "undefined" || !遇敌表) return []; return 遇敌表.抽现场(页.账 && 页.账["剧情_所在"], 形, 页.日志, 遇敌表.定种(消息.id)); },',
       '        });',
       '      }',
@@ -17785,6 +18673,111 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
        '        if(训练家遭遇&&!训练家遭遇.训练家&&训练家ID解.训练家来源)训练家遭遇=Object.assign({},训练家遭遇,{训练家:训练家ID解.训练家来源});',
        '        判.训练家遭遇=训练家遭遇 || (训练家ID解.训练家来源 && 训练家ID解.训练家来源.来源键 ? { 野生:false, 训练家:训练家ID解.训练家来源 } : null);',
        '        判.话="训练家ID="+训练家ID解.训练家ID+" 已取整队："+队.map(function(x){return x.名+" Lv"+x.等级}).join("、");',
+       '      }',
+       '    }',
+       '    /* 剧情NPC等阶随机生成与历史阵容差分记忆：',
+       '       1. 首次登场：按等阶随机生成具体等级、4招、特性槽、性格与个体值，落入 训练家队伍_档；',
+       '       2. 重逢对战：若某只宝可梦物种与等阶均未变，100%沿用上次保存的等级/招式/特性/性格/个体值；',
+       '          若新收服则新增，若未带则减少（存入离队备份），若等阶提升或进化则保留先天性格/个体值并升至新等阶等级与招式。 */',
+       '    if(判 && 判.好 && 判.开战 && !判.忽略 && 包模式()==="pokemon" && !判.训练家遭遇 && !(训练家ID解 && 训练家ID解.好) && !String(r.开[0]?.遇||"").trim()){',
+       '      const 是即兴内联=!!判.训练家新;',
+       '      const 显式训名=String(r.开[0]?.敌训||"").trim();',
+       '      const 是单宠新NPC=!是即兴内联 && 显式训名 && 显式训名!=="野生" && !认得人(显式训名) && Array.isArray(判.敌队) && 判.敌队.every(x=>x&&!认得人(x.名)&&!!(window.宝可梦数据&&window.宝可梦数据.查图鉴&&window.宝可梦数据.查图鉴(x.名)));',
+       '      const 是即兴野或单列=!是即兴内联 && Array.isArray(判.敌队) && 判.敌队.every(x=>x&&!认得人(x.名)&&!!(window.宝可梦数据&&window.宝可梦数据.查图鉴&&window.宝可梦数据.查图鉴(x.名)));',
+       '      if(是单宠新NPC){',
+       '        const 默认阶=(typeof 开战协议!=="undefined"&&开战协议.规范阶名)?开战协议.规范阶名(r.开[0]?.敌训境||r.开[0]?.敌境):"";',
+       '        判.训练家新={名:显式训名,等阶:默认阶||"初级",等级:Math.max(1,...判.敌队.map(z=>Number(z.等级)||12)),队:判.敌队.map(z=>({物种:z.名,等阶:z.等阶||默认阶||"初级",等级:z.等级,招式:(z.招式||[]).slice()}))};',
+       '      }',
+       '      if(判.训练家新 || 是即兴野或单列){',
+       '        const 级推阶=(lv)=>{const n=Number(lv)||12;return n<=10?"新手":n<=20?"初级":n<=31?"中级":n<=43?"高级":n<=54?"资深":n<=62?"专业":n<=70?"天王级":"冠军级";};',
+       '        const 阶序表=["新手","初级","中级","高级","资深","专业","天王级","冠军级"];',
+       '        let 旧训记=null;',
+       '        if(判.训练家新 && 判.训练家新.名){',
+       '          try{const 原存=页.账&&页.账["训练家队伍_档"]?JSON.parse(页.账["训练家队伍_档"]):null;if(原存&&原存[判.训练家新.名])旧训记=原存[判.训练家新.名];}catch(e){}',
+       '        }',
+       '        const 历史池=[].concat(旧训记?.队伍||[],旧训记?.离队备份||[]),已用旧=new Set();',
+       '        判.敌队.forEach((x,idx)=>{',
+       '          if(!x||!x.名)return;',
+       '          const 图=window.宝可梦数据&&window.宝可梦数据.查图鉴?window.宝可梦数据.查图鉴(x.名):null;',
+       '          if(!图)return;',
+       '          const 标准原=String(图.原名||"").trim(),标准名=String(图.名||x.名).trim();',
+       '          const 训种=String((判.训练家新&&判.训练家新.名)||显式训名||"wild");',
+       '          const 随=(typeof 敌方配招!=="undefined"&&敌方配招?.造随)?敌方配招.造随(JSON.stringify(["npc-mon",消息会话,String(消息.id||""),训种,标准原||标准名,idx])):Math.random;',
+       '          const 目标阶=(typeof 开战协议!=="undefined"&&开战协议.规范阶名&&开战协议.规范阶名(x.等阶||r.开[0]?.敌训境||r.开[0]?.敌境))||级推阶(x.等级);',
+       '          x.等阶=目标阶;',
+       '          let 匹配旧=历史池.find(m=>m&&!已用旧.has(m)&&(m.物种===标准原||m.名===标准名));',
+       '          let 是进化=false;',
+       '          if(!匹配旧 && typeof 进化链!=="undefined" && 进化链?.链){',
+       '            const 链名=进化链.链(标准名)||[];',
+       '            匹配旧=历史池.find(m=>m&&!已用旧.has(m)&&链名.includes(String(m.名||"")));',
+       '            if(匹配旧)是进化=true;',
+       '          }',
+       '          if(匹配旧){',
+       '            已用旧.add(匹配旧);',
+       '            const 旧阶=匹配旧.等阶||级推阶(匹配旧.等级);',
+       '            const 等阶未变=!是进化 && !x.显式等级 && (!x.显式等阶 || 目标阶===旧阶);',
+       '            if(等阶未变){',
+       '              x.等级=Number(匹配旧.等级)||x.等级;',
+       '              x.等阶=旧阶;',
+       '              if(Array.isArray(匹配旧.招式)&&匹配旧.招式.length)x.招式=匹配旧.招式.slice(0,4);',
+       '              if(匹配旧.特性)x.特性=匹配旧.特性;',
+       '              if(匹配旧.特性槽>0)x.特性槽=匹配旧.特性槽;',
+       '              if(匹配旧.性格)x.性格=匹配旧.性格;',
+       '              if(匹配旧.个体值)x.个体值=匹配旧.个体值;',
+       '              x.__复用旧档=true;',
+       '            }else{',
+       '              let 新级=x.显式等级?Number(x.等级):((typeof 开战协议!=="undefined"&&开战协议.抽等阶等级)?开战协议.抽等阶等级(目标阶,随):Number(x.等级));',
+       '              if(阶序表.indexOf(目标阶)>阶序表.indexOf(旧阶))新级=Math.max(新级,(Number(匹配旧.等级)||1)+1);',
+       '              x.等级=Math.max(1,Math.min(100,新级));',
+       '              if(匹配旧.性格)x.性格=匹配旧.性格;',
+       '              if(匹配旧.个体值)x.个体值=匹配旧.个体值;',
+       '              if(!是进化 && 匹配旧.特性槽>0)x.特性槽=匹配旧.特性槽;',
+       '            }',
+       '          }',
+       '          if(!x.__复用旧档){',
+       '            if(typeof 进化链!=="undefined" && 进化链 && typeof 进化链.合法吗==="function"){',
+       '              const q=进化链.合法吗(标准原||标准名,x.等级);',
+       '              if(q && q.可===false && Number(q.需)>Number(x.等级)){',
+       '                if(Number(q.需)<=Number(x.等级)+16){x.等级=Number(q.需);}',
+       '                else if(typeof 进化链.升到==="function"){const 退=进化链.升到(标准名,x.等级);if(退&&退.名&&退.换了)x.名=退.名;}',
+       '              }',
+       '            }',
+       '            const 当前图=window.宝可梦数据?.查图鉴?.(x.名)||图;',
+       '            if(Array.isArray(x.招式) && x.招式.length){',
+       '              const 候=(typeof 宝可梦遭遇配置!=="undefined"&&宝可梦遭遇配置?.招式候选)?宝可梦遭遇配置.招式候选(当前图,x.等级):null;',
+       '              const 净招=[];',
+       '              x.招式.forEach(mn=>{const mObj=window.宝可梦数据?.查招式?.(mn);if(!mObj)return;const sn=String(mObj.名||mn).trim();if(净招.includes(sn))return;if(Array.isArray(候)&&!候.includes(sn))return;净招.push(sn);});',
+       '              x.招式=净招.slice(0,4);',
+       '            }',
+       '            if((!x.招式||!x.招式.length) && typeof 敌方配招!=="undefined" && 敌方配招?.配){',
+       '              const 配=敌方配招.配(当前图,{等级:x.等级,上限:4,下限:1,随机:随});',
+       '              const 名们=((配&&配.招式)||[]).map(m=>String(m?.名||"")).filter(Boolean);',
+       '              if(名们.length)x.招式=名们.slice(0,4);',
+       '            }',
+       '            if(!x.特性 && !(x.特性槽>0) && typeof 敌方配招!=="undefined" && 敌方配招?.定特性){',
+       '              const 定=敌方配招.定特性(当前图,{随机:随});',
+       '              if(定&&Number(定.槽)>0)x.特性槽=Number(定.槽);',
+       '            }',
+       '            if(!x.性格 && window.宝可梦数据?.规则?.个体成长?.性格){',
+       '              const 表=window.宝可梦数据.规则.个体成长.性格;',
+       '              if(Array.isArray(表)&&表.length){const nt=表[Math.floor(随()*表.length)%表.length];if(nt)x.性格={名:String(nt.名||""),升:nt.升||null,降:nt.降||null,倍:Number(nt.倍)||1};}',
+       '            }',
+       '            if(!x.个体值 && typeof 养成值!=="undefined" && 养成值?.野生个体值){',
+       '              let rawIv=养成值.野生个体值(随),保底=Math.min(28,4+阶序表.indexOf(目标阶)*3);',
+       '              Object.keys(rawIv||{}).forEach(k=>{if(rawIv[k]<保底)rawIv[k]=保底;});',
+       '              if(typeof 神兽档案!=="undefined" && 神兽档案?.分类 && 神兽档案.分类(标准原||标准名)?.类!=="普通" && typeof 养成值.神兽保底个体值==="function"){',
+       '                rawIv=养成值.神兽保底个体值(rawIv,随);',
+       '              }',
+       '              x.个体值=rawIv;',
+       '            }',
+       '            if(x.闪光===true || (idx===0 && r.开[0]?.闪光===true))x.闪光=true;',
+       '            else if((r.开[0]?.敌训==="野生" || (!r.开[0]?.敌训 && !判.训练家新)) && 随()<(1/256))x.闪光=true;',
+       '          }',
+       '          if(判.训练家新 && 判.训练家新.队 && 判.训练家新.队[idx]){',
+       '            判.训练家新.队[idx]=Object.assign({},判.训练家新.队[idx],{物种:x.名,等阶:x.等阶,等级:x.等级,招式:(x.招式||[]).slice()});',
+       '          }',
+       '        });',
+       '        if(判.训练家新){判.训练家新.等级=Math.max(1,...判.敌队.map(z=>Number(z.等级)||1));}',
        '      }',
        '    }',
        '    /* PK23-BATTLE P2：未登记 / AI 内联 / 程序生成阵容先过合法性闸门。',
@@ -17887,6 +18880,10 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
        '            if (对.等级) 一.等级 = 对.等级;',
 '            if (对.特性) 一.特性 = 对.特性;',
 '            if (对.特性槽 > 0) 一.特性槽 = 对.特性槽;',
+'            if (对.等阶) 一.等阶 = 对.等阶;',
+'            if (对.性格) 一.性格 = 对.性格;',
+'            if (对.个体值) 一.个体值 = 对.个体值;',
+'            if (对.闪光 === true) 一.闪光 = true;',
 '            if (Array.isArray(对.机制) && 对.机制.length) 一.机制 = 对.机制.slice();',
 '            if (对.招式 && 对.招式.length) 一.招式 = 对.招式;   /* 摊队配好的 4 条，别丢 */',
       '            return 一;',
@@ -17915,7 +18912,43 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
        "          const 原源 = 宝可梦赛事.原著训练家来源(命中赛名,{所在:判.所在||(页.账&&页.账['剧情_所在'])||'',原话:String(消息.文本||消息.content||'').slice(0,800),指定地区:页.待发起赛事?.地区||'',玩家训练家等级:Number(页.开局配置?.训练家等级||2),赛况:本场赛事});",
        "          if(原源 && (!r.开[0]?.敌训 || r.开[0].敌训 === 原源.名))原著训遭遇={野生:false,训练家:原源};",
        "        }",
-       "        let tp;try{tp=await 训练家事务.准备(消息,r,判.训练家遭遇 || 原著训遭遇 || null);}catch(err){return 动作提示(err.message);}",
+        "        let 准备信号=r;",
+        "        if(!判.训练家遭遇 && !原著训遭遇 && !动态野生 && 包模式()==='pokemon'){",
+        "          const 开0=Object.assign({},r.开[0]||{});",
+        "          const 推断名=String(开0.敌训 || (判.训练家新 && 判.训练家新.名) || '').trim();",
+        "          if(推断名 && 推断名!=='野生'){",
+        "            开0.敌训=推断名;",
+        "            const 阶表=['新手','初级','中级','高级','资深','专业','天王级','冠军级'];",
+        "            let 已登=null;",
+        "            try{",
+        "              const 训账=JSON.parse(String((页.账&&页.账['训练家_档'])||'null'));",
+        "              const 匹=Array.isArray(训账?.人物)?训账.人物.filter(p=>p&&p.训练家&&p.训练家.id&&(p.名===推断名||(Array.isArray(p.别名)&&p.别名.includes(推断名)))):[];",
+        "              if(匹.length===1)已登=匹[0];",
+        "            }catch(e){}",
+        "            const 最高=Math.max(1,...(编||[]).map(u=>Number(u?.等级)||0));",
+        "            const 推境=最高<=10?'新手':最高<=20?'初级':最高<=31?'中级':最高<=43?'高级':最高<=54?'资深':最高<=62?'专业':最高<=70?'天王级':'冠军级';",
+        "            const 报境=(typeof 开战协议!=='undefined'&&开战协议.规范阶名&&开战协议.规范阶名(开0.敌训境))||推境;",
+        "            if(已登){",
+        "              开0.敌训标识=String(已登.训练家.id);",
+        "              const 新阶值=阶表.indexOf(报境)+1;",
+        "              if(新阶值>Number(已登.训练家.等级||1)){",
+        "                开0.敌训境=报境;",
+        "                if(!开0.敌训能)开0.敌训能='无';",
+        "              }else{",
+        "                delete 开0.敌训境;",
+        "                delete 开0.敌训能;",
+        "              }",
+        "            }else if(!开0.敌训标识){",
+        "              开0.敌训境=报境;",
+        "              if(!开0.敌训能)开0.敌训能='无';",
+        "            }",
+        "            准备信号=Object.assign({},r,{开:[开0]});",
+        "          }else if(!推断名 && !开0.敌训 && !开0.敌训标识){",
+        "            开0.敌训='野生';",
+        "            准备信号=Object.assign({},r,{开:[开0]});",
+        "          }",
+        "        }",
+        "        let tp;try{tp=await 训练家事务.准备(消息,准备信号,判.训练家遭遇 || 原著训遭遇 || null);}catch(err){return 动作提示(err.message);}",
       "        if(动态野生)编[0].个体ID=动态野生.目标个体ID;",
       "        const 草队=判.训练家新;",
        "        const 新训练家=草队?{名:草队.名,身份:'剧情训练家',等级:草队.等级,队伍:草队.队,id:(tp&&tp.身份&&tp.身份.敌方&&tp.身份.敌方.id)||''}:null;",
@@ -18764,7 +19797,7 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       '    const 名 = 招.getAttribute("data-mv");',
       '    if(招.disabled || Z准备中() && !文字机制招式(页.态,"z").includes(名))return;',
       '    if(页.选中===名)记动作取消();else 页.取消行动回合=null; 页.选中 = (页.选中 === 名) ? "" : 名;   /* 再点一次 = 取消 */',
-      '    设置招式面板(!!页.选中);',
+      '    设置招式面板((包模式()==="pokemon" && 在战斗()) ? true : !!页.选中);',
       '    画招(); 画道具(); 画说提示(); 画Z();',
       '    return;',
       '  }',
@@ -19051,13 +20084,13 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "      搜图鉴:词=>{if(typeof 宝可梦数据==='undefined'||!宝可梦数据||!Array.isArray(宝可梦数据.图鉴))return [];const q=String(词||'').trim().toLowerCase();if(!q)return [];const 见=new Set(),直=[],近=[];for(const g of 宝可梦数据.图鉴){const 名=String(g?.名||'').trim(),n1=名.toLowerCase(),n2=String(g?.原名||'').toLowerCase();if(!名||见.has(名))continue;if(n1.includes(q)||n2.includes(q)){见.add(名);直.push(g);if(直.length>=6)break;}}if(直.length>=6)return 直;const 字=[...q].filter(c=>c.trim());if(字.length>=2){for(const g of 宝可梦数据.图鉴){const 名=String(g?.名||'').trim(),n1=名.toLowerCase();if(!名||见.has(名))continue;const 叠=字.filter(c=>n1.includes(c)).length;if(叠>=Math.max(2,Math.ceil(字.length*0.5))){见.add(名);近.push({g,s:叠});}}近.sort((a,b)=>b.s-a.s);}return 直.concat(近.slice(0,6-直.length).map(x=>x.g));},",
       "      图标:名=>(typeof 图标!=='undefined' && 图标 && typeof 图标.宝可梦图==='function')?图标.宝可梦图(名):'',",
       "      训练家配置:()=>本卡模组().训练家配置||null,",
-      "      造初始伙伴:(物种ID,等级,会话ID)=>{const 只=数据装配.宝可梦剧情新个体(物种ID,等级,{},{包:取包(),mod:持物Mod快照(),随机:敌方配招.造随(JSON.stringify([会话ID,'opening-starter',物种ID]))});只.个体ID='pk-starter-'+输出协议.尝试确认串(JSON.stringify([会话ID,物种ID]));初始化新队员亲密(只);只.获得记录={种类:'开局自选',会话ID:会话ID};return 只;},",
+      "      造初始伙伴:(物种ID,等级,会话ID)=>{const 只=数据装配.宝可梦剧情新个体(物种ID,等级,{初始搭档:true},{包:取包(),mod:持物Mod快照(),随机:敌方配招.造随(JSON.stringify([会话ID,'opening-starter',物种ID]))});只.个体ID='pk-starter-'+输出协议.尝试确认串(JSON.stringify([会话ID,物种ID]));初始化新队员亲密(只);只.获得记录={种类:'开局自选',会话ID:会话ID};return 只;},",
       "      合状态栏:(变量,补,队)=>合宝可梦状态栏补丁(变量,补,队),",
       "      会话:async()=>{const c=桥.context?.current?await 桥.context.current():await 桥.chat.current();const id=String(c?.conversationId || c?.id || '');if(!id)throw Error('无法确认当前会话');return id;},",
       "      变量:读正式账严格,消息:卡消息列表,生成:()=>桥.chat.getGenerationState(),平铺:x=>拍平(x,'',{}),",
       "      逃,素材:宝可梦开场素材,门禁:设置开场门禁,恢复身份:读取开场身份,",
       "      写:(补,原值,会话)=>写变量(补,{原值,会话}),重读:会话ID=>原地重新初始化({会话ID}),",
-      "      刷新:async()=>{if(剧情桥)await 剧情桥.刷新();画();await 画聊天();},",
+      "      刷新:async()=>{if(剧情桥)await 剧情桥.刷新();画();await 画聊天();await 同步剧情建议();画招();},",
       "      播放:(规则,会话)=>new Promise(继续=>{if(!播放宝可梦视频('pk-opening-video','开场视频',规则.开场视频,{便携文件:规则.开场视频便携文件},会话,继续))继续();})",
       "    });",
       "    await 页.开场流程.初始化();",

@@ -53,6 +53,7 @@ import { isGalgameStageEntry, isAuthorStageSnapshot, publicPersonaEntryText, rel
 import { 加载Gal关系API, 亲密边界发布视图 } from './lib-one-click-relation-ejs.mjs'
 import { 通用制卡流程总纲, 工作流接口响应 } from './lib-workflow-guide.mjs'
 import { 创建手机工作台路由 } from './lib-mobile-studio.mjs'
+import { 读内置语音包, 扫描本机TTS, 拉取平台音色, 合成角色语音, 压缩工程WAV素材 } from './lib-tts-gateway.mjs'
 
 /* ============================================================
    **`--test` 是「只跑自检，不起服务」。**
@@ -5089,7 +5090,7 @@ function settingLibrarySnapshot(characterId, 来源, op, 模组, 阶段启用 = 
       const lines = 正文.split('\n').filter(line => !是生成队伍示例(line))
       if (模组.AI训练家 === true) {
         const switches = 奖励校验运行时.Mod层.规范配置(模组.mod || 模组.选项?.mod配置 || {}).开启
-        const index = lines.findIndex(line => line.startsWith('野生：@@K ') || line.startsWith('@@K 敌=参战物种'))
+        const index = lines.findIndex(line => line.startsWith('野生：@@K ') || line.startsWith('野生开战：') || line.startsWith('- 野生：') || line.startsWith('@@K 敌=参战物种'))
         lines.splice(index < 0 ? lines.length : index, 0,
           奖励校验运行时.数据装配.新训练家开战提示(switches.mod_trainer_level || switches.mod_trainer_trait))
       }
@@ -5636,8 +5637,8 @@ function variableConfigSnapshot(characterId, 来源, 普通剧情图, 卡参数 
         description: x.description || '', update_rule: 布尔赋值变量ID集.has(x.id) && typeof x.updateRule === 'string' ? x.updateRule : ruleOf(x), read_mode: x.readMode || 'required',
         /* 上下限要跟着卡走：作者在变量页设了 0~100，导出丢了的话卡体检 A22 会一直提「没有上下限」，
            AI 写飞了也没有硬夹。undefined 会被 JSON.stringify 丢掉，老卡不受影响。 */
-        最小: (typeof x.最小 === 'number') ? x.最小 : undefined,
-        最大: (typeof x.最大 === 'number') ? x.最大 : undefined,
+        最小: (typeof x.最小 === 'number' && Number.isFinite(x.最小)) ? x.最小 : ((typeof x.min === 'number' && Number.isFinite(x.min)) ? x.min : undefined),
+        最大: (typeof x.最大 === 'number' && Number.isFinite(x.最大)) ? x.最大 : ((typeof x.max === 'number' && Number.isFinite(x.max)) ? x.max : undefined),
         下限策略: x.下限策略 || undefined,
         下限表达式: x.下限表达式 || undefined,
         固定选项: Array.isArray(x.固定选项) ? x.固定选项.slice() : undefined,
@@ -5668,7 +5669,9 @@ function variableConfigSnapshot(characterId, 来源, 普通剧情图, 卡参数 
                 id: r.id, title: r.title, objectId: r.object_id || r.objectId || '', enabled: r.enabled !== false,
                 type: 规整变量文字类型(r.type) || 'string', defaultValue: String(r.default_value ?? r.defaultValue ?? ''),
                 description: r.description || '', updateRule: r.update_rule || r.updateRule || '',
-                readMode: r.read_mode || r.readMode || 'on_demand', 最小: r.最小, 最大: r.最大,
+                readMode: r.read_mode || r.readMode || 'on_demand',
+                最小: r.最小 !== undefined ? r.最小 : r.min,
+                最大: r.最大 !== undefined ? r.最大 : r.max,
                 下限策略: r.下限策略, 下限表达式: r.下限表达式, 固定选项: r.固定选项
               }))
             }, 卡对象.name)
@@ -8090,6 +8093,8 @@ function 收工程文件() {
       /* 接口速查.md 是派生物（保存后整份重写，带「生成于」时间）—— 不进工作数据包，
          否则打包/还原一比字节就报「不一样」，而其实还原是好的（和 runtime-card.json 同理）。 */
       if (相 === 'vault' && f.name === '接口速查.md') continue
+      /* 二进制媒体单一真源：当工程根 media/ 已有同名实文件时，不将 vault/media/ 下残留的重复二进制副本打进工程包 */
+      if (相 === 'vault/media' && f.name !== 'manifest.json' && existsSync(join(PROJECT, 'media', f.name))) continue
       const 大小 = statSync(p).size
       if (总大小 + 大小 > 作者工程解包上限) throw Error('可编辑工程超过本版回编上限（解包上限 ' + 说多大(作者工程解包上限) + '）。')
       const 字节 = readFileSync(p)
@@ -15988,7 +15993,66 @@ const server = createServer(async (req, res) => {
          ============================================================ */
       /* 零磁盘 I/O 轻量健康探针：供插件看门狗与客户端心跳检测存活，绝不因读大工程/解包大卡触发误报重试 */
       if (path === '/api/health' && req.method === 'GET') {
-        return json(res, 200, { ok: true, studio: true, 版本, 项目: PROJ_NAME, ...工作台实例 })
+        res.setHeader('access-control-allow-origin', '*')
+        return json(res, 200, { ok: true, studio: true, ttsGateway: true, 版本, 项目: PROJ_NAME, ...工作台实例 })
+      }
+      /* 角色语音（TTS）本机代理网关：供工作台与 ElecKoi 卡片沙箱 iframe 跨域访问，不依赖当前工程 */
+      if (path.startsWith('/api/tts/')) {
+        const ttsCors = {
+          'access-control-allow-origin': '*',
+          'access-control-allow-methods': 'GET, POST, OPTIONS',
+          'access-control-allow-headers': 'Content-Type, Authorization',
+          'access-control-allow-private-network': 'true',
+          'access-control-expose-headers': 'X-TTS-Latency-Ms, X-TTS-Spoken-Lang',
+          'cache-control': 'no-store',
+        }
+        if (req.method === 'OPTIONS') {
+          res.writeHead(204, ttsCors)
+          return res.end()
+        }
+        const 送TTS = (code, obj) => {
+          const b = Buffer.from(JSON.stringify(obj), 'utf8')
+          res.writeHead(code, { ...ttsCors, 'content-type': 'application/json; charset=utf-8', 'content-length': b.length })
+          return res.end(b)
+        }
+        if (path === '/api/tts/pack' && req.method === 'GET') {
+          return 送TTS(200, { ok: true, ...读内置语音包(HERE) })
+        }
+        if (path === '/api/tts/scan-local' && req.method === 'GET') {
+          return 送TTS(200, await 扫描本机TTS())
+        }
+        if (path === '/api/tts/voices' && (req.method === 'POST' || req.method === 'GET')) {
+          const reqBody = req.method === 'POST' ? await readBody(req, 65536) : { provider: url.searchParams.get('provider') || 'qwen_local', baseUrl: url.searchParams.get('baseUrl') || '' }
+          return 送TTS(200, await 拉取平台音色(reqBody || {}, HERE))
+        }
+        if (path === '/api/tts/speech' && req.method === 'POST') {
+          const reqBody = await readBody(req, 262144)
+          try {
+            const 轻译回调 = async (台词, 目标说明, 角色名) => {
+              const 配 = 读AI配置()
+              if (!配 || !配.ok) return ''
+              const 赢 = await 挑一个能用的(配)
+              if (!赢) return ''
+              const 果 = await 调模型({ ...赢, thinking: 'off' }, [
+                { role: 'system', content: '你是二次元视觉小说台词本地化配音译者。请把给定角色台词准确自然地译为' + 目标说明 },
+                { role: 'user', content: (角色名 ? ('角色「' + 角色名 + '」：') : '') + 台词 },
+              ], 0.2, 160, 12000)
+              return 果 && 果.文本 ? 果.文本 : ''
+            }
+            const 果 = await 合成角色语音(reqBody || {}, HERE, { 轻译回调 })
+            res.writeHead(200, {
+              ...ttsCors,
+              'content-type': 果.mime || 'audio/mpeg',
+              'content-length': 果.audio.length,
+              'x-tts-latency-ms': String(果.latencyMs || 0),
+              'x-tts-spoken-lang': String(果.spokenLang || 'zh'),
+            })
+            return res.end(果.audio)
+          } catch (err) {
+            return 送TTS(err && err.status ? err.status : 502, { ok: false, error: String((err && err.message) || err) })
+          }
+        }
+        return 送TTS(404, { ok: false, error: '未知 TTS 接口：' + path })
       }
       if (当前工程没了() && 没工程也放行.indexOf(path) < 0) {
         return json(res, 410, { ok: false, 工程没了: true,
@@ -19781,11 +19845,21 @@ async function 助手兼容模型目录(cfg) {
             自动背景API,
             预设: String(body?.预设 || 'campus_town_seasons').trim() || 'campus_town_seasons',
             附雨天环境音: body?.附雨天环境音 !== false,
+            强制全四季: body?.强制全四季 === true,
             仅预览: body?.仅预览 === true,
           })
           if (结果.ok && !结果.仅预览 && 结果.新增地点数 > 0) {
             try { 刷新接口速查() } catch {}
           }
+          return json(res, 结果.ok ? 200 : 400, 结果)
+        } catch (e) {
+          return json(res, 400, { ok: false, error: String(e?.message || e) })
+        }
+      }
+
+      if (path === '/api/media/compress-wav' && req.method === 'POST') {
+        try {
+          const 结果 = 压缩工程WAV素材(MEDIA, String(body?.文件名 || '').trim())
           return json(res, 结果.ok ? 200 : 400, 结果)
         } catch (e) {
           return json(res, 400, { ok: false, error: String(e?.message || e) })
@@ -24095,7 +24169,9 @@ async function 助手兼容模型目录(cfg) {
     体 = Buffer.from(String(体).replace(/((?:src|href)="[^"]*\?v=)[^"&]*/g,
       function (整段, 头) { return 头 + 戳 }), 'utf8')
   }
-  res.writeHead(200, { 'content-type': MIME[extname(abs)] || 'application/octet-stream', 'cache-control': 'no-store' })
+  const 静态头 = { 'content-type': MIME[extname(abs)] || 'application/octet-stream', 'cache-control': 'no-store' }
+  if (rel.startsWith('内置语音包/') || rel.startsWith('内置语音包\\')) 静态头['access-control-allow-origin'] = '*'
+  res.writeHead(200, 静态头)
   res.end(体)
 })
 

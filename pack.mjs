@@ -90,9 +90,19 @@ for (const f of ['傻瓜教程.md', 'AI制卡说明书.md', '制卡避坑.md',
   '制卡问题详录.md', '给下一个AI.md', '给ElecKoi开发者的反馈.md',
    'galgame一句话制卡·AI作业手册.md', 'galgame面板制作教程.md',
    '制卡说明书.md', '分卡型制卡流程.md', '前端美化制作流程.md', '战斗模组分步制作流程.md',
-   '剧情变量分类与演出对照.md', '剧情交付、同行与程序演出.md', '开放世界制卡流程.md']) {
+   '剧情变量分类与演出对照.md', '剧情交付、同行与程序演出.md', '开放世界制卡流程.md',
+   '世界构筑与多AI协作制卡流程.md',
+   'skills/eleckoi-world-architect/SKILL.md',
+   'skills/pokemon-card-architect/SKILL.md',
+   'skills/galgame-anime-architect/SKILL.md',
+   'skills/galgame-anime-architect/references/anime-character-archetypes.md',
+   'skills/galgame-anime-architect/references/anime-galgame-patterns.md',
+   'skills/living-character-narrative/SKILL.md',
+   'skills/living-character-narrative/references/author-benchmarks.md',
+   'skills/pure-instrumental-bgm/SKILL.md']) {
   const p = path.join(ROOT, f)
   if (!existsSync(p)) { console.error('✗ 少了一份文档：' + f); process.exit(1) }
+  mkdirSync(path.dirname(path.join(工, f)), { recursive: true })
   copyFileSync(p, path.join(工, f))
 }
 const 原P = path.join(ROOT, 'prototype')
@@ -114,7 +124,7 @@ let 拷了几 = 0
    两处各写一份，迟早分叉（这次就是）。
    排除 `__ele`（运行时缓存）与 `shot-*.png`（截图）。
    ============================================================ */
-const 原型后缀 = /\.(js|mjs|css|html|json|svg|woff2?|ttf|otf|png|jpg|jpeg|gif|webp|mp3|ogg|wav|mp4|webm)$/i
+const 原型后缀 = /\.(js|mjs|css|html|json|md|svg|woff2?|ttf|otf|png|jpg|jpeg|gif|webp|mp3|ogg|wav|mp4|webm)$/i
 const 收原型 = (目录, 相) => {
   for (const e of readdirSync(目录, { withFileTypes: true })) {
     if (e.name === '__ele') continue

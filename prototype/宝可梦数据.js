@@ -173,11 +173,57 @@
     if (typeof 值 !== 'string' || ['__proto__','prototype','constructor'].indexOf(值.trim()) >= 0) return '';
     return 值.trim();
   }
+  var 背包补充表 = [
+    { id: 'it_potion', 名: '伤药', 原名: 'Potion', 分类: ['isMedicine'], 非战斗可用: true, 描述: '恢复伙伴 20 点体力。' },
+    { id: 'it_superpotion', 名: '好伤药', 原名: 'Super Potion', 分类: ['isMedicine'], 非战斗可用: true, 描述: '恢复伙伴 60 点体力。' },
+    { id: 'it_hyperpotion', 名: '厉害伤药', 原名: 'Hyper Potion', 分类: ['isMedicine'], 非战斗可用: true, 描述: '恢复伙伴 120 点体力。' },
+    { id: 'it_maxpotion', 名: '全满药', 原名: 'Max Potion', 分类: ['isMedicine'], 非战斗可用: true, 描述: '将伙伴体力完全恢复。' },
+    { id: 'it_fullrestore', 名: '全复药', 原名: 'Full Restore', 分类: ['isMedicine'], 非战斗可用: true, 描述: '完全恢复伙伴体力并治愈所有异常状态。' },
+    { id: 'it_revive', 名: '活力碎片', 原名: 'Revive', 分类: ['isMedicine'], 非战斗可用: true, 描述: '让昏厥的伙伴醒来并恢复一半体力。' },
+    { id: 'it_maxrevive', 名: '活力块', 原名: 'Max Revive', 分类: ['isMedicine'], 非战斗可用: true, 描述: '让昏厥的伙伴醒来并恢复全部体力。' },
+    { id: 'it_fullheal', 名: '万灵药', 原名: 'Full Heal', 分类: ['isMedicine'], 非战斗可用: true, 描述: '治愈伙伴身上的所有异常状态。' },
+    { id: 'it_antidote', 名: '解毒药', 原名: 'Antidote', 分类: ['isMedicine'], 非战斗可用: true, 描述: '治愈中毒与剧毒状态。' },
+    { id: 'it_paralyzeheal', 名: '解麻药', 原名: 'Paralyze Heal', 分类: ['isMedicine'], 非战斗可用: true, 描述: '治愈麻痹状态。' },
+    { id: 'it_burnheal', 名: '灼伤药', 原名: 'Burn Heal', 分类: ['isMedicine'], 非战斗可用: true, 描述: '治愈灼伤状态。' },
+    { id: 'it_iceheal', 名: '解冻药', 原名: 'Ice Heal', 分类: ['isMedicine'], 非战斗可用: true, 描述: '治愈冰冻状态。' },
+    { id: 'it_awakening', 名: '清醒药', 原名: 'Awakening', 分类: ['isMedicine'], 非战斗可用: true, 描述: '唤醒睡眠状态。' },
+    { id: 'it_rarecandy', 名: '神奇糖果', 原名: 'Rare Candy', 分类: ['isCandy'], 非战斗可用: true, 描述: '蕴含满满能量的糖果，让伙伴等级直接提升 1 级。' },
+    { id: 'it_expcandys', 名: '经验糖果S', 原名: 'Exp. Candy S', 分类: ['isCandy'], 非战斗可用: true, 描述: '给予伙伴 800 点成长经验。' },
+    { id: 'it_expcandym', 名: '经验糖果M', 原名: 'Exp. Candy M', 分类: ['isCandy'], 非战斗可用: true, 描述: '给予伙伴 3000 点成长经验。' },
+    { id: 'it_expcandyl', 名: '经验糖果L', 原名: 'Exp. Candy L', 分类: ['isCandy'], 非战斗可用: true, 描述: '给予伙伴 10000 点成长经验。' },
+    { id: 'it_expcandyxl', 名: '经验糖果XL', 原名: 'Exp. Candy XL', 分类: ['isCandy'], 非战斗可用: true, 描述: '给予伙伴 30000 点成长经验。' },
+    { id: 'it_linkingcord', 名: '联系绳', 原名: 'Linking Cord', 分类: ['isEvoItem'], 非战斗可用: true, 描述: '传递奇妙羁绊能量的绳结，可触发通信进化宝可梦完成进化。' },
+    { id: 'it_abilitycapsule', 名: '特性胶囊', 原名: 'Ability Capsule', 分类: ['isTraining'], 非战斗可用: true, 描述: '在拥有两种常规特性的伙伴之间切换特性。' },
+    { id: 'it_abilitypatch', 名: '特性膏药', 原名: 'Ability Patch', 分类: ['isTraining'], 非战斗可用: true, 描述: '激发潜藏血脉，将伙伴特性切换为稀有隐藏特性。' },
+    { id: 'it_adamantmint', 名: '固执薄荷', 原名: 'Adamant Mint', 分类: ['isMint'], 性格: '固执', 非战斗可用: true, 描述: '调整伙伴成长方向为「固执」（升攻击、降特攻）。' },
+    { id: 'it_jollymint', 名: '爽朗薄荷', 原名: 'Jolly Mint', 分类: ['isMint'], 性格: '爽朗', 非战斗可用: true, 描述: '调整伙伴成长方向为「爽朗」（升速度、降特攻）。' },
+    { id: 'it_modestmint', 名: '内敛薄荷', 原名: 'Modest Mint', 分类: ['isMint'], 性格: '内敛', 非战斗可用: true, 描述: '调整伙伴成长方向为「内敛」（升特攻、降攻击）。' },
+    { id: 'it_timidmint', 名: '胆小薄荷', 原名: 'Timid Mint', 分类: ['isMint'], 性格: '胆小', 非战斗可用: true, 描述: '调整伙伴成长方向为「胆小」（升速度、降攻击）。' },
+    { id: 'it_boldmint', 名: '大胆薄荷', 原名: 'Bold Mint', 分类: ['isMint'], 性格: '大胆', 非战斗可用: true, 描述: '调整伙伴成长方向为「大胆」（升防御、降攻击）。' },
+    { id: 'it_impishmint', 名: '淘气薄荷', 原名: 'Impish Mint', 分类: ['isMint'], 性格: '淘气', 非战斗可用: true, 描述: '调整伙伴成长方向为「淘气」（升防御、降特攻）。' },
+    { id: 'it_calmmint', 名: '温和薄荷', 原名: 'Calm Mint', 分类: ['isMint'], 性格: '温和', 非战斗可用: true, 描述: '调整伙伴成长方向为「温和」（升特防、降攻击）。' },
+    { id: 'it_carefulmint', 名: '慎重薄荷', 原名: 'Careful Mint', 分类: ['isMint'], 性格: '慎重', 非战斗可用: true, 描述: '调整伙伴成长方向为「慎重」（升特防、降特攻）。' },
+    { id: 'it_bravemint', 名: '勇敢薄荷', 原名: 'Brave Mint', 分类: ['isMint'], 性格: '勇敢', 非战斗可用: true, 描述: '调整伙伴成长方向为「勇敢」（升攻击、降速度）。' },
+    { id: 'it_quietmint', 名: '冷静薄荷', 原名: 'Quiet Mint', 分类: ['isMint'], 性格: '冷静', 非战斗可用: true, 描述: '调整伙伴成长方向为「冷静」（升特攻、降速度）。' },
+    { id: 'it_seriousmint', 名: '认真薄荷', 原名: 'Serious Mint', 分类: ['isMint'], 性格: '认真', 非战斗可用: true, 描述: '调整伙伴成长方向为「认真」（均衡无升降）。' }
+  ];
+  var 道具俗称别名表 = {
+    '网纹球': '捕网球', '纪念精灵球': '纪念球',
+    '剩饭': '吃剩的东西', '命玉': '生命宝珠', '气腰': '气势披带', '气势腰带': '气势披带',
+    '凹凸头盔': '凸凸头盔', '头盔': '凸凸头盔', '黑淤泥': '黑色污泥', '辉石': '进化奇石',
+    '弱策': '弱点保险', '剧毒珠': '剧毒宝珠', '火焰珠': '火焰宝珠',
+    '速度围巾': '讲究围巾', '特攻眼镜': '讲究眼镜', '攻击头带': '讲究头带', '背心': '突击背心',
+    '超级伤药': '好伤药', '高级伤药': '厉害伤药', '满血药': '全满药',
+    '元气碎片': '活力碎片', '元气块': '活力块', '万能药': '万灵药',
+    '奇异甜食': '神奇糖果', '稀有糖果': '神奇糖果', '联机绳': '联系绳',
+    '银冠': '银色王冠', '金冠': '金色王冠'
+  };
   function 道具(值) {
     var n = 物品键(值); if (!n) return null;
+    if (Object.prototype.hasOwnProperty.call(道具俗称别名表, n)) n = 道具俗称别名表[n];
     if (!索引表.物品) {
       var m = Object.create(null);
-      物品表().forEach(function(x) { [x.id,x.名,x.原名].forEach(function(k) { var key=归一(物品键(k)); if(key && !m[key])m[key]=x; }) });
+      物品表().concat(背包补充表).forEach(function(x) { [x.id,x.名,x.原名].forEach(function(k) { var key=归一(物品键(k)); if(key && !m[key])m[key]=x; }) });
       索引表.物品 = m;
     }
     return 索引表.物品[归一(n)] || null;

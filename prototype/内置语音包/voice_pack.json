@@ -1,0 +1,343 @@
+{
+  "format": "eleckoi.voice-seed-pack",
+  "version": 1,
+  "name": "二次元 14 声型通用语音种子包 v1",
+  "license": "Apache-2.0（由开源 Qwen3-TTS 合成，零第三方版权与原著 IP 专名，可安全随制卡器插件分发）",
+  "supported_languages": [
+    "zh",
+    "ja",
+    "en"
+  ],
+  "compatible_engines": {
+    "local_clone": [
+      "Qwen3-TTS 1.7B Base (首选)",
+      "GPT-SoVITS v2Pro / v4",
+      "Fish Speech / OpenAudio S1-mini",
+      "CosyVoice 2/3",
+      "F5-TTS"
+    ],
+    "cloud_clone_api": [
+      "Fish Audio API",
+      "阿里云百炼 (Qwen3-TTS / CosyVoice)",
+      "硅基流动 SiliconFlow",
+      "MiniMax 快速复刻",
+      "ElevenLabs Instant Clone"
+    ],
+    "cloud_preset_tag_mapping": [
+      "火山引擎豆包 Seed TTS 3.0",
+      "OpenAI gpt-4o-mini-tts",
+      "Azure / Edge-TTS",
+      "Qwen3-TTS CustomVoice"
+    ]
+  },
+  "voices": [
+    {
+      "id": "F01_cool_girl",
+      "name": "清冷理性少女",
+      "gender": "女",
+      "ageBand": "少女",
+      "tags": [
+        "高冷",
+        "清冷",
+        "克制",
+        "理性",
+        "毒舌",
+        "优等生"
+      ],
+      "suitable": "冰山部长、冷面学霸、高傲千金、理智剑客",
+      "ref_text": "事情的轻重缓急我心里有数，请把需要确认的资料放在桌上，我自己会处理妥当。",
+      "wav": "wav/F01_cool_girl.wav",
+      "mp3": "mp3/F01_cool_girl.mp3",
+      "duration_sec": 7.28,
+      "playback_speed": 1.0,
+      "clarity_eq": 0,
+      "license": "Apache-2.0 (synthesized by Qwen3-TTS, royalty-free, IP-free)"
+    },
+    {
+      "id": "F02_natural_warm_girl",
+      "name": "松弛开朗少女",
+      "gender": "女",
+      "ageBand": "少女",
+      "tags": [
+        "元气",
+        "开朗",
+        "随和",
+        "真诚",
+        "自然",
+        "邻家"
+      ],
+      "suitable": "元气同班女生、温柔陪伴型女主、热心朋友",
+      "ref_text": "今天天气还不错，待会儿忙完要是顺路的话，我们一起去街角那家店喝杯东西吧。",
+      "wav": "wav/F02_natural_warm_girl.wav",
+      "mp3": "mp3/F02_natural_warm_girl.mp3",
+      "duration_sec": 5.52,
+      "playback_speed": 0.96,
+      "clarity_eq": 0,
+      "license": "Apache-2.0 (synthesized by Qwen3-TTS, royalty-free, IP-free)"
+    },
+    {
+      "id": "F03_playful_junior",
+      "name": "灵动狡黠学妹",
+      "gender": "女",
+      "ageBand": "少女",
+      "tags": [
+        "小恶魔",
+        "俏皮",
+        "灵动",
+        "撒娇",
+        "机灵",
+        "学妹"
+      ],
+      "suitable": "双面学妹、古灵精怪后辈、狡黠小恶魔系",
+      "ref_text": "前辈今天看起来心情不错嘛，既然刚好碰上了，顺手帮我拿一下这份企划书也没关系吧？",
+      "wav": "wav/F03_playful_junior.wav",
+      "mp3": "mp3/F03_playful_junior.mp3",
+      "duration_sec": 7.2,
+      "playback_speed": 1.0,
+      "clarity_eq": 0,
+      "license": "Apache-2.0 (synthesized by Qwen3-TTS, royalty-free, IP-free)"
+    },
+    {
+      "id": "F04_crisp_sister",
+      "name": "清脆元气妹妹",
+      "gender": "女",
+      "ageBand": "少女",
+      "tags": [
+        "妹妹",
+        "清脆",
+        "活泼",
+        "机智",
+        "元气",
+        "亲昵"
+      ],
+      "suitable": "机灵妹妹、活泼初中学妹、轻快助攻角色",
+      "ref_text": "快点收拾东西出门吧，早饭我都已经摆在桌上了，再磨蹭五分钟可就真赶不上电车了。",
+      "wav": "wav/F04_crisp_sister.wav",
+      "mp3": "mp3/F04_crisp_sister.mp3",
+      "duration_sec": 6.24,
+      "playback_speed": 1.0,
+      "clarity_eq": 1,
+      "license": "Apache-2.0 (synthesized by Qwen3-TTS, royalty-free, IP-free)"
+    },
+    {
+      "id": "F05_mature_oneesan",
+      "name": "成熟洒脱御姐",
+      "gender": "女",
+      "ageBand": "成年",
+      "tags": [
+        "御姐",
+        "成熟",
+        "爽朗",
+        "护短",
+        "教师",
+        "干练"
+      ],
+      "suitable": "女教师、职场前辈、女侠、可靠成年女性引路人",
+      "ref_text": "遇到拿不准的事别一个人硬扛，先把眼前的麻烦理清楚，实在搞不定就来找我商量。",
+      "wav": "wav/F05_mature_oneesan.wav",
+      "mp3": "mp3/F05_mature_oneesan.mp3",
+      "duration_sec": 7.2,
+      "playback_speed": 1.0,
+      "clarity_eq": 0,
+      "license": "Apache-2.0 (synthesized by Qwen3-TTS, royalty-free, IP-free)"
+    },
+    {
+      "id": "F06_elegant_elder_sister",
+      "name": "从容神秘姐姐",
+      "gender": "女",
+      "ageBand": "青年",
+      "tags": [
+        "大姐姐",
+        "优雅",
+        "神秘",
+        "腹黑",
+        "从容",
+        "戏谑"
+      ],
+      "suitable": "女大学生姐姐、宫廷贵女、游刃有余的观察者",
+      "ref_text": "真巧呢，没想到会在这个地方遇见你。看你的表情，似乎刚刚经历了一件挺有意思的事吧。",
+      "wav": "wav/F06_elegant_elder_sister.wav",
+      "mp3": "mp3/F06_elegant_elder_sister.mp3",
+      "duration_sec": 9.2,
+      "playback_speed": 1.0,
+      "clarity_eq": 0,
+      "license": "Apache-2.0 (synthesized by Qwen3-TTS, royalty-free, IP-free)"
+    },
+    {
+      "id": "F07_cool_husky_girl",
+      "name": "偏低酷飒少女",
+      "gender": "女",
+      "ageBand": "少女",
+      "tags": [
+        "酷女孩",
+        "飒爽",
+        "直率",
+        "外冷内热",
+        "大姐头",
+        "嘴硬"
+      ],
+      "suitable": "酷女孩、不良大姐头、外冷内热长姐、女武者",
+      "ref_text": "别多管闲事，这点小活我一个人就能搞定。天色不早了，你办完事就早点回去吧。",
+      "wav": "wav/F07_cool_husky_girl.wav",
+      "mp3": "mp3/F07_cool_husky_girl.mp3",
+      "duration_sec": 5.92,
+      "playback_speed": 1.0,
+      "clarity_eq": 0,
+      "license": "Apache-2.0 (synthesized by Qwen3-TTS, royalty-free, IP-free)"
+    },
+    {
+      "id": "F08_gentle_healer",
+      "name": "温柔治愈少女",
+      "gender": "女",
+      "ageBand": "少女",
+      "tags": [
+        "温柔",
+        "文静",
+        "治愈",
+        "体贴",
+        "知性",
+        "柔软"
+      ],
+      "suitable": "文静文学少女、温柔青梅、治愈系圣女/医者",
+      "ref_text": "外面起风了，先坐下来喝杯温水暖暖手吧，有什么想说的话可以慢慢告诉我。",
+      "wav": "wav/F08_gentle_healer.wav",
+      "mp3": "mp3/F08_gentle_healer.mp3",
+      "duration_sec": 6.8,
+      "playback_speed": 1.0,
+      "clarity_eq": 0,
+      "license": "Apache-2.0 (synthesized by Qwen3-TTS, royalty-free, IP-free)"
+    },
+    {
+      "id": "M01_dry_cynical_boy",
+      "name": "干脆吐槽少年",
+      "gender": "男",
+      "ageBand": "少年",
+      "tags": [
+        "吐槽",
+        "孤狼",
+        "理性",
+        "平淡",
+        "死鱼眼",
+        "男主"
+      ],
+      "suitable": "毒舌理性男主、孤狼吐槽役、现实派高中男生",
+      "ref_text": "与其费尽心思去讨好周围的气氛，不如把自己的本分做好，免得回头惹出一堆无谓的麻烦。",
+      "wav": "wav/M01_dry_cynical_boy.wav",
+      "mp3": "mp3/M01_dry_cynical_boy.mp3",
+      "duration_sec": 6.24,
+      "playback_speed": 0.94,
+      "clarity_eq": 0,
+      "license": "Apache-2.0 (synthesized by Qwen3-TTS, royalty-free, IP-free)"
+    },
+    {
+      "id": "M02_sunny_youth",
+      "name": "爽朗阳光少年",
+      "gender": "男",
+      "ageBand": "少年",
+      "tags": [
+        "阳光",
+        "爽朗",
+        "现充",
+        "友善",
+        "开朗",
+        "运动系"
+      ],
+      "suitable": "阳光现充男生、运动系同桌、可靠男配、开朗主角",
+      "ref_text": "早上好！今天的天气特别适合出去走走，要是下午有空的话，大家一起去操场热热身吧。",
+      "wav": "wav/M02_sunny_youth.wav",
+      "mp3": "mp3/M02_sunny_youth.mp3",
+      "duration_sec": 6.4,
+      "playback_speed": 1.0,
+      "clarity_eq": 0,
+      "license": "Apache-2.0 (synthesized by Qwen3-TTS, royalty-free, IP-free)"
+    },
+    {
+      "id": "M03_cool_elegant_boy",
+      "name": "清冷优雅少年",
+      "gender": "男",
+      "ageBand": "青年",
+      "tags": [
+        "清冷",
+        "优雅",
+        "克制",
+        "贵公子",
+        "冷静",
+        "腹黑"
+      ],
+      "suitable": "冷峻学霸、贵公子、古风世子、理性军师",
+      "ref_text": "这个方案的逻辑确实很严密，不过在真正动身之前，我建议再核对一遍细节。",
+      "wav": "wav/M03_cool_elegant_boy.wav",
+      "mp3": "mp3/M03_cool_elegant_boy.mp3",
+      "duration_sec": 6.88,
+      "playback_speed": 1.0,
+      "clarity_eq": 0,
+      "license": "Apache-2.0 (synthesized by Qwen3-TTS, royalty-free, IP-free)"
+    },
+    {
+      "id": "M04_energetic_hotblood",
+      "name": "热血直率少年",
+      "gender": "男",
+      "ageBand": "少年",
+      "tags": [
+        "热血",
+        "直率",
+        "中二",
+        "活泼",
+        "干劲",
+        "冒险"
+      ],
+      "suitable": "热血冒险少年、中二挚友、行动力拉满的伙伴",
+      "ref_text": "放心交给我吧！不管前面有多难的关卡，只要大家齐心协力，肯定能一口气冲过去！",
+      "wav": "wav/M04_energetic_hotblood.wav",
+      "mp3": "mp3/M04_energetic_hotblood.mp3",
+      "duration_sec": 6.16,
+      "playback_speed": 1.0,
+      "clarity_eq": 0,
+      "license": "Apache-2.0 (synthesized by Qwen3-TTS, royalty-free, IP-free)"
+    },
+    {
+      "id": "M05_steady_mentor",
+      "name": "沉稳成熟大叔",
+      "gender": "男",
+      "ageBand": "成年",
+      "tags": [
+        "大叔",
+        "沉稳",
+        "醇厚",
+        "长辈",
+        "导师",
+        "可靠"
+      ],
+      "suitable": "成熟导师、酒馆老板、古风师父、稳重长辈",
+      "ref_text": "年轻人别急着下结论，很多事情要等风头过了，才能看清楚背后真正的门道。",
+      "wav": "wav/M05_steady_mentor.wav",
+      "mp3": "mp3/M05_steady_mentor.mp3",
+      "duration_sec": 7.84,
+      "playback_speed": 1.0,
+      "clarity_eq": 0,
+      "license": "Apache-2.0 (synthesized by Qwen3-TTS, royalty-free, IP-free)"
+    },
+    {
+      "id": "M06_gentle_senior",
+      "name": "温和斯文学长",
+      "gender": "男",
+      "ageBand": "青年",
+      "tags": [
+        "温和",
+        "斯文",
+        "学长",
+        "治愈",
+        "礼貌",
+        "暖男"
+      ],
+      "suitable": "温柔学长、儒雅医生、温和男主、体贴兄长",
+      "ref_text": "辛苦你忙了一下午，剩下的收尾交给我来整理吧，你先去旁边歇一会儿。",
+      "wav": "wav/M06_gentle_senior.wav",
+      "mp3": "mp3/M06_gentle_senior.mp3",
+      "duration_sec": 6.8,
+      "playback_speed": 1.0,
+      "clarity_eq": 0,
+      "license": "Apache-2.0 (synthesized by Qwen3-TTS, royalty-free, IP-free)"
+    }
+  ]
+}

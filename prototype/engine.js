@@ -3871,8 +3871,10 @@ function zod片段(v) {
    ============================================================ */
 function 变量限(v) {
   var o = v || {};
-  var 最小 = (typeof o.最小 === 'number' && isFinite(o.最小)) ? o.最小 : null;
-  var 最大 = (typeof o.最大 === 'number' && isFinite(o.最大)) ? o.最大 : null;
+  var raw小 = o.最小 !== undefined ? o.最小 : o.min;
+  var raw大 = o.最大 !== undefined ? o.最大 : o.max;
+  var 最小 = (typeof raw小 === 'number' && isFinite(raw小)) ? raw小 : null;
+  var 最大 = (typeof raw大 === 'number' && isFinite(raw大)) ? raw大 : null;
   var 策略 = o.下限策略 || (最小 == null ? '不锁死' : '固定');
   if (['不锁死', '固定', '里程碑解锁'].indexOf(策略) < 0) 策略 = '不锁死';
   return { 最小: 最小, 最大: 最大, 策略: 策略, 表达式: String(o.下限表达式 || '') };
@@ -4137,9 +4139,9 @@ function projectVariablesCore(VARS, cardName) {
         type: v.type || '', defaultValue: String(v.defaultValue == null ? '' : v.defaultValue),
         description: v.description || '', updateRule: effectiveRule(v, undefined, 取变量路),
         readMode: v.readMode || 'required', order: i, treeViewOrder: i,
-        /* 上下限：有才写（undefined 会被 JSON.stringify 丢掉，老卡导出来一字不差） */
-        最小: (typeof v.最小 === 'number') ? v.最小 : undefined,
-        最大: (typeof v.最大 === 'number') ? v.最大 : undefined,
+        /* 上下限：有才写（兼容中英 最小/最大 与 min/max；undefined 会被 JSON.stringify 丢掉，老卡导出来一字不差） */
+        最小: (typeof v.最小 === 'number' && isFinite(v.最小)) ? v.最小 : ((typeof v.min === 'number' && isFinite(v.min)) ? v.min : undefined),
+        最大: (typeof v.最大 === 'number' && isFinite(v.最大)) ? v.最大 : ((typeof v.max === 'number' && isFinite(v.max)) ? v.max : undefined),
         下限策略: v.下限策略 || undefined,
         下限表达式: v.下限表达式 || undefined,
         固定选项: Array.isArray(v.固定选项) ? v.固定选项.slice() : undefined,

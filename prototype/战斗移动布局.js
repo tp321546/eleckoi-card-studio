@@ -272,6 +272,13 @@
 #bt-shell#bt-shell#bt-shell[data-bt-direct-moves]:not(.bt-live):not(.bt-ml-editing) #bt-say-row{display:flex!important;flex-wrap:wrap!important;grid-column:1/-1!important;grid-row:auto!important;width:100%!important;height:auto!important;min-height:44px!important;max-height:none!important;margin:0!important}
 #bt-shell#bt-shell#bt-shell[data-bt-direct-moves]:not(.bt-live):not(.bt-ml-editing) #bt-say{flex:1 1 0!important;width:0!important;min-width:0!important;height:44px!important;min-height:44px!important}
 #bt-shell#bt-shell#bt-shell[data-bt-direct-moves]:not(.bt-live):not(.bt-ml-editing) [data-bt-say]{flex:0 0 auto!important;min-height:44px!important}
+#bt-shell#bt-shell#bt-shell[data-bt-direct-moves]:not(.bt-live)>.bt-wrap>.bt-v2-mid{display:block!important;order:10!important;width:100%!important;margin-top:4px!important}
+#bt-shell#bt-shell#bt-shell[data-bt-direct-moves]:not(.bt-live)>.bt-wrap>.bt-v2-mid[hidden]{display:none!important}
+#bt-shell#bt-shell#bt-shell[data-bt-direct-moves]:not(.bt-live) #bt-moves:has(>.bt-opt){display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important;width:100%!important}
+#bt-shell#bt-shell#bt-shell[data-bt-direct-moves]:not(.bt-live) #bt-moves>.bt-opt{display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:8px!important;height:auto!important;min-height:44px!important;padding:8px 12px!important;text-align:left!important;white-space:normal!important;line-height:1.4!important;border:1px solid var(--sk-bd)!important;border-radius:12px!important;background:var(--sk-bg2,var(--sk-bg1))!important}
+#bt-shell#bt-shell#bt-shell[data-bt-direct-moves]:not(.bt-live) #bt-moves>.bt-opt u{text-decoration:none!important}
+#bt-shell#bt-shell#bt-shell[data-bt-direct-moves]:not(.bt-live) #bt-moves>.bt-opt .bt-no{flex:0 0 22px!important;width:22px!important;height:22px!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;border-radius:999px!important;background:var(--sk-ac)!important;color:#fff!important;font-style:normal!important;font-size:12px!important;font-weight:700!important}
+@media(max-width:600px){#bt-shell#bt-shell#bt-shell[data-bt-direct-moves]:not(.bt-live) #bt-moves:has(>.bt-opt){grid-template-columns:minmax(0,1fr)!important;gap:6px!important}}
 `;
     // 宝可梦直显：状态随内容排布，取消固定34vh占位；其他玩法不套用。
     if (直显) 样式.textContent += `

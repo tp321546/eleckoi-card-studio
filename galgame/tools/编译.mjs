@@ -27,7 +27,11 @@ import { 节点声明 } from './节点声明.mjs'
    这份 lib 都在上两级，静态导入两边都成立；不另抄一份判据。 */
 import { relationStageScopeOf, relationStageNodes } from '../../lib-galgame-stage-inject.mjs'
 import { 精简Schema代码, 评估注意力与Token体检 } from '../../lib-token-budget.mjs'
+import { 读内置语音包, 匹配角色声型 } from '../../lib-tts-gateway.mjs'
 import { join, dirname, resolve, basename, extname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const STUDIO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..')
 
 /* 上下限的唯一真源在 prototype/engine.js —— 这里只把桥引进来（别再写第二份） */
 import * as 引擎 from './引擎桥.mjs'
@@ -1945,8 +1949,15 @@ export function 编译(工程目录, 选项) {
     let 下限表达式 = null
     if (低.策略 === '固定') 下限表达式 = String(低.值)
     if (低.策略 === '里程碑解锁') 下限表达式 = '(o.flag_' + 归一化(低.里程碑) + ' === true ? ' + 低.值 + ' : ' + (低.未达成值 || 0) + ')'
-    变量们.push({ id: 'v-' + 归一化(名), 名: 名, 值类型: 'number', 最小: 0, 最大: 100, 初值: r.初值 === undefined ? 0 : r.初值, 说明: r.说明 || '' })
-    if (下限表达式) 夹取.push({ 名: 名, 下限表达式: 下限表达式, 最大: 100 })
+    const 档下限 = Array.isArray(r.档)
+      ? Math.min(0, ...r.档.map(d => (Array.isArray(d?.阈值) && Number.isFinite(Number(d.阈值[0]))) ? Number(d.阈值[0]) : 0))
+      : 0
+    const 关系初值 = r.初值 === undefined ? 0 : r.初值
+    const 关系最小 = typeof r.最小 === 'number' ? r.最小
+      : (typeof r.min === 'number' ? r.min : Math.min(0, Number.isFinite(Number(关系初值)) ? Number(关系初值) : 0, 档下限))
+    const 关系最大 = typeof r.最大 === 'number' ? r.最大 : (typeof r.max === 'number' ? r.max : 100)
+    变量们.push({ id: 'v-' + 归一化(名), 名: 名, 值类型: 'number', 最小: 关系最小, 最大: 关系最大, 初值: 关系初值, 说明: r.说明 || '' })
+    if (下限表达式) 夹取.push({ 名: 名, 下限表达式: 下限表达式, 最大: 关系最大 })
   }
   for (const m of (图.里程碑 || [])) {
     const 归 = 归一条件({ 类型: '里程碑', 组名: m.组名, 成员: m.成员, 宽严: m.宽严 }, 图)
@@ -2927,6 +2938,57 @@ export function 编译(工程目录, 选项) {
         if (本地资源.get(组.base) === false) 组.base = 组.表情?.平静 || Object.values(组.表情 || {})[0] || ''
       }
     }
+  }
+  /* 零 Token 前端角色声线卡（写入 assets/manifest.json.voiceCards，绝不进入设定库） */
+  if (图.模式 === 'galgame') {
+    try {
+      const 内置包 = 读内置语音包(STUDIO_ROOT)
+      const 声线表 = Array.isArray(内置包?.voices) ? 内置包.voices : []
+      const 作者声设 = Object.assign({}, (故事图 || 图)?.角色语音 || {}, 图?.角色语音 || {}, 素材清单?.voiceCards || {})
+      const 条目表 = Array.isArray(卡?.setting_library?.entries) ? 卡.setting_library.entries : []
+      const 角色名池 = []
+      const 收名 = (raw) => {
+        const s = String(raw || '').trim()
+        if (s && s !== '旁白' && s !== '系统' && !角色名池.includes(s)) 角色名池.push(s)
+      }
+      Object.keys(素材清单?.chars || {}).forEach(收名)
+      ;(Array.isArray(页面图?.关系) ? 页面图.关系 : []).forEach((r) => 收名(r?.人物))
+      Object.keys(作者声设).forEach(收名)
+
+      const 已占 = new Set()
+      const voiceCards = {}
+      for (const 名 of 角色名池) {
+        const 手配 = (作者声设[名] && typeof 作者声设[名] === 'object') ? 作者声设[名] : {}
+        const 匹配条 = 条目表.find((e) => {
+          const t = String(e?.title || '').trim()
+          return t === 名 || t.startsWith(名 + '·') || t.startsWith(名 + ' ') || t.includes('【' + 名 + '】')
+        })
+        const 正文摘 = String(匹配条?.content || '')
+          .replace(/<%[\s\S]*?%>/g, ' ')
+          .replace(/[#*`>\-\r\n]+/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+        const 简述 = String(手配.brief || 手配.简述 || '').trim()
+          || 正文摘.slice(0, 90)
+        const 配果 = 匹配角色声型({
+          name: 名,
+          gender: 手配.gender || 手配.性别 || '',
+          ageBand: 手配.ageBand || 手配.年龄段 || '',
+          archetype: 手配.archetype || 手配.voiceId || '',
+          brief: 简述,
+        }, 已占, 声线表)
+        voiceCards[名] = {
+          gender: 配果.gender,
+          ageBand: 配果.ageBand,
+          archetype: 配果.archetype,
+          archetypeName: 配果.archetypeName || '',
+          brief: 简述.slice(0, 72),
+          playback_speed: Number(手配.playback_speed) || 配果.playback_speed || 1.0,
+          clarity_eq: Number.isFinite(Number(手配.clarity_eq)) ? Number(手配.clarity_eq) : (配果.clarity_eq || 0),
+        }
+      }
+      if (Object.keys(voiceCards).length) 素材清单.voiceCards = voiceCards
+    } catch {}
   }
   /* 省 Token 与注意力软体检（100% 软提醒，绝不阻断导出，常驻仅按字数/Token 评估） */
   try {

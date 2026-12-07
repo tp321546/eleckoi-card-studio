@@ -7,6 +7,7 @@
     function 克(x){return JSON.parse(JSON.stringify(x));}
     function 有(o,k){return !!o && Object.prototype.hasOwnProperty.call(o,k);}
     function 安全ID(x){return /^[a-zA-Z0-9_-]{1,160}$/.test(x)&&['__proto__','prototype','constructor'].indexOf(x)<0;}
+    function 个体安全ID(x){return /^[a-zA-Z0-9_:\u4e00-\u9fa5-]{1,160}$/.test(x)&&['__proto__','prototype','constructor'].indexOf(x)<0;}
     function 名(x){return typeof x==='string'?x.trim():'';}
     function 机制键(t){return 名(t&&t.机制);}
     function 数(x){return Number.isFinite(Number(x))?Math.max(0,Math.floor(Number(x))):0;}
@@ -108,11 +109,42 @@
       });return 配置(c,o.馈赠组);
     }
 
+    function 遭遇匹配目标(e,开战){
+      var 敌=名(开战&&开战.敌),敌训=名(开战&&开战.敌训),训标=名(开战&&开战.敌训标识);
+      var 首发=Array.isArray(e&&e.敌方队)&&e.敌方队[0];
+      var 训名=名(e&&e.训练家&&e.训练家.名),训ID=名((e&&e.训练家&&e.训练家.id)||(e&&e.开赛&&e.开赛.训练家ID));
+      var 候选=[名(e&&e.id),名(e&&e.名),训名,训ID,名(首发&&首发.原名),名(首发&&首发.名)].filter(Boolean);
+      if(敌&&候选.indexOf(敌)>=0)return true;
+      if(敌训&&敌训!=='野生'&&(敌训===训名||敌训===名(e&&e.名)))return true;
+      if(训标&&训标===训ID)return true;
+      return false;
+    }
+    function 推断所在地区(所在,地区表){
+      if(!所在)return [];
+      var 直=地区表.filter(function(d){return 所在.indexOf(d)>=0;});
+      if(直.length)return 直;
+      try{
+        var 原著=环境&&环境.原著人物&&typeof 环境.原著人物.全部==='function'?环境.原著人物.全部():[];
+        var 推=[];
+        var 关都地标=['真新镇','常青','常磐','深灰','尼比','华蓝','枯叶','紫苑','玉虹','彩虹','浅红','金黄','红莲','石英高原'];
+        if(关都地标.some(function(w){return 所在.indexOf(w)>=0;}))推.push('关都');
+        (Array.isArray(原著)?原著:[]).forEach(function(r){
+          if(!r||!名(r.名))return;
+          var 词=[名(r.大会)].concat((r.馆||[]).map(function(g){return 名(g&&g.镇);})).filter(Boolean);
+          if(词.some(function(w){return 所在.indexOf(w)>=0;})&&推.indexOf(名(r.名))<0)推.push(名(r.名));
+        });
+        var 交=推.filter(function(d){return 地区表.indexOf(d)>=0;});
+        if(交.length)return 交;
+        if(推.length)return 推;
+      }catch(err){}
+      return [];
+    }
     function 解析遭遇(o){
       o=o||{};
       function 拒绝(因){return {好:false,因:因};}
       var 表=Array.isArray(o.表)?o.表.filter(Boolean):[],请求=o.请求,开战=o.开战||{};
       var 敌=名(开战.敌),按身份=表.filter(function(e){return 敌&&(名(e.id)===敌||名(e.名)===敌);});
+      var 按训名=敌?表.filter(function(e){var tn=名(e.训练家&&e.训练家.名),tid=名((e.训练家&&e.训练家.id)||(e.开赛&&e.开赛.训练家ID));return (tn&&tn===敌)||(tid&&tid===敌);}):[];
       var e,由原话=false;
       if(请求!=null){
         var 按请求=表.filter(function(e){return e.id===请求.id;});
@@ -121,15 +153,16 @@
       }else{
         var 原话=名(o.原话);
         var 按原话=原话?表.filter(function(row){
-          var id=名(row.id),称呼=名(row.名),lead=row.敌方队 && row.敌方队[0];
+          var id=名(row.id),称呼=名(row.名),训名=名(row.训练家&&row.训练家.名),lead=row.敌方队 && row.敌方队[0];
           function 提到编号(key){return new RegExp('(?:^|[^A-Za-z0-9_-])'+key+'(?=$|[^A-Za-z0-9_-])').test(原话);}
           if(安全ID(id)&&提到编号(id))return true;
-          return 称呼 && 称呼!==名(lead?.名) && 称呼!==名(lead?.原名) &&
-            (安全ID(称呼)?提到编号(称呼):原话.includes(称呼));
+          if(称呼 && 称呼!==名(lead?.名) && 称呼!==名(lead?.原名) && (安全ID(称呼)?提到编号(称呼):原话.includes(称呼)))return true;
+          if(训名 && /切磋|对战|挑战|较量|热身|来一场|打一场/.test(原话) && 原话.includes(训名))return true;
+          return false;
         }):[];
         if(按原话.length>1)return 拒绝('本次提到多个登记遭遇，请先确认挑战目标');
         由原话=按原话.length===1;
-        e=按原话[0]||按身份[0];
+        e=按原话[0]||按身份[0]||(按训名.length===1?按训名[0]:null);
         if(!e)return {好:true,普通:true};
       }
       if(按身份.length>1||表.some(function(x){return x!==e&&(x.id===e.id||名(x.名)===名(e.名));}))return 拒绝('登记遭遇身份重复，无法确认挑战目标');
@@ -141,14 +174,15 @@
         if(e.地区!==请求.地区||快照!==请求.快照)return 拒绝('登记遭遇已变更，请重新选择旅行请求');
       }
       if(请求!=null || 由原话){
-        if((按身份.length&&按身份[0]!==e)||!敌||(敌!==e.id&&敌!==名(e.名)&&敌!==名(首发.原名)&&敌!==名(首发.名)))return 拒绝('开战目标与旅行请求的登记遭遇不符');
+        if((按身份.length&&按身份[0]!==e)||!敌||!遭遇匹配目标(e,开战))return 拒绝('开战目标与旅行请求的登记遭遇不符');
       }
       var 地区表=Array.from(new Set(表.map(function(x){return 名(x.地区);}).filter(Boolean)));
-      // K 明示的地点是本次到达地；未明示时才验证已经保存的剧情所在地。
+      // K 明示的地点是本次到达地；未明示时才验证已经保存的剧情所在地。支持原著城镇名反推所属地区。
       var 所在=名(开战.所在)||名(o.所在);
-      var 匹配地区=地区表.filter(function(d){return 所在.indexOf(d)>=0;});
-      if(匹配地区.length!==1)return 拒绝('开战地点必须明确包含一个登记地区');
-      if(匹配地区[0]!==e.地区)return 拒绝('开战地区与登记遭遇不符');
+      var 匹配地区=推断所在地区(所在,地区表);
+      if(匹配地区.length>1)return 拒绝('开战地点同时包含多个登记地区');
+      if(匹配地区.length===1 && 匹配地区[0]!==e.地区)return 拒绝('开战地区与登记遭遇不符');
+      if(匹配地区.length===0 && !请求 && !由原话 && !按训名.length && !按身份.length)return 拒绝('开战地点必须明确包含一个登记地区');
       return {好:true,登记:JSON.parse(快照)};
     }
     function 建遇敌(c,请求){
@@ -281,7 +315,7 @@
     }
     function 装备资格(o){
       o=o||{};var a;try{a=读账(o.账);}catch(e){return 败(e.message);}var d=克(o.个体||{}),op=名(o.操作ID),id=名(d.个体ID),t=o.配置.道具表.find(function(x){return x.id===o.道具ID;});
-      if(!安全ID(op)||!安全ID(id)||!t)return 败('缺少登记道具、个体ID或稳定操作ID');
+      if(!安全ID(op)||!个体安全ID(id)||!t)return 败('缺少登记道具、个体ID或稳定操作ID');
       if(是馈赠(t))return 败('馈赠请通过持物管理装备或卸下');
       var k=id+':'+t.id;if(有(a.操作,op)){var old=a.操作[op];if(old.个体ID!==id||old.道具ID!==t.id)return 败('操作ID已用于另一项授予');return {好:true,重复:true,账:a,补丁:{},提示:'此操作已完成'};}
       if(有(a.授予,k))return {好:true,重复:true,账:a,补丁:{},提示:'该个体已获得此道具或资格'};
@@ -338,7 +372,7 @@
         o=o||{};if(o.模式!=='pokemon')return 败('持物事务仅限pokemon');
         function 净(x){if(!x||typeof x!=='object')return;Object.keys(x).forEach(function(k){if(['__proto__','prototype','constructor'].indexOf(k)>=0)throw Error('拒绝污染字段');净(x[k]);});}
         净(o);var a=读账(o.账),d=克(o.个体||{}),c=o.配置,表=o.物品表,id=名(d.个体ID),op=名(o.操作ID),新=o.道具ID;
-        if(!安全ID(id)||!安全ID(op)||typeof 新!=='string'||(新!==''&&!安全ID(新)))return 败('缺少稳定个体、道具或操作ID');
+        if(!个体安全ID(id)||!安全ID(op)||typeof 新!=='string'||(新!==''&&!安全ID(新)))return 败('缺少稳定个体、道具或操作ID');
         if(!c||!Array.isArray(c.道具表)||!Array.isArray(c.遭遇表)||!Array.isArray(表))return 败('缺少权威物品表或奖励配置');
         function 查(x){var k=typeof x==='string'?x:(x&&typeof x==='object'?(x.id||x.道具ID||x.名||x.原名):'');if(!名(k))throw Error('持物身份无效');var 匹=表.filter(function(t){return t.id===k||t.名===k||t.原名===k;});if(匹.length!==1||!安全ID(匹[0].id))throw Error('未知或歧义持物');var t=匹[0],登记=c.道具表.find(function(r){return r.id===t.id;});if(登记&&!登记.携带)throw Error('资格道具不可携带');return t;}
         var t=新?查(新):null;if(t&&t.id!==新)return 败('新持物必须使用稳定ID');
@@ -353,14 +387,22 @@
           var 登记=c.道具表.find(function(q){return q.id===item;});if(登记&&登记.地区&&登记.地区!==s.地区)return false;
           var 物=查(item);
           if(是馈赠(物)){
-            if(s.来源==='演示预授'||!安全ID(名(s.战斗ID))||!安全ID(名(s.遭遇ID)))return false;
+            if(s.来源==='剧情交接')return 安全ID(名(s.来源ID));
+            if(s.来源==='演示预授'||!安全ID(名(s.战斗ID)))return false;
             馈赠权威=馈赠权威||馈赠目录(o.馈赠组);var q=馈赠权威.表[item];
-            if(!q||!登记||登记.携带!==true||登记.地区!==s.地区||[物,登记].some(function(t){return t.mod!==q.道具.mod||t.来源神兽原名!==q.道具.来源神兽原名||t.馈赠!==q.道具.馈赠;}))return false;
+            if(!q||物.mod!==q.道具.mod||物.来源神兽原名!==q.道具.来源神兽原名||物.馈赠!==q.道具.馈赠||(物.馈赠==='高级'&&q.组.主神兽!==true))return false;
+            if(s.来源==='神兽战利'){
+              if(名(s.来源神兽原名)!==q.道具.来源神兽原名)return false;
+              var 礼战=a.战斗['馈赠:'+s.战斗ID]||a.战斗[s.战斗ID];
+              return !!(礼战&&礼战.胜利===true&&Array.isArray(礼战.道具)&&礼战.道具.some(function(r){return r.道具ID===item&&Number.isInteger(r.数量)&&r.数量>0;}));
+            }
+            if(!安全ID(名(s.遭遇ID)))return false;
+            if(!登记||登记.携带!==true||登记.地区!==s.地区||登记.mod!==q.道具.mod||登记.来源神兽原名!==q.道具.来源神兽原名||登记.馈赠!==q.道具.馈赠)return false;
             var e=c.遭遇表.find(function(e){return e.id===s.遭遇ID&&e.地区===s.地区;}),战=a.战斗[s.战斗ID];
             if(!e||e.类型!=='精英'||e.来源神兽原名!==q.道具.来源神兽原名||!Array.isArray(e.关键奖励)||!e.关键奖励.some(function(r){return r.道具ID===item;})||(物.馈赠==='高级'&&(e.主神兽!==true||q.组.主神兽!==true)))return false;
             return !!(战&&战.胜利===true&&战.遭遇ID===e.id&&战.地区===e.地区&&Array.isArray(战.道具)&&战.道具.some(function(r){return r.道具ID===item&&Number.isInteger(r.数量)&&r.数量>0;}));
           }
-          if(s.来源==='演示预授')return 安全ID(名(s.来源ID));
+          if(s.来源==='演示预授'||s.来源==='剧情交接'||s.来源==='剧情'||s.来源==='事件')return 安全ID(名(s.来源ID));
           return 安全ID(名(s.战斗ID))&&安全ID(名(s.遭遇ID))&&c.遭遇表.some(function(e){return e.id===s.遭遇ID&&e.地区===s.地区;});
         }
         function 库存合法(item){return (!有(a.库存,item)&&!有(a.来源,item))||(Number.isInteger(a.库存[item])&&a.库存[item]>=0&&Array.isArray(a.来源[item])&&a.来源[item].length===a.库存[item]&&a.来源[item].every(function(s){return 验源(s,item);}));}
@@ -379,8 +421,54 @@
       表.forEach(function(r){var d=队.find(function(x){return x.个体ID===r[0]&&(x.原名===r[1]||x.名===r[2]);});if(!d||有(a.授予,r[0]+':'+r[4]))return;var 源={来源:'演示预授',来源ID:'demo-'+r[0],地区:r[5]};d.资格来源=d.资格来源||{};d.资格来源[r[3]]=源;if(r[3]==='gmax'||r[3]==='tera'){d.机制资格=d.机制资格||{};d.机制资格[r[3]]=true;}else{d.携带=[r[4]];}a.授予[r[0]+':'+r[4]]={来源:源,操作ID:'demo-'+r[0]};变=true;});
       return {好:true,重复:!变,队伍:队,账:a,补丁:变?补(a):{},提示:变?'演示预授已登记':''};
     }
+    function 结算神兽馈赠(o){
+      try{
+        o=o||{};var a=读账(o.账),bid=名(o.战斗ID);
+        if(!安全ID(bid))return 败('缺少稳定战斗ID');
+        if(!馈赠生效(o.mod配置))return {好:true,有变动:false,账:a,补丁:{}};
+        var 键='馈赠:'+bid;
+        if(有(a.战斗,键))return {好:true,重复:true,有变动:false,账:a,补丁:{}};
+        var 已掉=a.战斗[bid]&&Array.isArray(a.战斗[bid].道具)&&a.战斗[bid].道具.some(function(r){return 是馈赠(r&&r.道具ID);});
+        if(已掉)return {好:true,重复:true,有变动:false,账:a,补丁:{}};
+        var 目录=馈赠目录(o.馈赠组),队=Array.isArray(o.敌方队)?o.敌方队:[],命中组=null;
+        for(var i=0;i<队.length;i++){
+          var u=队[i]&&(队[i].档||队[i]);if(!u)continue;
+          var 原=名(u.原名)||(环境&&环境.宝可梦数据&&typeof 环境.宝可梦数据.查图鉴==='function'&&名((环境.宝可梦数据.查图鉴(u.名||'')||{}).原名))||'';
+          if(原&&目录.源[原]){命中组=目录.源[原];break;}
+        }
+        if(!命中组)return {好:true,有变动:false,账:a,补丁:{}};
+        var 种=String(o.种子||'神兽馈赠-v1')+'|'+bid+'|'+命中组.原名;
+        var 档=(命中组.主神兽&&命中组.高级.length&&随机(种+'|tier')<0.35)?'高级':'普通';
+        var 池=命中组[档];if(!池||!池.length)return {好:true,有变动:false,账:a,补丁:{}};
+        var 选=池[Math.min(池.length-1,Math.floor(随机(种+'|pick')*池.length))];
+        var 地区=名(o.地区)||'旅途秘境';
+        a.库存[选.id]=数(a.库存[选.id])+1;
+        a.来源[选.id]=Array.isArray(a.来源[选.id])?a.来源[选.id]:[];
+        a.来源[选.id].push({来源:'神兽战利',战斗ID:bid,地区:地区,来源神兽原名:命中组.原名});
+        a.战斗[键]={胜利:true,地区:地区,来源神兽原名:命中组.原名,道具:[{道具ID:选.id,名:选.名,数量:1,馈赠:选.馈赠}]};
+        return {好:true,有变动:true,道具:选,账:a,补丁:补(a),提示:'获得神兽本命馈赠：'+选.名+(选.馈赠==='高级'?'（金色高阶）':'')};
+      }catch(e){return 败(e.message);}
+    }
+    function 结算普通训练家奖金(o){
+      try{
+        o=o||{};var a=读账(o.账),bid=名(o.战斗ID);
+        if(!安全ID(bid))return 败('缺少稳定战斗ID');
+        var 键='训练家战利:'+bid;
+        if(有(a.战斗,键))return {好:true,重复:true,有变动:false,账:a,补丁:{}};
+        var 队=Array.isArray(o.敌方队)?o.敌方队:[],最高级=0;
+        队.forEach(function(u){var d=u&&(u.档||u);var lv=数(d&&d.等级);if(lv>最高级)最高级=lv;});
+        if(!(最高级>0))最高级=10;
+        var 阶=Math.max(1,Math.min(8,数(o.敌训等级)||2));
+        var 奖=Math.max(120,最高级*(16+阶*8));
+        var 旧钱=Math.min(Number.MAX_SAFE_INTEGER,数(o.金钱));
+        var 实发=Math.min(Number.MAX_SAFE_INTEGER-旧钱,奖);
+        if(!(实发>0))return {好:true,有变动:false,账:a,补丁:{}};
+        a.战斗[键]={胜利:true,金钱:实发,对手:名(o.对手名)||'训练家'};
+        return {好:true,有变动:true,金钱:实发,账:a,补丁:补(a,{'训练家_金钱':旧钱+实发}),提示:'对战奖金 ₽'+实发};
+      }catch(e){return 败(e.message);}
+    }
     function 商店允许(c,id,动作){if(c.道具表.some(function(t){return t.id===id||t.名===id;}))return {可:false,因:'关键道具只能通过登记遭遇或道馆获得，不可买卖'};return {可:true};}
-    return {配置:配置,普通掉落道具:普通掉落道具,登记馈赠:登记馈赠,空账:空账,读账:读账,解析遭遇:解析遭遇,建遇敌:建遇敌,结算:结算,装备资格:装备资格,可训练家装备:可训练家装备,训练家装备记录:训练家装备记录,训练家装备明细:训练家装备明细,装备训练家:装备训练家,获得关键道具:获得关键道具,更换持物:更换持物,商店允许:商店允许,预授演示:预授演示};
+    return {配置:配置,普通掉落道具:普通掉落道具,登记馈赠:登记馈赠,空账:空账,读账:读账,解析遭遇:解析遭遇,建遇敌:建遇敌,结算:结算,结算神兽馈赠:结算神兽馈赠,结算普通训练家奖金:结算普通训练家奖金,装备资格:装备资格,可训练家装备:可训练家装备,训练家装备记录:训练家装备记录,训练家装备明细:训练家装备明细,装备训练家:装备训练家,获得关键道具:获得关键道具,更换持物:更换持物,商店允许:商店允许,预授演示:预授演示};
   }
   var API=建立(根);API.源码=function(){return 'window.宝可梦奖励=('+建立.toString()+')(window);';};if(根)根.宝可梦奖励=API;if(typeof module!=='undefined'&&module.exports)module.exports=API;
 })(typeof window!=='undefined'?window:globalThis);

@@ -55,6 +55,16 @@ const 四季自然地点ID = new Set([
   'loc_tpl_park_nature_14', 'loc_tpl_park_nature_09', 'loc_海风车站',
 ])
 
+const 现代校园都市精简排除ID = new Set([
+  'loc_tpl_work_industry_07', // 工厂外院
+  'loc_g17_mall_empty',       // 空商场
+  'loc_tpl_park_nature_17',   // 森林营地
+  'loc_tpl_park_nature_06',   // 茂密森林
+  'loc_tpl_park_nature_10',   // 青草山丘
+  'loc_tpl_park_nature_14',   // 海边悬崖
+  'loc_tpl_park_nature_09',   // 山顶观景台
+])
+
 const 内置通用禁别名 = new Set([
   '室外', '室内', '默认', '晴', '晴天', '雨', '雨天', '雪', '雪天',
   '白天', '黄昏', '夜晚', '日出', '日落', '清晨', '正午', '深夜', '黎明',
@@ -62,7 +72,8 @@ const 内置通用禁别名 = new Set([
 ])
 
 export const 内置场景包预设定义 = Object.freeze([
-  { id: 'campus_town_seasons', 名称: '完整高自由度校园·城镇·四季场景包', 说明: '含全部通用校园、城镇约会与春夏秋冬晴雨雪自然风景（自动避开已有地点，按需地点 0 常驻膨胀）' },
+  { id: 'campus_urban_compact', 名称: '现代校园·都市日常精简包（推荐）', 说明: '校园+都市约会+海风车站/公园/海边沙滩（自动剔除荒野/工厂图与违背常识的春夏秋雪天，防包体虚胖）' },
+  { id: 'campus_town_seasons', 名称: '完整高自由度校园·城镇·四季场景包', 说明: '含全部通用校园、城镇约会与四季自然风景（已剔除春夏秋雪天；无季节变量工程自动精简为代表季）' },
   { id: 'campus', 名称: '校园日常与社团运动全套', 说明: '教室/走廊/连廊/图书馆/食堂/天台/泳池/球场/球馆/校医室/四季校道' },
   { id: 'town', 名称: '城镇商业与约会全套', 说明: '街道/商场/奶茶店/餐馆/游戏厅/试衣区/游乐园/公园/海风车站/卧室/车内' },
   { id: 'nature_seasons', 名称: '四季晴雨雪自然风景全套', 说明: '海边沙滩/林间小溪/森林营地/茂密森林/开阔天空/青草山丘/海边悬崖/山顶观景台/海风车站' },
@@ -93,6 +104,16 @@ function 读内置目录(内置素材目录) {
   return { 全部, 存在实图数, 雨声条目 }
 }
 
+function 是违背常识雪天(条) {
+  const 季 = 文(条?.季节)
+  if (!['春', '夏', '秋'].includes(季)) return false
+  const 天气们 = [
+    ...(Array.isArray(条?.天气) ? 条.天气 : (文(条?.天气) ? [文(条.天气)] : [])),
+    ...(Array.isArray(条?.条件?.天气) ? 条.条件.天气 : []),
+  ]
+  return 天气们.some(w => /雪|霜/.test(文(w)))
+}
+
 function 归组内置通用场景(内置素材目录, 全部) {
   const map = new Map()
   for (const 条 of 全部) {
@@ -104,6 +125,8 @@ function 归组内置通用场景(内置素材目录, 全部) {
     const 地点ID = 合并 ? 合并.id : (文(条.地点ID) || ('loc_' + 文(条.场景 || 条.名称)))
     const 场景名 = 合并 ? 合并.场景 : (文(条.场景) || 文(条.名称).split(/[·_-]/)[0])
     const 规范条 = 合并 ? { ...条, 地点ID, 场景: 场景名, 季节: 文(条.季节) || 合并.季节 } : 条
+    // 硬门禁：严禁保留春季/夏季/秋季+雪天的违背常识组合
+    if (是违背常识雪天(规范条)) continue
     let g = map.get(地点ID)
     if (!g) {
       g = { 地点ID, 场景: 场景名, 室内: false, 条目: [], 别名: [], 季节集: new Set() }
@@ -121,6 +144,11 @@ function 归组内置通用场景(内置素材目录, 全部) {
 }
 
 function 筛选预设组(全部组, presetId) {
+  if (presetId === 'campus_urban_compact') {
+    return 全部组.filter(g =>
+      !现代校园都市精简排除ID.has(g.地点ID) &&
+      (校园地点ID.has(g.地点ID) || 城镇地点ID.has(g.地点ID) || g.地点ID === 'loc_tpl_park_nature_13' || g.地点ID === 'loc_海风车站'))
+  }
   if (presetId === 'campus') return 全部组.filter(g => 校园地点ID.has(g.地点ID))
   if (presetId === 'town') return 全部组.filter(g => 城镇地点ID.has(g.地点ID))
   if (presetId === 'nature_seasons') return 全部组.filter(g => 四季自然地点ID.has(g.地点ID))
@@ -189,6 +217,7 @@ export function 挂载内置四季场景包({
   自动背景API,
   预设 = 'campus_town_seasons',
   附雨天环境音 = true,
+  强制全四季 = false,
   仅预览 = false,
 }) {
   if (!工程目录 || !existsSync(join(工程目录, 'vault'))) {
@@ -212,10 +241,20 @@ export function 挂载内置四季场景包({
   }
 
   const cardPath = join(工程目录, 'vault', 'card.json')
+  const varsPath = join(工程目录, 'vault', 'variables.json')
   const manifestPath = join(工程目录, 'vault', 'media', 'manifest.json')
   const mediaDir = join(工程目录, 'media')
 
   const 卡 = existsSync(cardPath) ? JSON.parse(readFileSync(cardPath, 'utf8')) : {}
+  let 工程有季节变量 = false
+  if (existsSync(varsPath)) {
+    try {
+      const vjson = JSON.parse(readFileSync(varsPath, 'utf8'))
+      const vlist = Array.isArray(vjson?.variables) ? vjson.variables : []
+      工程有季节变量 = vlist.some(v => v && v.enabled !== false && String(v.title ?? v.name ?? v.名 ?? '').trim() === '季节')
+    } catch {}
+  }
+  const 启用无季节精简 = !工程有季节变量 && 强制全四季 !== true
   let 清单 = existsSync(manifestPath)
     ? 媒体API.规范清单(JSON.parse(readFileSync(manifestPath, 'utf8')))
     : 媒体API.新清单()
@@ -251,7 +290,17 @@ export function 挂载内置四季场景包({
   let 复用媒体数 = 0
 
   function 登记内置文件(内置条, 类别) {
-    const 源路 = join(内置素材目录, 内置条.文件)
+    let 实际文件 = 内置条.文件
+    let 源路 = join(内置素材目录, 实际文件)
+    // 防大体积裸 WAV 虚胖：若有同目录 128kbps MP3 派生版，优先挂载轻量 MP3
+    if (/\.wav$/i.test(实际文件)) {
+      const mp3名 = 实际文件.replace(/\.wav$/i, '.mp3')
+      const mp3路 = join(内置素材目录, mp3名)
+      if (existsSync(mp3路) && statSync(mp3路).size > 0) {
+        实际文件 = mp3名
+        源路 = mp3路
+      }
+    }
     const 字节 = readFileSync(源路)
     const 哈希 = createHash('sha256').update(字节).digest('hex')
     const 缓存键 = 类别 + ':' + 哈希
@@ -260,7 +309,7 @@ export function 挂载内置四季场景包({
       复用媒体数++
       return 已有.code
     }
-    const 扩 = extname(内置条.文件).slice(1).toLowerCase() || (类别 === '环境音' ? 'wav' : 'webp')
+    const 扩 = extname(实际文件).slice(1).toLowerCase() || (类别 === '环境音' ? 'mp3' : 'webp')
     const 文件名 = 'author-' + 哈希 + '.' + 扩
     const 相对文件 = 'media/' + 文件名
     const 标识 = 'builtin:' + 内置条.id
@@ -276,7 +325,7 @@ export function 挂载内置四季场景包({
       体积: 字节.length,
       扩展: 扩,
       哈希,
-      原始文件名: 内置条.文件,
+      原始文件名: 实际文件,
       作者素材来源: [标识],
       ...(类别 === '背景' ? { 仅显式引用: true } : {}),
     }
@@ -330,25 +379,47 @@ export function 挂载内置四季场景包({
     }
 
     const 已见规则签 = new Set()
-    let 默认条 = g.条目.find(x => x.默认 === true || x.槽 === 'default') || g.条目[0]
+    const 多季室外精简 = 启用无季节精简 && !地点.室内 && g.季节集.size > 1
+    const 代表季 = /樱花/.test(g.场景) && g.季节集.has('春')
+      ? '春'
+      : (['春', '夏', '秋', '冬'].find(s => g.季节集.has(s)) || '')
+    const 有效条目 = 多季室外精简
+      ? g.条目.filter(条 => {
+          const 季 = /^[春夏秋冬]$/.test(文(条.季节)) ? 文(条.季节) : ''
+          if (!季) return true
+          const 天气 = 提取条目天气(条, 自动背景API)
+          const 是雪 = 天气.some(w => /雪|霜/.test(w))
+          if (是雪) return 季 === '冬'
+          return 季 === 代表季
+        })
+      : g.条目
+    let 默认条 = 有效条目.find(x => x.默认 === true || x.槽 === 'default') || 有效条目[0]
     let 默认代号 = ''
+    let 实际落盘图数 = 0
 
-    for (const 条 of g.条目) {
-      const code = 仅预览 ? '#B0' : 登记内置文件(条, '背景')
-      if (条 === 默认条) 默认代号 = code
+    for (const 条 of 有效条目) {
       const 时段 = 提取条目时段(条, 自动背景API)
       let 天气 = 提取条目天气(条, 自动背景API)
-      const 季节 = /^[春夏秋冬]$/.test(文(条.季节)) ? 文(条.季节) : ''
+      const 原季节 = /^[春夏秋冬]$/.test(文(条.季节)) ? 文(条.季节) : ''
+      if (['春', '夏', '秋'].includes(原季节) && 天气.some(w => /雪|霜/.test(w))) continue
+      const 季节 = 多季室外精简 ? '' : 原季节
       // 严守室内规则：室内地点规则不得携带天气（避免校验报错）
       if (地点.室内 && 天气.length) {
         天气 = []
       }
       if (!地点.室内 && 天气.some(w => /雨/.test(w))) 有室外雨景 = true
       const 是默认 = (条 === 默认条) && !时段.length && !天气.length && !季节
-      if (是默认) continue
+      if (是默认) {
+        默认代号 = 仅预览 ? '#B0' : 登记内置文件(条, '背景')
+        实际落盘图数++
+        continue
+      }
       const 签 = 规则签名(时段, 天气, 季节)
       if (已见规则签.has(签)) continue
       已见规则签.add(签)
+      const code = 仅预览 ? '#B0' : 登记内置文件(条, '背景')
+      实际落盘图数++
+      if (条 === 默认条 && !默认代号) 默认代号 = code
 
       const 基id = 'rule_' + 地点.id + '_' + String(条.槽 || (地点.规则.length + 1)).replace(/[^A-Za-z0-9_\u3400-\u9fff-]/g, '_')
       let rid = 基id
@@ -373,9 +444,13 @@ export function 挂载内置四季场景包({
       地点.规则.push(规则)
       新增规则数++
     }
+    if (!默认代号 && 有效条目[0]) {
+      默认代号 = 仅预览 ? '#B0' : 登记内置文件(有效条目[0], '背景')
+      实际落盘图数++
+    }
     if (默认代号) 地点.默认素材 = { 代号: 默认代号 }
     背景配置.地点.push(地点)
-    新增地点.push({ id: 地点.id, 名称: 地点.名称, 室内: 地点.室内, 图片数: g.条目.length, 规则数: 地点.规则.length, 别名数: 地点.别名.length })
+    新增地点.push({ id: 地点.id, 名称: 地点.名称, 室内: 地点.室内, 图片数: 实际落盘图数, 规则数: 地点.规则.length, 别名数: 地点.别名.length, 无季节精简: 多季室外精简 })
   }
 
   // 可选补齐雨天环境音规则（去重）

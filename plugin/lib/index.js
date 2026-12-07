@@ -2399,6 +2399,71 @@ export function apply(ctx) {
       }
     })
     c2.effect(function () { return function () { try { if (typeof 卸探 === 'function') 卸探() } catch (e) {} } })
+
+    /* 角色语音（TTS）同源/局域网桥接：使 PC 沙箱与手机局域网玩家无需额外放行防火墙端口即可复用工作台 TTS 网关 */
+    const tts路由表 = [
+      ['/dsh-card-studio/tts/pack', '/api/tts/pack'],
+      ['/dsh-card-studio/tts/scan-local', '/api/tts/scan-local'],
+      ['/dsh-card-studio/tts/voices', '/api/tts/voices'],
+      ['/dsh-card-studio/tts/speech', '/api/tts/speech'],
+      ['/dsh-card-studio/tts/seed', null],
+    ]
+    const 卸TTS们 = tts路由表.map(function (对) {
+      return c2.webServer.register({
+        kind: 'exact',
+        path: 对[0],
+        handler: async function (req, res) {
+          const cors = {
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+            'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+            'Cache-Control': 'no-store',
+          }
+          if (req.method === 'OPTIONS') {
+            res.writeHead(204, cors)
+            return res.end()
+          }
+          try {
+            const st = studio.状态行()
+            const 基 = (st && st.址) ? st.址.replace(/\/+$/, '') : ('http://127.0.0.1:' + (studio.端口 || 7317))
+            let 目标路 = 对[1]
+            if (!目标路) {
+              const u = new URL(req.url || '/', 'http://127.0.0.1')
+              const id = String(u.searchParams.get('id') || '').replace(/[^A-Za-z0-9_-]/g, '')
+              if (!id) {
+                res.writeHead(400, Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, cors))
+                return res.end(JSON.stringify({ ok: false, error: 'missing seed id' }))
+              }
+              目标路 = '/内置语音包/mp3/' + id + '.mp3'
+            }
+            const chunks = []
+            if (req.method === 'POST') {
+              for await (const ch of req) chunks.push(Buffer.isBuffer(ch) ? ch : Buffer.from(ch))
+            }
+            const 转发 = await fetch(基 + 目标路, {
+              method: req.method,
+              headers: req.method === 'POST' ? { 'content-type': req.headers['content-type'] || 'application/json' } : {},
+              body: req.method === 'POST' ? Buffer.concat(chunks) : undefined,
+              signal: AbortSignal.timeout(50000),
+            })
+            const buf = Buffer.from(await 转发.arrayBuffer())
+            res.writeHead(转发.status, Object.assign({
+              'Content-Type': 转发.headers.get('content-type') || 'application/octet-stream',
+              'Content-Length': buf.length,
+            }, cors))
+            return res.end(buf)
+          } catch (e) {
+            res.writeHead(502, Object.assign({ 'Content-Type': 'application/json; charset=utf-8' }, cors))
+            return res.end(JSON.stringify({ ok: false, error: String((e && e.message) || e) }))
+          }
+        },
+      })
+    })
+    c2.effect(function () {
+      return function () {
+        卸TTS们.forEach(function (fn) { try { if (typeof fn === 'function') fn() } catch (e) {} })
+      }
+    })
   })
 
   /* 分支服务：不再注册 HTTP 路由。只有宿主内的受信插件/受信客户端槽

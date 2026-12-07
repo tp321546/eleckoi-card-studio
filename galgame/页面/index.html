@@ -133,6 +133,12 @@
   .setrow #set-dlg-opacity-v { min-width: 3em; text-align: right; font-variant-numeric: tabular-nums; }
   #dlgname { display: inline-block; margin: -26px 0 8px; padding: calc(3px * var(--界面缩放, 1)) calc(12px * var(--界面缩放, 1)); border-radius: 8px;
     background: linear-gradient(180deg, var(--gold), #c9641d); color: #fff; font-size: calc(13px * var(--界面缩放, 1)); font-weight: 650; }
+  .dlgvoice { display: inline-flex; align-items: center; justify-content: center; vertical-align: middle;
+    margin: -26px 0 8px 6px; padding: 2px 8px; border-radius: 8px; border: 1px solid var(--line);
+    background: rgba(255,255,255,.1); color: var(--gold2); font-size: calc(12px * var(--界面缩放, 1)); cursor: pointer; }
+  .dlgvoice:hover { border-color: var(--gold); background: rgba(224,122,47,.22); }
+  .dlgvoice.speaking { border-color: var(--gold2); box-shadow: 0 0 0 2px rgba(224,122,47,.25); }
+  .dlgvoice.hide { display: none; }
   #dlgtext { white-space: pre-wrap; min-height: 3em; font-size: calc(var(--对话字) * var(--界面缩放, 1)); }
   #dlgattachments:empty { display: none; }
   #dlgattachments { width: min(880px, 96%); margin: 0 auto; max-height: 22vh; overflow: auto; touch-action: pan-y; }
@@ -195,11 +201,21 @@
   /* 设置面板（层 20 = 最上层） */
   #setbox { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; background: rgba(8,8,12,.82); }
   #setbody { padding: 6px 18px 16px; overflow: auto; }
-  .setrow { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px dashed rgba(255,255,255,.07); }
-  .setrow > span { flex: 0 0 4.2em; color: var(--dim); font-size: 13px; }
+  .setrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 9px 0; border-bottom: 1px dashed rgba(255,255,255,.07); }
+  .setrow > span { flex: 0 0 6.2em; white-space: nowrap; color: var(--dim); font-size: 13px; }
   .setrow input[type=range] { flex: 1; min-width: 0; accent-color: var(--gold); }
-  .setrow > b { flex: 0 0 3.4em; text-align: right; font-weight: 500; color: var(--gold2); font-size: 13px; }
-  .setrow select { padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: #1b1b22; color: var(--tx); font: inherit; }
+  .setrow > b { flex: 0 1 auto; min-width: 3.4em; margin-left: auto; text-align: right; font-weight: 500; color: var(--gold2); font-size: 13px; }
+  .setrow.setrow-sec { padding-top: 14px; border-bottom-style: solid; }
+  .setrow.setrow-sec > b { flex: 1 1 100%; margin-left: 0; text-align: left; font-weight: 650; }
+  .setrow-acts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .setrow label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--tx); }
+  .setrow select, .setrow input[type=number], .gset-select { padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: #1b1b22; color: var(--tx); font: inherit; }
+  .setrow input[type=number] { width: 5.5em; font-variant-numeric: tabular-nums; }
+  .set-err { flex: 1 1 100%; font-size: 12px; color: var(--gold2); }
+  .set-err:empty { display: none; }
+  .gset-costume-list { display: flex; flex-direction: column; }
+  .gset-row.gset-costume { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 9px 0; border-bottom: 1px dashed rgba(255,255,255,.07); }
+  .gset-row.gset-costume > span { flex: 0 0 6.2em; white-space: nowrap; color: var(--dim); font-size: 13px; }
   .sbtn { padding: calc(7px * var(--界面缩放, 1)) calc(14px * var(--界面缩放, 1)); border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--tx); font: inherit; cursor: pointer; }
   .sbtn:hover { border-color: var(--gold); color: var(--gold2); }
   .setrow .sw { position: relative; width: 46px; height: 24px; }
@@ -522,6 +538,108 @@
     line-height: 1.5;
     color: var(--form-teal-soft);
   }
+  #form .card:has(#f-tts-box[open]) { width: min(100%, 560px); }
+  #form .f-tts-box {
+    box-sizing: border-box;
+    margin: 14px 0 6px;
+    padding: 10px 12px;
+    border: 1px solid var(--form-line);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.48);
+  }
+  #form .f-tts-sum {
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--form-teal);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    user-select: none;
+  }
+  .f-tts-badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 8px;
+    border-radius: 999px;
+    border: 1px solid currentColor;
+    opacity: .72;
+  }
+  .f-tts-badge.on { color: #b7792d; opacity: 1; background: rgba(197, 138, 58, 0.14); }
+  .f-tts-panel { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; font-size: 12.5px; }
+  .f-tts-row { display: flex; flex-direction: column; gap: 4px; }
+  .f-tts-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .f-tts-inline > input[type="text"],
+  .f-tts-inline > input[type="password"],
+  .f-tts-inline > select { flex: 1 1 160px; min-width: 0; font-size: 12.5px; padding: 6px 8px; }
+  .f-tts-btn {
+    padding: 5px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(23, 63, 61, 0.28);
+    background: rgba(255, 255, 255, 0.78);
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .f-tts-btn:hover { border-color: #c58a3a; }
+  .f-tts-btn.pri { background: rgba(197, 138, 58, 0.18); border-color: #c58a3a; font-weight: 650; }
+  .f-tts-help {
+    padding: 10px;
+    border-radius: 10px;
+    border: 1px dashed rgba(23, 63, 61, 0.3);
+    background: rgba(255, 255, 255, 0.72);
+    font-size: 11.5px;
+    line-height: 1.55;
+  }
+  .f-tts-help.hide { display: none; }
+  .f-tts-help table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 11px; }
+  .f-tts-help th, .f-tts-help td { text-align: left; padding: 4px 5px; border-bottom: 1px solid rgba(128,128,128,.2); vertical-align: top; }
+  .f-tts-status { font-size: 11.5px; opacity: .88; min-height: 1.3em; }
+  .f-tts-chars { border-top: 1px dashed rgba(128,128,128,.28); padding-top: 8px; }
+  .f-tts-chars > summary { cursor: pointer; font-weight: 650; font-size: 12.5px; user-select: none; }
+  .f-tts-char-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; max-height: 270px; overflow-y: auto; padding-right: 2px; }
+  .f-tts-char {
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid rgba(128,128,128,.24);
+    background: rgba(255, 255, 255, 0.52);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .f-tts-char-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .f-tts-gender { font-size: 11px; padding: 0 6px; border-radius: 99px; font-weight: 600; }
+  .f-tts-gender.f { background: rgba(214, 92, 132, 0.16); color: #a8325a; }
+  .f-tts-gender.m { background: rgba(58, 122, 197, 0.16); color: #245896; }
+  .f-tts-brief { font-size: 11px; opacity: .76; flex: 1 1 100%; }
+  .f-tts-sliders { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 11px; }
+  .f-tts-srow { display: flex; align-items: center; gap: 5px; }
+  .f-tts-srow input[type="range"] { flex: 1; min-width: 50px; accent-color: #c58a3a; }
+  #ttsmodal { position: fixed; inset: 0; z-index: 95; background: rgba(6, 7, 10, .74); display: flex; align-items: center; justify-content: center; padding: 14px; }
+  #ttsmodal.hide { display: none; }
+  .ttsmodal-card {
+    width: min(560px, 96vw);
+    max-height: 88vh;
+    overflow-y: auto;
+    border-radius: 14px;
+    border: 1px solid var(--line);
+    background: #1b1b23;
+    color: var(--tx);
+    padding: 16px;
+    box-shadow: 0 18px 46px rgba(0,0,0,.55);
+  }
+  .ttsmodal-card header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .ttsmodal-card .f-tts-btn,
+  .ttsmodal-card .f-tts-help,
+  .ttsmodal-card .f-tts-char { background: rgba(255,255,255,.06); border-color: var(--line); color: var(--tx); }
+  .ttsmodal-card input[type="text"],
+  .ttsmodal-card input[type="password"],
+  .ttsmodal-card select { background: rgba(0,0,0,.32); border: 1px solid var(--line); border-radius: 7px; color: var(--tx); }
+  .ttsmodal-card .f-tts-gender.f { color: #ff9cbc; }
+  .ttsmodal-card .f-tts-gender.m { color: #8ec5ff; }
 
   #form input::placeholder {
     color: rgba(66, 101, 99, 0.68);
@@ -1213,10 +1331,10 @@
   :is(html,body)[data-author-skin] .logcard>header span,:is(html,body)[data-author-skin] .settip{color:var(--dim)}
   :is(html,body)[data-author-skin] .logcard>header button,:is(html,body)[data-author-skin] .sbtn,:is(html,body)[data-author-skin] .savetools button{border-color:var(--ask-line);background:var(--ask-choice);color:var(--tx)}
   :is(html,body)[data-author-skin] :is(.logcard>header button,.sbtn,.savetools button):hover{border-color:var(--ask-accent);color:var(--gold2)}
-  :is(html,body)[data-author-skin] .setrow,:is(html,body)[data-author-skin] #aboutbody .arow,:is(html,body)[data-author-skin] .recapblock{border-bottom-color:var(--ask-line);border-top-color:var(--ask-line)}
-  :is(html,body)[data-author-skin] .setrow>span,:is(html,body)[data-author-skin] #aboutbody .arow b{color:var(--dim)}
+  :is(html,body)[data-author-skin] .setrow,:is(html,body)[data-author-skin] .gset-row.gset-costume,:is(html,body)[data-author-skin] #aboutbody .arow,:is(html,body)[data-author-skin] .recapblock{border-bottom-color:var(--ask-line);border-top-color:var(--ask-line)}
+  :is(html,body)[data-author-skin] .setrow>span,:is(html,body)[data-author-skin] .gset-row.gset-costume>span,:is(html,body)[data-author-skin] #aboutbody .arow b{color:var(--dim)}
   :is(html,body)[data-author-skin] .setrow>b{color:var(--gold2)}
-  :is(html,body)[data-author-skin] .setrow select{border-color:var(--ask-line);background:var(--ask-input);color:var(--tx)}
+  :is(html,body)[data-author-skin] .setrow select,:is(html,body)[data-author-skin] .setrow input[type=number],:is(html,body)[data-author-skin] .gset-select{border-color:var(--ask-line);background:var(--ask-input);color:var(--tx)}
   :is(html,body)[data-author-skin] .setrow input[type=range]{accent-color:var(--ask-accent)}
   :is(html,body)[data-author-skin] .setrow .sw input:checked+i{background:var(--ask-accent)}
   :is(html,body)[data-author-skin] .logitem{border-left-color:var(--ask-line)}
@@ -1286,11 +1404,17 @@
     color:var(--tx) !important;
   }
   :is(html,body)[data-author-skin] #form .f-opening-box,
-  :is(html,body)[data-author-skin] #form .f-tagbox{
+  :is(html,body)[data-author-skin] #form .f-tagbox,
+  :is(html,body)[data-author-skin] #form .f-tts-box,
+  :is(html,body)[data-author-skin] #form .f-tts-char,
+  :is(html,body)[data-author-skin] #form .f-tts-help,
+  :is(html,body)[data-author-skin] #form .f-tts-btn{
     border-color:var(--ask-line);
     background:var(--ask-choice);
     background:color-mix(in srgb,var(--ask-choice) 65%,transparent);
+    color:var(--tx);
   }
+  :is(html,body)[data-author-skin] #form .f-tts-sum{color:var(--tx);}
   :is(html,body)[data-author-skin] #form .f-opening-item{
     border-color:var(--ask-line);
     background:var(--ask-choice);
@@ -2029,7 +2153,7 @@
     <!-- galgame-cultivation-controls -->
     <div id="freerow" class="hide"><input id="freein" type="text" data-i18n-ph="对话.自由输入" placeholder="也可以自己写一句……（回车发送）" autocomplete="off"><button id="freesend" data-i18n="对话.发送">发送</button></div>
     <div id="waithint" class="hide" data-i18n="对话.等待">……正在写下一段</div>
-    <div id="dlg"><div id="dlgname" class="hide"></div><div id="dlgmore" class="hide"></div><div id="nscene" class="hide" data-nscene="1"></div><div id="dlgtext"></div><div id="gal-reply-actions" class="gal-reply-actions-host" data-reply-host="1" hidden></div><div id="next"></div><div id="reply-waiting" class="hide" role="status" aria-live="polite" aria-atomic="true" aria-hidden="true"><span class="reply-waiting-hourglass" aria-hidden="true">⌛</span><span>正在回复…</span></div></div>
+    <div id="dlg"><div id="dlgname" class="hide"></div><button type="button" id="dlgvoice" class="dlgvoice hide" title="重播当前角色台词语音" aria-label="重播当前角色台词语音">🔊</button><div id="dlgmore" class="hide"></div><div id="nscene" class="hide" data-nscene="1"></div><div id="dlgtext"></div><div id="gal-reply-actions" class="gal-reply-actions-host" data-reply-host="1" hidden></div><div id="next"></div><div id="reply-waiting" class="hide" role="status" aria-live="polite" aria-atomic="true" aria-hidden="true"><span class="reply-waiting-hourglass" aria-hidden="true">⌛</span><span>正在回复…</span></div></div>
     <div id="dlgattachments"></div>
     <div id="navrow">
       <button id="nav-back" title="回上一屏（本段对话里回看，不重新生成）">←</button>
@@ -2070,6 +2194,79 @@
     玩家自述（可选）
     <textarea id="f-player-profile" maxlength="800" rows="3" placeholder="可选填自己的身份，或与其他人物的关系" style="display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;margin:0.4em 0 0;padding:0.6em;resize:vertical;font:inherit;line-height:1.5;color:inherit;background:transparent;border:1px solid currentColor;border-radius:0.35em;"></textarea>
   </label>
+  <details id="f-tts-box" class="f-tts-box">
+    <summary class="f-tts-sum"><span>🎙 角色语音配置（可选 · 本机免费 / 云端 API）</span><span id="f-tts-badge" class="f-tts-badge">未启用</span></summary>
+    <div id="f-tts-panel" class="f-tts-panel">
+      <div class="f-tts-inline">
+        <label style="display:inline-flex;align-items:center;gap:6px;font-weight:650;cursor:pointer;"><input id="f-tts-enable" type="checkbox"> 启用角色台词配音</label>
+        <span style="font-size:11px;opacity:.75;">（旁白固定不读 · 0 额外 Token）</span>
+      </div>
+      <div class="f-tts-row">
+        <span>语音引擎 / 平台</span>
+        <div class="f-tts-inline">
+          <select id="f-tts-provider">
+            <option value="qwen_local">PC本地 Qwen3-TTS 1.7B（推荐·零成本·8088）</option>
+            <option value="gptsovits">PC本地 GPT-SoVITS（零成本·9880）</option>
+            <option value="fish_local">PC本地 Fish Speech（零成本·8080）</option>
+            <option value="indextts_local">PC本地 IndexTTS / CosyVoice（零成本·9881）</option>
+            <option value="voicevox_local">PC本地 VOICEVOX 日语引擎（零成本·50021）</option>
+            <option value="siliconflow">硅基流动 SiliconFlow（CosyVoice2·高性价比）</option>
+            <option value="bailian">阿里云百炼（Qwen3-TTS 云端）</option>
+            <option value="fish_cloud">Fish Audio 云端（二次元声线 + 零样本克隆）</option>
+            <option value="minimax">MiniMax 海螺语音（二次元高表现力）</option>
+            <option value="volcengine">火山引擎·豆包语音（Seed-TTS）</option>
+            <option value="elevenlabs">ElevenLabs（跨语种高表现力）</option>
+            <option value="openai_compat">OpenAI 兼容接口（gpt-4o-mini-tts / 中转站）</option>
+          </select>
+          <button type="button" id="f-tts-scan" class="f-tts-btn">🔍 扫描本机</button>
+          <button type="button" id="f-tts-help-btn" class="f-tts-btn" title="查看各语音平台对比与参考价格">? 价格参考</button>
+        </div>
+      </div>
+      <div id="f-tts-help-pop" class="f-tts-help hide">
+        <strong>常见语音平台与计费参考（参考时间：2026-12，具体以各平台官网实时价目为准）</strong>
+        <table>
+          <thead><tr><th>平台 / 引擎</th><th>大约费用参考</th><th>特点与免费额度</th></tr></thead>
+          <tbody>
+            <tr><td><b>本机 Qwen3-TTS / GPT-SoVITS</b></td><td><b>¥0 完全免费</b></td><td>本机显卡推理（8G+显存流畅），内置 14 种二次元声线即开即用</td></tr>
+            <tr><td><b>阿里云百炼 (Qwen3-TTS)</b></td><td>约 ¥15~45 / 百万字</td><td>免显卡同源人声，新开通含免费体验额度</td></tr>
+            <tr><td><b>硅基流动 (CosyVoice2)</b></td><td>约 ¥35~50 / 百万字</td><td>国内直连快、单价低（每万字约 ¥0.35~0.5），新号常送体验金</td></tr>
+            <tr><td><b>Fish Audio 云端</b></td><td>约 $15 / 百万字节</td><td>折合每万中文字约 ¥1.1，支持内置 14 种子声线免上传克隆</td></tr>
+            <tr><td><b>MiniMax 海螺语音</b></td><td>约 ¥20~35 / 万字</td><td>中文二次元少女/少年情绪张力强，开放平台含体验金</td></tr>
+            <tr><td><b>火山引擎·豆包语音</b></td><td>约 ¥30~50 / 万字</td><td>口语活人感顶尖，首购流量包大幅优惠（密钥填 appid|token）</td></tr>
+            <tr><td><b>OpenAI / ElevenLabs</b></td><td>$15~$160 / 百万字</td><td>OpenAI 中转站可复用聊天 Key；ElevenLabs 跨语种强但单价偏高</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="f-tts-row">
+        <span>接口地址与密钥（本机引擎免填 Key）</span>
+        <div class="f-tts-inline">
+          <input id="f-tts-url" type="text" placeholder="http://127.0.0.1:8088" autocomplete="off">
+          <input id="f-tts-key" type="password" placeholder="API Key（本机免填；豆包填 appid|token）" autocomplete="off">
+          <button type="button" id="f-tts-test" class="f-tts-btn">🔊 测试连接</button>
+        </div>
+      </div>
+      <div class="f-tts-inline">
+        <label style="display:inline-flex;align-items:center;gap:4px;">配音语种
+          <select id="f-tts-lang" style="width:auto;padding:4px 8px;font-size:12px;">
+            <option value="auto">跟随正文自动识别（中/日/英）</option>
+            <option value="zh">中文配音</option>
+            <option value="ja">日语配音（中字日配）</option>
+            <option value="en">英语配音（中字英配）</option>
+          </select>
+        </label>
+        <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;" title="默认关闭，仅朗读其他角色台词；勾选后主角自己的台词也会配音"><input id="f-tts-protag" type="checkbox"> 朗读主角/玩家台词（默认关）</label>
+      </div>
+      <div class="f-tts-inline">
+        <button type="button" id="f-tts-auto-cast" class="f-tts-btn pri">✨ 一键全自动匹配角色音色</button>
+        <button type="button" id="f-tts-fetch" class="f-tts-btn">🔄 刷新音色库</button>
+        <span id="f-tts-status" class="f-tts-status"></span>
+      </div>
+      <details id="f-tts-chars-wrap" class="f-tts-chars">
+        <summary id="f-tts-chars-sum">展开角色声线微调（按性别严格分池 · 支持锁定后实时调语速与清脆度）</summary>
+        <div id="f-tts-char-list" class="f-tts-char-list"></div>
+      </details>
+    </div>
+  </details>
   <button class="go" id="f-go" data-i18n="开场.开始旅程">开始旅程</button>
   <p class="tip" id="f-tip" aria-live="polite"></p>
 </div></div>
@@ -2084,6 +2281,7 @@
     <div class="setrow" data-set="音量BGM"><span data-i18n="设置.BGM音量">BGM 音量</span><input id="set-vol-bgm" type="range" min="0" max="100" step="5"><b id="set-vol-bgm-v"></b></div>
     <div class="setrow" data-set="音量SE"><span data-i18n="设置.SE音量">SE 音量</span><input id="set-vol-se" type="range" min="0" max="100" step="5"><b id="set-vol-se-v"></b></div>
     <div class="setrow" data-set="音量语音"><span data-i18n="设置.语音音量">语音音量</span><input id="set-vol-voice" type="range" min="0" max="100" step="5"><b id="set-vol-voice-v"></b></div>
+    <div class="setrow" data-set="角色语音配置"><span>角色语音</span><button id="set-tts-open" class="sbtn" type="button">🎙 配置角色语音…</button><b id="set-tts-v">关</b></div>
     <div class="setrow" data-set="字号"><span data-i18n="设置.字号">字号</span><select id="set-font"><option value="小">小</option><option value="中">中</option><option value="大">大</option></select><b></b></div>
     <div class="setrow" data-set="瞬间直出"><span data-i18n="设置.瞬间直出">瞬间直出</span><label class="sw"><input id="set-instant" type="checkbox"><i></i></label><b>开了就不跑打字机</b></div>
     <div class="setrow"><span data-i18n="设置.状态栏">状态栏</span><label class="sw"><input id="set-hud" type="checkbox"><i></i></label><b></b></div>
@@ -2098,11 +2296,14 @@
     <div class="setrow"><span data-i18n="设置.全屏">全屏</span><button id="set-full" class="sbtn">进入全屏</button><b id="set-full-v">关</b></div>
     <div class="setrow"><span></span><button id="set-reset" class="sbtn" data-i18n="设置.恢复默认">恢复默认</button><b></b></div>
     <div class="setrow"><span data-i18n="设置.立绘体检">立绘体检</span><button id="set-lm" class="sbtn" data-i18n="通用.查看">查看</button><b id="set-lm-n">无</b></div>
-    <div class="setrow"><span data-i18n="设置.记录">记录</span><button id="set-export" class="sbtn" data-i18n="设置.导出会话">导出当前会话</button><b id="set-rec"></b></div>
-    <div class="setrow"><span></span><button id="set-clear" class="sbtn" data-i18n="设置.清除记录">清除本机记录</button><b></b></div>
+    <div class="setrow"><span data-i18n="设置.记录">记录</span><div class="setrow-acts"><button id="set-export" class="sbtn" data-i18n="设置.导出会话">导出当前会话</button><button id="set-clear" class="sbtn" data-i18n="设置.清除记录">清除本机记录</button></div><b id="set-rec"></b></div>
     <div class="setrow"><button id="set-session-model" class="sbtn gset-session-model" type="button" aria-haspopup="dialog">会话与模型</button></div>
     <p class="settip" data-i18n="设置.提示">设置会自动记住（下次进来还是这样）。回看记录只存在这台机器上 —— 换设备或清缓存会没有，进度不受影响（进度存在卡里）。</p>
   </div>
+</div></div>
+<div id="ttsmodal" class="hide"><div class="ttsmodal-card">
+  <header><b>🎙 角色语音配置</b><button type="button" id="ttsmodal-close" class="sbtn">完成</button></header>
+  <div id="ttsmodal-body"></div>
 </div></div>
 <div id="logbox" class="hide"><div class="logcard">
   <header><b data-i18n="底栏.回看">回看</b><span id="loginfo"></span><button id="logexport">导出记录</button><button id="logclose" data-i18n="通用.关闭">关闭</button></header>
@@ -4950,12 +5151,62 @@
   }
 
   /* ---------- HUD ---------- */
+  function 评估关系隐藏条件(条件, 当前变量) {
+    if (!条件) return false;
+    var 表 = 当前变量 || {};
+    if (Array.isArray(条件)) {
+      return 条件.length > 0 && 条件.every(function (项) { return 评估关系隐藏条件(项, 表); });
+    }
+    if (typeof 条件 === "object") {
+      if (Array.isArray(条件.子) && 条件.子.length) {
+        var 且 = 条件.逻辑 !== "或" && 条件.门 !== "或";
+        return 且
+          ? 条件.子.every(function (项) { return 评估关系隐藏条件(项, 表); })
+          : 条件.子.some(function (项) { return 评估关系隐藏条件(项, 表); });
+      }
+      var 键 = String(条件.变量 || 条件.key || "").trim();
+      if (!键) return false;
+      var 左 = 表[键], 右 = 条件.值 !== undefined ? 条件.值 : 条件.value;
+      var 符 = String(条件.比较 || 条件.op || "==").trim();
+      if (符 === "==" || 符 === "===" || 符 === "等于") return String(左 == null ? "" : 左) === String(右 == null ? "" : 右);
+      if (符 === "!=" || 符 === "!==" || 符 === "不等于") return String(左 == null ? "" : 左) !== String(右 == null ? "" : 右);
+      var 左数 = Number(左), 右数 = Number(右);
+      if (!isFinite(左数) || !isFinite(右数)) return false;
+      if (符 === ">=") return 左数 >= 右数;
+      if (符 === "<=") return 左数 <= 右数;
+      if (符 === ">") return 左数 > 右数;
+      if (符 === "<") return 左数 < 右数;
+      return false;
+    }
+    if (typeof 条件 === "string") {
+      var m = /^\s*([^\s=!<>&|]+)\s*(===|!==|==|!=|>=|<=|>|<)\s*(.+?)\s*$/.exec(条件);
+      if (!m) return false;
+      var 值串 = m[3].replace(/^['"“”]|['"“”]$/g, "");
+      return 评估关系隐藏条件({ 变量: m[1], 比较: m[2], 值: 值串 }, 表);
+    }
+    return false;
+  }
+  function 关系应隐藏(r) {
+    if (!r || !r.人物) return true;
+    var 谁 = String(r.人物).trim();
+    if (!谁) return true;
+    var 玩家名们 = [变量 && 变量.姓名, 变量 && 变量.玩家身份, 变量 && 变量.扮演角色, 变量 && 变量.主角_名];
+    for (var idx = 0; idx < 玩家名们.length; idx++) {
+      var pv = 玩家名们[idx];
+      if (typeof pv === "string" && pv.trim() && pv.trim() === 谁) return true;
+    }
+    if (r.隐藏 === true) return true;
+    if (r.隐藏条件 && 评估关系隐藏条件(r.隐藏条件, 变量)) return true;
+    return false;
+  }
   function 画HUD() {
     var h = $("hud"), 行 = [];
     var 头 = 普通模式 ? 普通状态HTML() : "";
     var 关系 = (图 && 图.关系) || [];
     for (var i = 0; i < 关系.length; i++) {
-      var r = 关系[i], v = Number(变量[r.变量]);
+      var r = 关系[i];
+      if (关系应隐藏(r)) continue;
+      var v = Number(变量[r.变量]);
       if (!isFinite(v)) v = 0;
       var 档 = E.取档位(v, r.档) || { 名: "" };
       行.push('<div class="hrow"><span class="k">' + r.人物 + '</span><span class="bar"><i style="width:' + Math.max(0, Math.min(100, v)) + '%"></i></span><span class="v">' + v + " · " + 档.名 + "</span></div>");
@@ -4984,6 +5235,7 @@
     try {
       if (!普通模式) {
         for (var pi = 0; pi < 关系.length; pi++) {
+          if (关系应隐藏(关系[pi])) continue;
           var 名P = 关系[pi].人物, 摘 = 人设摘要[名P];
           if (!摘) continue;
           var 段 = [];
@@ -6457,7 +6709,8 @@
       var 主音量 = Number.isFinite(混音.masterVolume) ? 混音.masterVolume : 1;
       var 轨音量 = Number.isFinite(轨.volume) ? 轨.volume : 1;
       var 音 = 条.音;
-      音.volume = Math.max(0, Math.min(1, 频道音量(频道) * 主音量 * 轨音量 * 条.比例));
+      var 闪避 = (频道 === "bgm" && typeof 语音正在发声 === "function" && 语音正在发声()) ? 0.65 : 1;
+      音.volume = Math.max(0, Math.min(1, 频道音量(频道) * 主音量 * 轨音量 * 条.比例 * 闪避));
       音.muted = !!(混音.muted || 轨.muted);
     });
     刷片头原声();
@@ -7595,6 +7848,7 @@
     if (演 && 演.震动 > 0) 震动(演.震动);
     if (演 && 演.闪白) 走转场("闪白", null);
     开始打字(行.文, 行.种 !== "say");
+    if (typeof 触发台词语音 === "function") { try { 触发台词语音(行, 行队, 行位); } catch (eTTS) {} }
     // 在元信息和人物表现已应用后立即落盘，不依赖窗口销毁事件或读完该行。
     记宿主续屏();
   }
@@ -10957,6 +11211,7 @@
     }, 450);
   }
   function 挂事件() {
+    try { if (typeof 初始化语音配置面板 === "function") 初始化语音配置面板(false); } catch (eTTS0) {}
     if (!api || !api.events) return;
     api.events.on("agent.state.changed", function (e) {
       if (e?.state === "idle" || e?.state === "error") 唤醒变量事务(e);
@@ -11824,6 +12079,7 @@
     $("form").className = 不显示表单 ? "hide" : "";
     var 标签配置 = 图.开场标签;
     if (!不显示表单) 画开场标签选择(标签配置, E.归开场标签(变量?.主角_标签 ?? 标签配置?.默认));
+    if (!不显示表单 && typeof 初始化语音配置面板 === "function") { try { 初始化语音配置面板(false); } catch (eTTSInit) {} }
     var 开场选定ID = "";
     var 自动填姓名 = "";
     var 开场盒 = $("f-opening-box"), 开场槽 = $("f-opening-options"), 开场览 = $("f-opening-preview");
@@ -13347,6 +13603,7 @@ function 挂Galgame() {
   function 排自动() {
     if (自动计时) { clearTimeout(自动计时); 自动计时 = null; }
     if (!自动开) return;
+    if (typeof 语音正在发声 === "function" && 语音正在发声()) return;
     /* 引擎侧调度：能不能往前由 E.自动该前进 回答（纯函数），页面只管开关与停 */
     var 间 = (E && typeof E.自动间隔夹取 === 'function') ? E.自动间隔夹取(设置.自动) : Number(设置.自动);
     if (!间) return;
@@ -13736,9 +13993,9 @@ function 挂Galgame() {
     if (!box) {
       box = doc.createElement("div");
       box.id = "reply-pref";
-      box.innerHTML = '<div class="setrow"><b>每次回复与 AI 代言</b></div>' +
-        '<div class="setrow"><span>每次回复字数</span><label>最少 <input id="reply-min" type="number" min="1" step="1" inputmode="numeric" style="width:6em"></label> <label>最多 <input id="reply-max" type="number" min="1" step="1" inputmode="numeric" style="width:6em"></label> <button id="reply-save" type="button">保存字数</button><span id="reply-err" aria-live="polite"></span></div>' +
-        '<div class="setrow"><span>AI 代言</span><select id="reply-mode"><option>高强度吐槽</option><option>正常说话</option><option>少量说话</option><option>禁止代言</option></select><span id="reply-mode-err" aria-live="polite"></span></div>';
+      box.innerHTML = '<div class="setrow setrow-sec"><b>每次回复与 AI 代言</b></div>' +
+        '<div class="setrow"><span>每次回复字数</span><label>最少 <input id="reply-min" type="number" min="1" step="1" inputmode="numeric"></label><label>最多 <input id="reply-max" type="number" min="1" step="1" inputmode="numeric"></label><button id="reply-save" class="sbtn" type="button">保存字数</button><small id="reply-err" class="set-err" aria-live="polite"></small></div>' +
+        '<div class="setrow"><span>AI 代言</span><select id="reply-mode"><option>高强度吐槽</option><option>正常说话</option><option>少量说话</option><option>禁止代言</option></select><small id="reply-mode-err" class="set-err" aria-live="polite"></small></div>';
       if (doc !== document) {
         for (var 行 of box.querySelectorAll(".setrow")) { 行.className = "gset-row"; 行.style.flexWrap = "wrap"; }
       }
@@ -13898,7 +14155,801 @@ function 挂Galgame() {
     应用音乐偏好();
   });
   $("set-vol-se").addEventListener("input", function () { 设置.音量SE = Number(this.value); 存设置(); 同步设置面板(); });
-  $("set-vol-voice").addEventListener("input", function () { 设置.音量语音 = Number(this.value); 存设置(); 同步设置面板(); });
+  $("set-vol-voice").addEventListener("input", function () {
+    设置.音量语音 = Number(this.value);
+    存设置(); 同步设置面板();
+    if (typeof 同步实时语音增益 === "function") 同步实时语音增益();
+  });
+
+  /* ============================================================
+     角色语音（TTS）零 Token 调度与 WebAudio 实时混音引擎
+     ------------------------------------------------------------
+     · 仅驱动 <say who="角色" mood="心情">；<narrate> 旁白固定不朗读；
+     · 主角/玩家台词独立开关（默认关闭）；
+     · 自动探测插件同源/局域网桥（/dsh-card-studio/tts）与工作台网关（7317），
+       未装插件亦可直连本机 Qwen3-TTS (8088) 或 OpenAI 兼容接口；
+     · 声优锁定后通过 WebAudio BiquadFilterNode 实时调节清脆/柔和 EQ (-3~+3)
+       与保音高语速 (preservesPitch)，绝不重抽导致声优突变。
+     ============================================================ */
+  var 内置14声型 = [
+    { id: "F01_cool_girl", name: "清冷理性少女", gender: "女", ageBand: "少女", tags: ["高冷", "清冷", "克制", "理性", "毒舌", "优等生"], speed: 1.0, eq: 0, sample: "事情的轻重缓急我心里有数，请把资料放在桌上，我自己会处理妥当。" },
+    { id: "F02_natural_warm_girl", name: "松弛开朗少女", gender: "女", ageBand: "少女", tags: ["元气", "开朗", "随和", "真诚", "自然", "邻家"], speed: 0.96, eq: 0, sample: "今天天气还不错，待会儿忙完要是顺路的话，我们一起去喝杯东西吧。" },
+    { id: "F03_playful_junior", name: "灵动狡黠学妹", gender: "女", ageBand: "少女", tags: ["小恶魔", "俏皮", "灵动", "撒娇", "机灵", "学妹"], speed: 1.0, eq: 0, sample: "前辈今天看起来心情不错嘛，顺手帮我拿一下这份企划书也没关系吧？" },
+    { id: "F04_crisp_sister", name: "清脆元气妹妹", gender: "女", ageBand: "少女", tags: ["妹妹", "清脆", "活泼", "机智", "元气", "亲昵"], speed: 1.0, eq: 1, sample: "快点收拾东西出门吧，早饭我都摆在桌上了，再磨蹭可就赶不上电车了。" },
+    { id: "F05_mature_oneesan", name: "成熟洒脱御姐", gender: "女", ageBand: "成年", tags: ["御姐", "成熟", "爽朗", "护短", "教师", "干练"], speed: 1.0, eq: 0, sample: "遇到拿不准的事别一个人硬扛，先把麻烦理清楚，搞不定就来找我商量。" },
+    { id: "F06_elegant_elder_sister", name: "从容神秘姐姐", gender: "女", ageBand: "青年", tags: ["大姐姐", "优雅", "神秘", "腹黑", "从容", "戏谑"], speed: 1.0, eq: 0, sample: "真巧呢，没想到会在这个地方遇见你。看你的表情，似乎刚经历了一件趣事吧。" },
+    { id: "F07_cool_husky_girl", name: "偏低酷飒少女", gender: "女", ageBand: "少女", tags: ["酷女孩", "飒爽", "直率", "外冷内热", "大姐头", "嘴硬"], speed: 1.0, eq: 0, sample: "别多管闲事，这点小活我一个人就能搞定。天色不早了，办完事就早点回去吧。" },
+    { id: "F08_gentle_healer", name: "温柔治愈少女", gender: "女", ageBand: "少女", tags: ["温柔", "文静", "治愈", "体贴", "知性", "柔软"], speed: 1.0, eq: 0, sample: "外面起风了，先坐下来喝杯温水暖暖手吧，有什么想说的话可以慢慢告诉我。" },
+    { id: "M01_dry_cynical_boy", name: "干脆吐槽少年", gender: "男", ageBand: "少年", tags: ["吐槽", "孤狼", "理性", "平淡", "死鱼眼", "男主"], speed: 0.94, eq: 0, sample: "与其费尽心思去讨好周围的气氛，不如把自己的本分做好，免得惹出无谓的麻烦。" },
+    { id: "M02_sunny_youth", name: "爽朗阳光少年", gender: "男", ageBand: "少年", tags: ["阳光", "爽朗", "现充", "友善", "开朗", "运动系"], speed: 1.0, eq: 0, sample: "早上好！今天的天气特别适合出去走走，下午有空的话大家一起去热热身吧。" },
+    { id: "M03_cool_elegant_boy", name: "清冷优雅少年", gender: "男", ageBand: "青年", tags: ["清冷", "优雅", "克制", "贵公子", "冷静", "腹黑"], speed: 1.0, eq: 0, sample: "这个方案的逻辑确实很严密，不过在真正动身之前，我建议再核对一遍细节。" },
+    { id: "M04_energetic_hotblood", name: "热血直率少年", gender: "男", ageBand: "少年", tags: ["热血", "直率", "中二", "活泼", "干劲", "冒险"], speed: 1.0, eq: 0, sample: "放心交给我吧！不管前面有多难的关卡，只要大家齐心协力肯定能冲过去！" },
+    { id: "M05_steady_mentor", name: "沉稳成熟大叔", gender: "男", ageBand: "成年", tags: ["大叔", "沉稳", "醇厚", "长辈", "导师", "可靠"], speed: 1.0, eq: 0, sample: "年轻人别急着下结论，很多事情要等风头过了，才能看清楚背后真正的门道。" },
+    { id: "M06_gentle_senior", name: "温和斯文学长", gender: "男", ageBand: "青年", tags: ["温和", "斯文", "学长", "治愈", "礼貌", "暖男"], speed: 1.0, eq: 0, sample: "辛苦你忙了一下午，剩下的收尾交给我来整理吧，你先去旁边歇一会儿。" }
+  ];
+  var 平台默认地址表 = {
+    qwen_local: "http://127.0.0.1:8088",
+    gptsovits: "http://127.0.0.1:9880",
+    fish_local: "http://127.0.0.1:8080",
+    indextts_local: "http://127.0.0.1:9881",
+    voicevox_local: "http://127.0.0.1:50021",
+    siliconflow: "https://api.siliconflow.cn/v1",
+    bailian: "https://dashscope.aliyuncs.com/api/v1",
+    fish_cloud: "https://api.fish.audio/v1",
+    minimax: "https://api.minimax.chat/v1/t2a_v2",
+    volcengine: "https://openspeech.bytedance.com/api/v1/tts",
+    elevenlabs: "https://api.elevenlabs.io/v1",
+    openai_compat: "https://api.openai.com/v1"
+  };
+  var 语音配置 = {
+    enabled: false,
+    provider: "qwen_local",
+    baseUrl: "http://127.0.0.1:8088",
+    apiKey: "",
+    lang: "auto",
+    speakProtagonist: false,
+    bindings: {}
+  };
+  var 可用音色池 = 内置14声型.slice();
+  var tts网关基址 = "";
+  var tts网关已探 = false;
+  var tts缓存 = new Map();
+  var tts在途 = new Map();
+  var tts音频元 = null, ttsCtx = null, ttsLowShelf = null, ttsHighShelf = null, ttsGain = null;
+  var tts当前BlobUrl = "", tts发声中 = false, tts播放序号 = 0, tts最近重播项 = null;
+  var tts面板已绑 = false;
+
+  function tts卡存储键() {
+    var id = String((作品标识 && 作品标识.作品id) || 工程名 || "galgame").trim();
+    return "eleckoi.gal.tts.card." + id;
+  }
+  function 载入TTS设置() {
+    try {
+      var 全局 = JSON.parse(localStorage.getItem("eleckoi.gal.tts.global") || "{}");
+      if (全局 && typeof 全局 === "object") {
+        if (全局.provider) 语音配置.provider = String(全局.provider);
+        if (全局.baseUrl) 语音配置.baseUrl = String(全局.baseUrl);
+        if (全局.apiKey !== undefined) 语音配置.apiKey = String(全局.apiKey);
+        if (全局.lang) 语音配置.lang = String(全局.lang);
+      }
+    } catch (e) {}
+    try {
+      var 本卡 = JSON.parse(localStorage.getItem(tts卡存储键()) || "{}");
+      if (本卡 && typeof 本卡 === "object") {
+        if (typeof 本卡.enabled === "boolean") 语音配置.enabled = 本卡.enabled;
+        if (typeof 本卡.speakProtagonist === "boolean") 语音配置.speakProtagonist = 本卡.speakProtagonist;
+        if (本卡.provider) 语音配置.provider = String(本卡.provider);
+        if (本卡.baseUrl) 语音配置.baseUrl = String(本卡.baseUrl);
+        if (本卡.lang) 语音配置.lang = String(本卡.lang);
+        if (本卡.bindings && typeof 本卡.bindings === "object") 语音配置.bindings = Object.assign({}, 本卡.bindings);
+      }
+    } catch (e2) {}
+  }
+  function 保存TTS设置() {
+    try {
+      localStorage.setItem("eleckoi.gal.tts.global", JSON.stringify({
+        provider: 语音配置.provider,
+        baseUrl: 语音配置.baseUrl,
+        apiKey: 语音配置.apiKey,
+        lang: 语音配置.lang
+      }));
+      localStorage.setItem(tts卡存储键(), JSON.stringify({
+        enabled: 语音配置.enabled,
+        provider: 语音配置.provider,
+        baseUrl: 语音配置.baseUrl,
+        lang: 语音配置.lang,
+        speakProtagonist: 语音配置.speakProtagonist,
+        bindings: 语音配置.bindings
+      }));
+    } catch (e) {}
+    更新TTS徽章();
+  }
+  function 更新TTS徽章() {
+    var b = $("f-tts-badge"), sv = $("set-tts-v");
+    if (b) {
+      b.textContent = 语音配置.enabled ? "已开启" : "未启用";
+      b.className = "f-tts-badge" + (语音配置.enabled ? " on" : "");
+    }
+    if (sv) sv.textContent = 语音配置.enabled ? "开" : "关";
+  }
+  async function 探测TTS网关() {
+    if (tts网关已探 && tts网关基址) return tts网关基址;
+    tts网关已探 = true;
+    var 候选 = [];
+    try {
+      if (location && /^https?:/i.test(location.origin)) 候选.push(location.origin + "/dsh-card-studio/tts");
+      if (document.referrer) {
+        var ro = new URL(document.referrer).origin;
+        if (ro && 候选.indexOf(ro + "/dsh-card-studio/tts") < 0) 候选.push(ro + "/dsh-card-studio/tts");
+      }
+    } catch (e) {}
+    候选.push("http://127.0.0.1:7317/api/tts");
+    for (var i = 0; i < 候选.length; i++) {
+      try {
+        var r = await fetch(候选[i] + "/pack", { signal: AbortSignal.timeout ? AbortSignal.timeout(900) : undefined });
+        if (r.ok) {
+          var j = await r.json();
+          if (j && j.ok && Array.isArray(j.voices) && j.voices.length) {
+            tts网关基址 = 候选[i];
+            return tts网关基址;
+          }
+        }
+      } catch (e2) {}
+    }
+    return "";
+  }
+  function 前端猜性别(名, 简述) {
+    var 文 = String(简述 || "") + " " + String(名 || "");
+    if (/(?:女主|少女|学妹|学姐|御姐|姐姐|妹妹|千金|女|她)/.test(文)) return "女";
+    if (/(?:男主|少年|学弟|学长|大叔|哥哥|弟弟|少爷|男|他)/.test(文)) return "男";
+    if (/[雪乃结衣一色小町静阳乃彩羽诗羽英梨梨惠璃月樱奈香织凛琴美纱绫瑶萱嫣婉柔娜莉]/.test(名)) return "女";
+    if (/[八幡隼人材木座义辉户塚刚龙雄太郎健司浩二哲也玄武杰强博轩辰]/.test(名)) return "男";
+    return "女";
+  }
+  function 前端配声型(名, gender, 简述, 已占) {
+    var 池 = 可用音色池.filter(function (v) { return v.gender === gender; });
+    if (!池.length) 池 = 内置14声型.filter(function (v) { return v.gender === gender; });
+    var 文 = String(简述 || "");
+    var 排 = 池.map(function (v, idx) {
+      var 分 = 0;
+      (v.tags || []).forEach(function (t) { if (文.indexOf(t) >= 0) 分 += 5; });
+      var h = 0;
+      for (var i = 0; i < 名.length; i++) h = ((h * 31) + 名.charCodeAt(i)) >>> 0;
+      分 += ((h + idx * 7) % 7) * 0.1;
+      return { v: v, 分: 分 };
+    }).sort(function (a, b) { return b.分 - a.分; });
+    var 选 = 排.find(function (x) { return !已占.has(x.v.id); }) || 排[0];
+    if (选 && 选.v) 已占.add(选.v.id);
+    return 选 ? 选.v : 内置14声型[0];
+  }
+  function 收集本卡角色表() {
+    var 表 = [], 见 = new Set();
+    var vc = (清单 && 清单.voiceCards) || {};
+    function 加(名) {
+      var s = String(名 || "").trim();
+      if (!s || s === "旁白" || s === "系统" || 见.has(s)) return;
+      见.add(s);
+      var 预 = vc[s] || {};
+      var gender = (预.gender === "男" || 预.gender === "女") ? 预.gender : 前端猜性别(s, 预.brief || "");
+      表.push({
+        name: s,
+        gender: gender,
+        brief: String(预.brief || "").trim(),
+        archetype: String(预.archetype || ""),
+        speed: Number(预.playback_speed) || 1.0,
+        eq: Number.isFinite(Number(预.clarity_eq)) ? Number(预.clarity_eq) : 0
+      });
+    }
+    Object.keys(vc).forEach(加);
+    ((图 && 图.关系) || []).forEach(function (r) { 加(r && r.人物); });
+    Object.keys((清单 && 清单.chars) || {}).forEach(加);
+    Object.keys(语音配置.bindings || {}).forEach(加);
+    return 表;
+  }
+  function 一键自动配音色(覆盖未锁) {
+    var 角色们 = 收集本卡角色表();
+    var 已占 = new Set();
+    角色们.forEach(function (c) {
+      var 现 = 语音配置.bindings[c.name];
+      if (现 && 现.locked) { 已占.add(现.voiceId); return; }
+      if (现 && !覆盖未锁 && 现.voiceId) { 已占.add(现.voiceId); return; }
+      var 选 = null;
+      if (c.archetype && 可用音色池.some(function (v) { return v.id === c.archetype; }) && !已占.has(c.archetype)) {
+        选 = 可用音色池.find(function (v) { return v.id === c.archetype; });
+        if (选) 已占.add(选.id);
+      }
+      if (!选) 选 = 前端配声型(c.name, c.gender, c.brief, 已占);
+      语音配置.bindings[c.name] = {
+        voiceId: 选.id,
+        gender: c.gender,
+        brief: c.brief,
+        speed: (现 && Number(现.speed)) || Number(选.speed || selectedSpeed(选)) || c.speed || 1.0,
+        eq: (现 && Number.isFinite(Number(现.eq))) ? Number(现.eq) : (Number.isFinite(Number(选.eq)) ? Number(选.eq) : c.eq),
+        locked: false
+      };
+    });
+    保存TTS设置();
+  }
+  function selectedSpeed(v) { return Number(v && (v.playback_speed || v.speed)) || 1.0; }
+
+  function 确保人物声线绑定(名) {
+    if (语音配置.bindings[名] && 语音配置.bindings[名].voiceId) return 语音配置.bindings[名];
+    var vc = ((清单 && 清单.voiceCards) || {})[名] || {};
+    var g = (vc.gender === "男" || vc.gender === "女") ? vc.gender : 前端猜性别(名, vc.brief || "");
+    var 已占 = new Set(Object.values(语音配置.bindings).map(function (b) { return b && b.voiceId; }).filter(Boolean));
+    var 选 = (vc.archetype && 可用音色池.find(function (v) { return v.id === vc.archetype; })) || 前端配声型(名, g, vc.brief || "", 已占);
+    语音配置.bindings[名] = {
+      voiceId: 选.id,
+      gender: g,
+      brief: vc.brief || "",
+      speed: Number(vc.playback_speed) || selectedSpeed(选) || 1.0,
+      eq: Number.isFinite(Number(vc.clarity_eq)) ? Number(vc.clarity_eq) : (Number(选.eq) || 0),
+      locked: false
+    };
+    return 语音配置.bindings[名];
+  }
+  function 是当前主角名(名) {
+    var s = String(名 || "").trim();
+    if (!s) return false;
+    var 姓名框 = $("f-name");
+    var 候选 = [变量 && 变量.姓名, 变量 && 变量.玩家身份, 变量 && 变量.扮演角色, 变量 && 变量.主角_名, 姓名框 && 姓名框.value];
+    for (var i = 0; i < 候选.length; i++) {
+      if (候选[i] && String(候选[i]).trim() === s) return true;
+    }
+    return false;
+  }
+
+  /* WebAudio 硬件保音高 + 双搁架滤波器（250Hz 低频厚度 + 3800Hz 高频清脆度） */
+  function 确保TTS音频图() {
+    if (!tts音频元) {
+      tts音频元 = new Audio();
+      tts音频元.crossOrigin = "anonymous";
+    }
+    if (!ttsCtx) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) {
+        try {
+          ttsCtx = new AC();
+          var src = ttsCtx.createMediaElementSource(tts音频元);
+          ttsLowShelf = ttsCtx.createBiquadFilter();
+          ttsLowShelf.type = "lowshelf";
+          ttsLowShelf.frequency.value = 250;
+          ttsHighShelf = ttsCtx.createBiquadFilter();
+          ttsHighShelf.type = "highshelf";
+          ttsHighShelf.frequency.value = 3800;
+          ttsGain = ttsCtx.createGain();
+          src.connect(ttsLowShelf);
+          ttsLowShelf.connect(ttsHighShelf);
+          ttsHighShelf.connect(ttsGain);
+          ttsGain.connect(ttsCtx.destination);
+        } catch (eAC) {
+          ttsCtx = null;
+        }
+      }
+    }
+    if (ttsCtx && ttsCtx.state === "suspended") {
+      ttsCtx.resume().catch(function () {});
+    }
+    同步实时语音增益();
+    return tts音频元;
+  }
+  function 同步实时语音增益() {
+    var vol = Math.max(0, Math.min(1, 频道音量("voice")));
+    if (ttsGain && ttsCtx) {
+      ttsGain.gain.value = vol;
+      if (tts音频元) tts音频元.volume = 1;
+    } else if (tts音频元) {
+      tts音频元.volume = vol;
+    }
+  }
+  function 应用实时声线滤波(bind) {
+    var eq = Math.max(-3, Math.min(3, Number(bind && bind.eq) || 0));
+    var spd = Math.max(0.88, Math.min(1.22, Number(bind && bind.speed) || 1.0));
+    if (ttsLowShelf && ttsHighShelf) {
+      ttsLowShelf.gain.value = -1.2 * eq;
+      ttsHighShelf.gain.value = 1.8 * eq;
+    }
+    if (tts音频元) {
+      try {
+        tts音频元.preservesPitch = true;
+        tts音频元.webkitPreservesPitch = true;
+        tts音频元.mozPreservesPitch = true;
+      } catch (e) {}
+      var 原生调速 = ["gptsovits", "siliconflow", "minimax", "volcengine", "elevenlabs", "openai_compat", "voicevox_local"].indexOf(语音配置.provider) >= 0;
+      tts音频元.playbackRate = 原生调速 ? 1.0 : spd;
+    }
+  }
+  function 语音正在发声() { return !!tts发声中; }
+  function 停止当前台词语音() {
+    tts播放序号++;
+    var 曾发声 = tts发声中;
+    tts发声中 = false;
+    if (tts音频元) {
+      try { tts音频元.pause(); tts音频元.currentTime = 0; } catch (e) {}
+    }
+    if (tts当前BlobUrl) {
+      try { URL.revokeObjectURL(tts当前BlobUrl); } catch (e2) {}
+      tts当前BlobUrl = "";
+    }
+    var vb = $("dlgvoice");
+    if (vb) vb.classList.remove("speaking");
+    if (曾发声) 调整页面场景音量();
+  }
+
+  function 清洗前端朗读文(文) {
+    var s = String(文 || "")
+      .replace(/<[^>]+>/g, "")
+      .replace(/（[^）]{1,24}）/g, "")
+      .replace(/\([^)]{1,24}\)/g, "")
+      .replace(/【[^】]{1,20}】/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (!/[\u4e00-\u9fff\u3040-\u30ffA-Za-z0-9]/.test(s)) return "";
+    return s.slice(0, 500);
+  }
+  async function 请求语音字节(名, 文, mood) {
+    var 净 = 清洗前端朗读文(文);
+    if (!净) return null;
+    var bind = 确保人物声线绑定(名);
+    var 键 = [语音配置.provider, 语音配置.baseUrl, 语音配置.lang, bind.voiceId, Number(bind.speed || 1).toFixed(2), mood || "", 净].join("|");
+    if (tts缓存.has(键)) return tts缓存.get(键);
+    if (tts在途.has(键)) return tts在途.get(键);
+
+    var 任务 = (async function () {
+      var 网关 = await 探测TTS网关();
+      var 载荷 = {
+        provider: 语音配置.provider,
+        baseUrl: 语音配置.baseUrl,
+        apiKey: 语音配置.apiKey,
+        who: 名,
+        text: 净,
+        mood: mood || "平静",
+        voiceId: bind.voiceId,
+        gender: bind.gender,
+        brief: bind.brief || "",
+        speed: Number(bind.speed) || 1.0,
+        lang: 语音配置.lang || "auto"
+      };
+      var r;
+      if (网关) {
+        r = await fetch(网关 + "/speech", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(载荷)
+        });
+      } else {
+        var 基 = String(语音配置.baseUrl || "http://127.0.0.1:8088").replace(/\/+$/, "");
+        var 直址 = 基.endsWith("/audio/speech") ? 基 : (基.endsWith("/v1") ? 基 + "/audio/speech" : 基 + "/v1/audio/speech");
+        var 头 = { "content-type": "application/json" };
+        if (语音配置.apiKey) 头.authorization = "Bearer " + 语音配置.apiKey;
+        r = await fetch(直址, {
+          method: "POST",
+          headers: 头,
+          body: JSON.stringify({ input: 净, model: "qwen3-tts-1.7b-custom", voice: bind.voiceId, mood: mood || "平静", speed: Number(bind.speed) || 1.0 })
+        });
+      }
+      if (!r || !r.ok) {
+        var 错文 = r ? (await r.text().catch(function () { return ""; })) : "无法连接语音服务";
+        throw new Error(错文.slice(0, 140) || ("HTTP " + (r && r.status)));
+      }
+      var buf = await r.arrayBuffer();
+      var 包 = { buf: buf, mime: r.headers.get("content-type") || "audio/mpeg" };
+      if (tts缓存.size >= 32) tts缓存.delete(tts缓存.keys().next().value);
+      tts缓存.set(键, 包);
+      return 包;
+    })().finally(function () {
+      tts在途.delete(键);
+    });
+    tts在途.set(键, 任务);
+    return 任务;
+  }
+
+  async function 播放合成语音(名, 文, mood, 静默失败) {
+    停止当前台词语音();
+    var 本次号 = ++tts播放序号;
+    var bind = 确保人物声线绑定(名);
+    try {
+      var 包 = await 请求语音字节(名, 文, mood);
+      if (!包 || 本次号 !== tts播放序号) return;
+      var 音 = 确保TTS音频图();
+      应用实时声线滤波(bind);
+      tts当前BlobUrl = URL.createObjectURL(new Blob([包.buf], { type: 包.mime }));
+      音.src = tts当前BlobUrl;
+      tts发声中 = true;
+      var vb = $("dlgvoice");
+      if (vb) { vb.classList.remove("hide"); vb.classList.add("speaking"); }
+      调整页面场景音量();
+      音.onended = function () {
+        if (本次号 !== tts播放序号) return;
+        tts发声中 = false;
+        if (vb) vb.classList.remove("speaking");
+        调整页面场景音量();
+        排自动();
+      };
+      音.onerror = function () {
+        if (本次号 !== tts播放序号) return;
+        tts发声中 = false;
+        if (vb) vb.classList.remove("speaking");
+        调整页面场景音量();
+      };
+      await 音.play();
+    } catch (err) {
+      tts发声中 = false;
+      调整页面场景音量();
+      if (!静默失败) throw err;
+    }
+  }
+
+  function 触发台词语音(行, 当前行队, 下标) {
+    停止当前台词语音();
+    var vb = $("dlgvoice");
+    if (!行 || 行.种 !== "say") {
+      tts最近重播项 = null;
+      if (vb) vb.className = "dlgvoice hide";
+      return;
+    }
+    /* Phase 1：静态预置配音优先 */
+    var 静态键 = 行.voice || "";
+    if (静态键 && 清单 && 清单.audio && 清单.audio.voice && 清单.audio.voice[静态键]) {
+      var 静态路 = 素材路("audio", "voice:" + 静态键);
+      if (静态路) {
+        var 音 = 确保TTS音频图();
+        tts音频元.playbackRate = 1.0;
+        if (ttsLowShelf && ttsHighShelf) { ttsLowShelf.gain.value = 0; ttsHighShelf.gain.value = 0; }
+        音.src = 静态路;
+        tts发声中 = true;
+        调整页面场景音量();
+        音.onended = function () { tts发声中 = false; 调整页面场景音量(); 排自动(); };
+        音.play().catch(function () { tts发声中 = false; 调整页面场景音量(); });
+        return;
+      }
+    }
+    if (!语音配置.enabled || Number(设置.音量语音) <= 0) {
+      if (vb) vb.className = "dlgvoice hide";
+      return;
+    }
+    var 谁 = 行.玩家代言 ? 玩家署名() : 归一玩家署名(行.who);
+    if (!谁) { if (vb) vb.className = "dlgvoice hide"; return; }
+    var 是主角 = !!(行.玩家代言 || 是当前主角名(谁));
+    if (是主角 && !语音配置.speakProtagonist) {
+      tts最近重播项 = null;
+      if (vb) vb.className = "dlgvoice hide";
+      return;
+    }
+    tts最近重播项 = { who: 谁, text: 行.文, mood: 行.mood || "平静" };
+    if (vb) vb.className = "dlgvoice";
+    播放合成语音(谁, 行.文, 行.mood || "平静", true);
+
+    /* 静默预取接下来 2 句对白，点击下一句时 0 延迟瞬发 */
+    if (Array.isArray(当前行队)) {
+      var 预取数 = 0;
+      for (var i = 下标; i < 当前行队.length && 预取数 < 2; i++) {
+        var 下行 = 当前行队[i];
+        if (!下行 || 下行.种 !== "say") continue;
+        var 下谁 = 下行.玩家代言 ? 玩家署名() : 归一玩家署名(下行.who);
+        if (!下谁 || ((下行.玩家代言 || 是当前主角名(下谁)) && !语音配置.speakProtagonist)) continue;
+        预取数++;
+        请求语音字节(下谁, 下行.文, 下行.mood || "平静").catch(function () {});
+      }
+    }
+  }
+
+  function 渲染角色声线列表() {
+    var 容器 = $("f-tts-char-list"), 摘 = $("f-tts-chars-sum");
+    if (!容器) return;
+    var 角色们 = 收集本卡角色表();
+    if (摘) 摘.textContent = "展开角色声线微调（共 " + 角色们.length + " 位角色 · 男女严格分池 · 锁定后实时调语速与清脆度）";
+    容器.textContent = "";
+    角色们.forEach(function (c) {
+      var bind = 确保人物声线绑定(c.name);
+      var 卡 = document.createElement("div");
+      卡.className = "f-tts-char";
+
+      var 头 = document.createElement("div");
+      头.className = "f-tts-char-head";
+      var 名标 = document.createElement("strong");
+      名标.textContent = c.name;
+      var 性标 = document.createElement("span");
+      性标.className = "f-tts-gender " + (bind.gender === "男" ? "m" : "f");
+      性标.textContent = bind.gender;
+      头.appendChild(名标);
+      头.appendChild(性标);
+      if (c.brief) {
+        var 简 = document.createElement("span");
+        简.className = "f-tts-brief";
+        简.textContent = c.brief;
+        头.appendChild(简);
+      }
+      卡.appendChild(头);
+
+      var 选行 = document.createElement("div");
+      选行.className = "f-tts-inline";
+      var 下拉 = document.createElement("select");
+      下拉.disabled = !!bind.locked;
+      var 同性池 = 可用音色池.filter(function (v) { return v.gender === bind.gender; });
+      var 异性池 = 可用音色池.filter(function (v) { return v.gender !== bind.gender; });
+      同性池.concat(异性池).forEach(function (v) {
+        var opt = document.createElement("option");
+        opt.value = v.id;
+        opt.textContent = (v.gender === bind.gender ? "★ " : "") + v.name + (v.tags && v.tags.length ? (" · " + v.tags.slice(0, 3).join("/")) : "");
+        if (v.id === bind.voiceId) opt.selected = true;
+        下拉.appendChild(opt);
+      });
+      下拉.onchange = function () {
+        bind.voiceId = 下拉.value;
+        保存TTS设置();
+      };
+
+      var 换钮 = document.createElement("button");
+      换钮.type = "button";
+      换钮.className = "f-tts-btn";
+      换钮.textContent = "🎲 换声优";
+      换钮.disabled = !!bind.locked;
+      换钮.onclick = function () {
+        if (!同性池.length) return;
+        var curIdx = 同性池.findIndex(function (v) { return v.id === bind.voiceId; });
+        var next = 同性池[(curIdx + 1) % 同性池.length];
+        bind.voiceId = next.id;
+        下拉.value = next.id;
+        保存TTS设置();
+      };
+
+      var 试钮 = document.createElement("button");
+      试钮.type = "button";
+      试钮.className = "f-tts-btn";
+      试钮.textContent = "▶ 试听";
+      试钮.onclick = async function () {
+        var 样 = (内置14声型.find(function (v) { return v.id === bind.voiceId; }) || {}).sample || ("你好，我是" + c.name + "，请多指教。");
+        var 状 = $("f-tts-status");
+        if (状) 状.textContent = "正在试听「" + c.name + "」…";
+        try {
+          await 播放合成语音(c.name, 样, "平静", false);
+          if (状) 状.textContent = "✓ 「" + c.name + "」试听成功";
+        } catch (e) {
+          /* 若尚未启动 TTS 后端，尝试回退试听插件内置种子 MP3 */
+          var 网关 = await 探测TTS网关();
+          if (网关 && /^[FM]0[1-8]_/.test(bind.voiceId)) {
+            try {
+              var 音 = 确保TTS音频图();
+              应用实时声线滤波(bind);
+              音.src = 网关.indexOf("/dsh-card-studio/tts") >= 0
+                ? (网关 + "/seed?id=" + encodeURIComponent(bind.voiceId))
+                : (网关.replace(/\/api\/tts$/, "") + "/内置语音包/mp3/" + encodeURIComponent(bind.voiceId) + ".mp3");
+              await 音.play();
+              if (状) 状.textContent = "♪ 已播放内置声型母带预览（启动语音引擎后即可实时朗读任意台词）";
+              return;
+            } catch (eSeed) {}
+          }
+          if (状) 状.textContent = "✗ 试听失败：" + String((e && e.message) || e);
+        }
+      };
+
+      var 锁钮 = document.createElement("button");
+      锁钮.type = "button";
+      锁钮.className = "f-tts-btn" + (bind.locked ? " pri" : "");
+      锁钮.textContent = bind.locked ? "🔒 已锁声优" : "🔓 锁定声优";
+      锁钮.onclick = function () {
+        bind.locked = !bind.locked;
+        保存TTS设置();
+        渲染角色声线列表();
+      };
+
+      选行.appendChild(下拉);
+      选行.appendChild(换钮);
+      选行.appendChild(试钮);
+      选行.appendChild(锁钮);
+      卡.appendChild(选行);
+
+      /* 第二区：锁定后实时 WebAudio 调音滑块（不换声优！） */
+      var 滑区 = document.createElement("div");
+      滑区.className = "f-tts-sliders";
+
+      var 速行 = document.createElement("label");
+      速行.className = "f-tts-srow";
+      var 速字 = document.createElement("span");
+      速字.textContent = "语速 " + Number(bind.speed || 1).toFixed(2) + "x";
+      var 速滑 = document.createElement("input");
+      速滑.type = "range"; 速滑.min = "0.90"; 速滑.max = "1.20"; 速滑.step = "0.02";
+      速滑.value = String(Number(bind.speed || 1));
+      速滑.oninput = function () {
+        bind.speed = Number(速滑.value);
+        速字.textContent = "语速 " + bind.speed.toFixed(2) + "x";
+        应用实时声线滤波(bind);
+        保存TTS设置();
+      };
+      速行.appendChild(速字); 速行.appendChild(速滑);
+
+      var 清行 = document.createElement("label");
+      清行.className = "f-tts-srow";
+      var 清字 = document.createElement("span");
+      var 格式化EQ = function (v) { return v > 0 ? ("清脆 +" + v) : (v < 0 ? ("柔和 " + v) : "标准 0"); };
+      清字.textContent = 格式化EQ(Number(bind.eq || 0));
+      var 清滑 = document.createElement("input");
+      清滑.type = "range"; 清滑.min = "-3"; 清滑.max = "3"; 清滑.step = "1";
+      清滑.value = String(Number(bind.eq || 0));
+      清滑.oninput = function () {
+        bind.eq = Number(清滑.value);
+        清字.textContent = 格式化EQ(bind.eq);
+        应用实时声线滤波(bind);
+        保存TTS设置();
+      };
+      清行.appendChild(清字); 清行.appendChild(清滑);
+
+      滑区.appendChild(速行);
+      滑区.appendChild(清行);
+      卡.appendChild(滑区);
+      容器.appendChild(卡);
+    });
+  }
+
+  function 初始化语音配置面板(进弹窗) {
+    载入TTS设置();
+    var 面板 = $("f-tts-panel"), 开场盒 = $("f-tts-box"), 弹窗体 = $("ttsmodal-body");
+    if (面板) {
+      if (进弹窗 && 弹窗体 && 面板.parentNode !== 弹窗体) 弹窗体.appendChild(面板);
+      else if (!进弹窗 && 开场盒 && 面板.parentNode !== 开场盒) 开场盒.appendChild(面板);
+    }
+    if ($("f-tts-enable")) $("f-tts-enable").checked = !!语音配置.enabled;
+    if ($("f-tts-provider")) $("f-tts-provider").value = 语音配置.provider || "qwen_local";
+    if ($("f-tts-url")) $("f-tts-url").value = 语音配置.baseUrl || 平台默认地址表[语音配置.provider] || "http://127.0.0.1:8088";
+    if ($("f-tts-key")) $("f-tts-key").value = 语音配置.apiKey || "";
+    if ($("f-tts-lang")) $("f-tts-lang").value = 语音配置.lang || "auto";
+    if ($("f-tts-protag")) $("f-tts-protag").checked = !!语音配置.speakProtagonist;
+    一键自动配音色(false);
+    渲染角色声线列表();
+    更新TTS徽章();
+
+    if (tts面板已绑) return;
+    tts面板已绑 = true;
+    var vb = $("dlgvoice");
+    if (vb) {
+      vb.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        if (tts最近重播项) 播放合成语音(tts最近重播项.who, tts最近重播项.text, tts最近重播项.mood, true);
+      });
+    }
+    if ($("set-tts-open")) {
+      $("set-tts-open").addEventListener("click", function () {
+        初始化语音配置面板(true);
+        if ($("ttsmodal")) $("ttsmodal").className = "";
+      });
+    }
+    if ($("ttsmodal-close")) {
+      $("ttsmodal-close").addEventListener("click", function () {
+        if ($("ttsmodal")) $("ttsmodal").className = "hide";
+        if ($("f-tts-panel") && $("f-tts-box")) $("f-tts-box").appendChild($("f-tts-panel"));
+      });
+    }
+    if ($("f-tts-enable")) {
+      $("f-tts-enable").onchange = function () {
+        语音配置.enabled = !!this.checked;
+        if (!语音配置.enabled) 停止当前台词语音();
+        保存TTS设置();
+      };
+    }
+    if ($("f-tts-provider")) {
+      $("f-tts-provider").onchange = function () {
+        语音配置.provider = this.value;
+        语音配置.baseUrl = 平台默认地址表[this.value] || "";
+        if ($("f-tts-url")) $("f-tts-url").value = 语音配置.baseUrl;
+        保存TTS设置();
+      };
+    }
+    if ($("f-tts-url")) {
+      $("f-tts-url").onchange = function () { 语音配置.baseUrl = this.value.trim(); 保存TTS设置(); };
+    }
+    if ($("f-tts-key")) {
+      $("f-tts-key").onchange = function () { 语音配置.apiKey = this.value.trim(); 保存TTS设置(); };
+    }
+    if ($("f-tts-lang")) {
+      $("f-tts-lang").onchange = function () { 语音配置.lang = this.value; 保存TTS设置(); };
+    }
+    if ($("f-tts-protag")) {
+      $("f-tts-protag").onchange = function () { 语音配置.speakProtagonist = !!this.checked; 保存TTS设置(); };
+    }
+    if ($("f-tts-help-btn")) {
+      $("f-tts-help-btn").onclick = function () {
+        var pop = $("f-tts-help-pop");
+        if (pop) pop.classList.toggle("hide");
+      };
+    }
+    if ($("f-tts-auto-cast")) {
+      $("f-tts-auto-cast").onclick = function () {
+        一键自动配音色(true);
+        渲染角色声线列表();
+        if ($("f-tts-status")) $("f-tts-status").textContent = "✓ 已按角色性别与人设标签完成防撞车音色分配（已锁定角色保持不变）";
+      };
+    }
+    if ($("f-tts-scan")) {
+      $("f-tts-scan").onclick = async function () {
+        var 状 = $("f-tts-status");
+        if (状) 状.textContent = "正在扫描本机已启动的开源语音引擎…";
+        var 网关 = await 探测TTS网关();
+        if (网关) {
+          try {
+            var r = await fetch(网关 + "/scan-local");
+            var j = await r.json();
+            if (j && j.recommended) {
+              语音配置.provider = j.recommended.provider;
+              语音配置.baseUrl = j.recommended.baseUrl;
+              语音配置.enabled = true;
+              if ($("f-tts-enable")) $("f-tts-enable").checked = true;
+              if ($("f-tts-provider")) $("f-tts-provider").value = 语音配置.provider;
+              if ($("f-tts-url")) $("f-tts-url").value = 语音配置.baseUrl;
+              保存TTS设置();
+              if (状) 状.textContent = "✓ 已自动连上本机 " + j.recommended.name + "（" + j.recommended.detail + "）并开启配音！";
+              return;
+            }
+            if (状) 状.textContent = "本机暂未检测到运行中的 8088/9880/8080/50021 语音服务，可先启动本地引擎或切换云端 API。";
+            return;
+          } catch (e) {}
+        }
+        try {
+          var r2 = await fetch("http://127.0.0.1:8088/health", { signal: AbortSignal.timeout ? AbortSignal.timeout(900) : undefined });
+          if (r2.ok) {
+            语音配置.provider = "qwen_local";
+            语音配置.baseUrl = "http://127.0.0.1:8088";
+            语音配置.enabled = true;
+            if ($("f-tts-enable")) $("f-tts-enable").checked = true;
+            if ($("f-tts-provider")) $("f-tts-provider").value = "qwen_local";
+            if ($("f-tts-url")) $("f-tts-url").value = "http://127.0.0.1:8088";
+            保存TTS设置();
+            if (状) 状.textContent = "✓ 已直连本机 Qwen3-TTS (8088) 并开启配音！";
+            return;
+          }
+        } catch (e2) {}
+        if (状) 状.textContent = "未检测到已启动的本机语音服务（8088/9880），可先启动或改选云端平台。";
+      };
+    }
+    if ($("f-tts-fetch")) {
+      $("f-tts-fetch").onclick = async function () {
+        var 状 = $("f-tts-status");
+        if (状) 状.textContent = "正在拉取音色列表…";
+        var 网关 = await 探测TTS网关();
+        if (网关) {
+          try {
+            var r = await fetch(网关 + "/voices", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ provider: 语音配置.provider, baseUrl: 语音配置.baseUrl, apiKey: 语音配置.apiKey })
+            });
+            var j = await r.json();
+            if (j && Array.isArray(j.voices) && j.voices.length) {
+              可用音色池 = j.voices.map(function (v) {
+                var 内 = 内置14声型.find(function (b) { return b.id === v.id; });
+                return Object.assign({}, 内 || {}, v);
+              });
+              渲染角色声线列表();
+              if (状) 状.textContent = "✓ 已加载 " + 可用音色池.length + " 种音色";
+              return;
+            }
+          } catch (e) {}
+        }
+        可用音色池 = 内置14声型.slice();
+        渲染角色声线列表();
+        if (状) 状.textContent = "已加载内置 14 种二次元通用声型";
+      };
+    }
+    if ($("f-tts-test")) {
+      $("f-tts-test").onclick = async function () {
+        语音配置.baseUrl = ($("f-tts-url") && $("f-tts-url").value.trim()) || 语音配置.baseUrl;
+        语音配置.apiKey = ($("f-tts-key") && $("f-tts-key").value.trim()) || 语音配置.apiKey;
+        保存TTS设置();
+        var 状 = $("f-tts-status");
+        if (状) 状.textContent = "正在测试语音合成连接…";
+        var 首角 = 收集本卡角色表()[0] || { name: "试音角色" };
+        try {
+          await 播放合成语音(首角.name, "你好，角色语音连接测试成功，祝你旅途愉快。", "微笑", false);
+          语音配置.enabled = true;
+          if ($("f-tts-enable")) $("f-tts-enable").checked = true;
+          保存TTS设置();
+          if (状) 状.textContent = "✓ 语音合成发声正常，已自动开启角色配音！";
+        } catch (e) {
+          if (状) 状.textContent = "✗ 连接失败：" + String((e && e.message) || e);
+        }
+      };
+    }
+  }
   $("set-skipread").addEventListener("change", function () { 设置.跳过已读 = !!this.checked; 存设置(); 同步设置面板(); });
   $("set-logmax").addEventListener("input", function () {
     设置.回看条数 = Number(this.value); 归一设置(); 存设置(); 同步设置面板();

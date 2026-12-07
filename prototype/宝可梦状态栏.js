@@ -262,6 +262,7 @@
     h += '<div class="pkp-main">';
     h += '<div class="pkp-hd">';
     h += '<b class="pkp-nm">' + (名 ? 转义(名) : '—') + '</b>';
+    if (o.闪光 === true) h += '<span class="pkp-shiny" title="异色（闪光）宝可梦" style="color:#d97706;font-weight:700;font-size:.82em;margin-left:4px">✨闪光</span>';
     if (文(o.等级)) h += '<span class="pkp-lv">Lv.' + 转义(o.等级) + '</span>';
     if (文(o.训练家级)) h += '<span class="pkp-meta">训练家 ' + 转义(o.训练家级) + '</span>';
     h += '</div>';

@@ -1,0 +1,939 @@
+/* ============================================================
+   lib-tts-gateway.mjs · 二次元角色语音（TTS）本机代理网关与多平台适配器
+   ------------------------------------------------------------
+   设计铁律（对齐 4070S 实机盲测与零 Token 架构）：
+     1. 零常驻/单轮 LLM Token：仅消费前端已有的 <say who="角色" mood="心情"> 与
+        assets/manifest.json 的 voiceCards，绝不污染设定库与输出协议。
+     2. 旁白 <narrate> 永不朗读；主角/玩家台词默认关闭（独立开关）。
+     3. 内置 14 种二次元通用种子声线（F01~F08 女声 8 种 + M01~M06 男声 6 种，
+        Apache-2.0 零版权隐患，MP3 仅 1.11 MB）：
+          · 对克隆型引擎（Qwen3-TTS Base / GPT-SoVITS / Fish Speech / Fish Audio）
+            直接喂入种子音频 + ref_text 实现零样本固定音色；
+          · 对预设型云端 API（硅基流动 / 阿里百炼 / 火山豆包 / MiniMax / OpenAI 等）
+            自动按性别与声型标签映射到最贴合的高表现力预设音色，亦支持手填音色 ID。
+     4. 价格提示表显式标注「参考时间：2026-12，具体以各平台官网实时价目为准」。
+   ============================================================ */
+
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { networkInterfaces } from 'node:os'
+import { basename, extname, join, resolve } from 'node:path'
+
+export const TTS_PRICE_STAMP = '参考时间：2026-12，具体以各平台官网实时价目为准'
+
+export const TTS_PROVIDERS = [
+  {
+    id: 'qwen_local',
+    name: 'PC本地 Qwen3-TTS 1.7B（推荐·零成本）',
+    group: 'local',
+    defaultUrl: 'http://127.0.0.1:8088',
+    needsKey: false,
+    supportsCloneSeed: true,
+    supportsNativeSpeed: false,
+    priceRef: '¥0（本机显卡推理，8G+ 显存流畅，内置 14 种二次元声线即开即用）',
+    freeQuota: '完全免费开源（Apache-2.0）',
+    pros: '音色最稳、无网可用、零延迟隐患、中/日/英三语原生支持',
+  },
+  {
+    id: 'gptsovits',
+    name: 'PC本地 GPT-SoVITS（9880·零成本）',
+    group: 'local',
+    defaultUrl: 'http://127.0.0.1:9880',
+    needsKey: false,
+    supportsCloneSeed: true,
+    supportsNativeSpeed: true,
+    priceRef: '¥0（本机显卡推理，支持内置 14 声线零样本参考音频直喂）',
+    freeQuota: '完全免费开源',
+    pros: '二次元社区最普及、支持原生语速调节与自定义角色模型包',
+  },
+  {
+    id: 'fish_local',
+    name: 'PC本地 Fish Speech / OpenAudio（8080·零成本）',
+    group: 'local',
+    defaultUrl: 'http://127.0.0.1:8080',
+    needsKey: false,
+    supportsCloneSeed: true,
+    supportsNativeSpeed: false,
+    priceRef: '¥0（本机显卡推理，支持内置 14 声线内联克隆）',
+    freeQuota: '完全免费开源',
+    pros: '呼吸停顿自然、跨语种克隆表现强',
+  },
+  {
+    id: 'indextts_local',
+    name: 'PC本地 IndexTTS / CosyVoice（9881·零成本）',
+    group: 'local',
+    defaultUrl: 'http://127.0.0.1:9881',
+    needsKey: false,
+    supportsCloneSeed: false,
+    supportsNativeSpeed: true,
+    priceRef: '¥0（本机 OpenAI 兼容语音服务端点）',
+    freeQuota: '完全免费开源',
+    pros: '兼容一切暴露 /v1/audio/speech 的本地整合包',
+  },
+  {
+    id: 'voicevox_local',
+    name: 'PC本地 VOICEVOX 日语引擎（50021·零成本）',
+    group: 'local',
+    defaultUrl: 'http://127.0.0.1:50021',
+    needsKey: false,
+    supportsCloneSeed: false,
+    supportsNativeSpeed: true,
+    priceRef: '¥0（本机 CPU/GPU 均可跑，纯正日式 Galgame 声库）',
+    freeQuota: '完全免费',
+    pros: '纯正日系声优库，配合「中字日配」体验极佳',
+  },
+  {
+    id: 'siliconflow',
+    name: '硅基流动 SiliconFlow（CosyVoice2·高性价比）',
+    group: 'cloud',
+    defaultUrl: 'https://api.siliconflow.cn/v1',
+    needsKey: true,
+    supportsCloneSeed: false,
+    supportsNativeSpeed: true,
+    priceRef: '约 ¥35~50 / 百万字符（折合每万字约 ¥0.35~0.50）',
+    freeQuota: '新注册账号通常赠送体验金',
+    pros: '国内直连快、单价低、OpenAI 标准接口兼容性好',
+  },
+  {
+    id: 'bailian',
+    name: '阿里云百炼（Qwen3-TTS / CosyVoice）',
+    group: 'cloud',
+    defaultUrl: 'https://dashscope.aliyuncs.com/api/v1',
+    needsKey: true,
+    supportsCloneSeed: false,
+    supportsNativeSpeed: false,
+    priceRef: '约 ¥15~45 / 百万字符（qwen3-tts-flash 按量极省）',
+    freeQuota: '百炼新开通用户含免费调用额度',
+    pros: '官方 Qwen3-TTS 云端版，免显卡即可获得同源高自然度人声',
+  },
+  {
+    id: 'fish_cloud',
+    name: 'Fish Audio 云端（海量二次元声线 + 零样本克隆）',
+    group: 'cloud',
+    defaultUrl: 'https://api.fish.audio/v1',
+    needsKey: true,
+    supportsCloneSeed: true,
+    supportsNativeSpeed: true,
+    priceRef: '约 $15 / 百万 UTF-8 字节（折合每万中文字约 ¥1.1）',
+    freeQuota: '注册含免费体验额度',
+    pros: '直接支持内置 14 种二次元种子音频免上传克隆，也可填社区声线 ID',
+  },
+  {
+    id: 'minimax',
+    name: 'MiniMax 海螺语音（speech-02-turbo / hd）',
+    group: 'cloud',
+    defaultUrl: 'https://api.minimax.chat/v1/t2a_v2',
+    needsKey: true,
+    supportsCloneSeed: false,
+    supportsNativeSpeed: true,
+    priceRef: 'turbo 约 ¥20 / 万字，hd 约 ¥35 / 万字（资源包更低）',
+    freeQuota: '开放平台新号含体验金',
+    pros: '中文二次元少女/少年/御姐情绪张力极强，原生支持情绪枚举',
+  },
+  {
+    id: 'volcengine',
+    name: '火山引擎·豆包语音（Seed-TTS）',
+    group: 'cloud',
+    defaultUrl: 'https://openspeech.bytedance.com/api/v1/tts',
+    needsKey: true,
+    keyHint: '格式：appid|access_token',
+    supportsCloneSeed: false,
+    supportsNativeSpeed: true,
+    priceRef: '大模型音色约 ¥30~50 / 万字（首购流量包大幅优惠）',
+    freeQuota: '控制台开通赠送免费试用额度',
+    pros: '抑扬顿挫与活人感顶尖，适合日常口语对白',
+  },
+  {
+    id: 'elevenlabs',
+    name: 'ElevenLabs（跨语种高表现力）',
+    group: 'cloud',
+    defaultUrl: 'https://api.elevenlabs.io/v1',
+    needsKey: true,
+    supportsCloneSeed: false,
+    supportsNativeSpeed: true,
+    priceRef: '订阅制 $5~$22/月（折合约 $100~$160 / 百万字符，单价偏高）',
+    freeQuota: '免费档每月约 1 万字符',
+    pros: '英/日/中跨语种电影级气息，适合预算充足的精品体验',
+  },
+  {
+    id: 'openai_compat',
+    name: 'OpenAI 兼容接口（gpt-4o-mini-tts / 各类中转站）',
+    group: 'cloud',
+    defaultUrl: 'https://api.openai.com/v1',
+    needsKey: true,
+    supportsCloneSeed: false,
+    supportsNativeSpeed: true,
+    priceRef: '官方 gpt-4o-mini-tts 约 $15 / 百万字符（中转站依渠道计费）',
+    freeQuota: '视所接入中转站而定',
+    pros: '与聊天模型共用同一中转 Key，支持语气指令（instructions）',
+  },
+]
+
+const MOOD_INSTRUCT_ZH = {
+  平静: '用平稳自然、不急不缓的语气说',
+  思考: '略带思索和轻停顿，声音微沉地说',
+  坚定: '吐字笃定有力、干脆利落地说',
+  微笑: '带着轻微笑意，语气温和放松地说',
+  幸福: '用轻柔温暖、满含笑意的语气说',
+  干劲: '用明亮有精神、充满干劲的语气说',
+  生气: '带着明显怒意和压迫感、重音分明地说',
+  惊讶: '带着意外和惊讶，语调微微上扬地说',
+  难过: '放轻放慢声音，带着低落难过的语气说',
+  哭泣: '声音微微发颤哽咽、语速放慢地说',
+  担忧: '用温柔关切、略带紧张担忧的语气说',
+  害羞: '声音放轻，带着不好意思和轻微停顿地说',
+}
+
+const MOOD_TO_MINIMAX = {
+  平静: 'calm', 思考: 'calm', 坚定: 'calm',
+  微笑: 'happy', 幸福: 'happy', 干劲: 'happy', 害羞: 'happy',
+  生气: 'angry', 惊讶: 'surprised',
+  难过: 'sad', 哭泣: 'sad', 担忧: 'fearful',
+}
+
+/* 14 种二次元通用声型 → 各预设型云平台音色映射表（严格男女隔离） */
+const PRESET_VOICE_MAP = {
+  qwen_custom: {
+    F01_cool_girl: 'Vivian',
+    F02_natural_warm_girl: 'Serena',
+    F03_playful_junior: 'Ono_Anna',
+    F04_crisp_sister: 'Ono_Anna',
+    F05_mature_oneesan: 'Vivian',
+    F06_elegant_elder_sister: 'Sohee',
+    F07_cool_husky_girl: 'Vivian',
+    F08_gentle_healer: 'Serena',
+    M01_dry_cynical_boy: 'Dylan',
+    M02_sunny_youth: 'Aiden',
+    M03_cool_elegant_boy: 'Ryan',
+    M04_energetic_hotblood: 'Eric',
+    M05_steady_mentor: 'Uncle_Fu',
+    M06_gentle_senior: 'Dylan',
+  },
+  siliconflow: {
+    F01_cool_girl: 'FunAudioLLM/CosyVoice2-0.5B:claire',
+    F02_natural_warm_girl: 'FunAudioLLM/CosyVoice2-0.5B:anna',
+    F03_playful_junior: 'FunAudioLLM/CosyVoice2-0.5B:bella',
+    F04_crisp_sister: 'FunAudioLLM/CosyVoice2-0.5B:bella',
+    F05_mature_oneesan: 'FunAudioLLM/CosyVoice2-0.5B:diana',
+    F06_elegant_elder_sister: 'FunAudioLLM/CosyVoice2-0.5B:claire',
+    F07_cool_husky_girl: 'FunAudioLLM/CosyVoice2-0.5B:diana',
+    F08_gentle_healer: 'FunAudioLLM/CosyVoice2-0.5B:anna',
+    M01_dry_cynical_boy: 'FunAudioLLM/CosyVoice2-0.5B:alex',
+    M02_sunny_youth: 'FunAudioLLM/CosyVoice2-0.5B:david',
+    M03_cool_elegant_boy: 'FunAudioLLM/CosyVoice2-0.5B:charles',
+    M04_energetic_hotblood: 'FunAudioLLM/CosyVoice2-0.5B:david',
+    M05_steady_mentor: 'FunAudioLLM/CosyVoice2-0.5B:benjamin',
+    M06_gentle_senior: 'FunAudioLLM/CosyVoice2-0.5B:charles',
+  },
+  bailian: {
+    F01_cool_girl: 'Chelsie',
+    F02_natural_warm_girl: 'Cherry',
+    F03_playful_junior: 'Cherry',
+    F04_crisp_sister: 'Cherry',
+    F05_mature_oneesan: 'Chelsie',
+    F06_elegant_elder_sister: 'Serena',
+    F07_cool_husky_girl: 'Chelsie',
+    F08_gentle_healer: 'Serena',
+    M01_dry_cynical_boy: 'Ethan',
+    M02_sunny_youth: 'Ethan',
+    M03_cool_elegant_boy: 'Ethan',
+    M04_energetic_hotblood: 'Ethan',
+    M05_steady_mentor: 'Ethan',
+    M06_gentle_senior: 'Ethan',
+  },
+  minimax: {
+    F01_cool_girl: 'female-yujie',
+    F02_natural_warm_girl: 'female-shaonv',
+    F03_playful_junior: 'female-tianmei',
+    F04_crisp_sister: 'female-shaonv',
+    F05_mature_oneesan: 'female-chengshu',
+    F06_elegant_elder_sister: 'female-yujie',
+    F07_cool_husky_girl: 'female-chengshu',
+    F08_gentle_healer: 'female-tianmei-jingpin',
+    M01_dry_cynical_boy: 'male-qn-qingse',
+    M02_sunny_youth: 'male-qn-daxuesheng',
+    M03_cool_elegant_boy: 'male-qn-jingying',
+    M04_energetic_hotblood: 'male-qn-daxuesheng',
+    M05_steady_mentor: 'male-qn-badao',
+    M06_gentle_senior: 'male-qn-jingying',
+  },
+  volcengine: {
+    F01_cool_girl: 'BV001_streaming',
+    F02_natural_warm_girl: 'BV406_streaming',
+    F03_playful_junior: 'BV421_streaming',
+    F04_crisp_sister: 'BV051_streaming',
+    F05_mature_oneesan: 'BV034_streaming',
+    F06_elegant_elder_sister: 'BV001_streaming',
+    F07_cool_husky_girl: 'BV034_streaming',
+    F08_gentle_healer: 'BV406_streaming',
+    M01_dry_cynical_boy: 'BV002_streaming',
+    M02_sunny_youth: 'BV419_streaming',
+    M03_cool_elegant_boy: 'BV119_streaming',
+    M04_energetic_hotblood: 'BV419_streaming',
+    M05_steady_mentor: 'BV102_streaming',
+    M06_gentle_senior: 'BV119_streaming',
+  },
+  elevenlabs: {
+    F01_cool_girl: 'EXAVITQu4vr4xnSDxMaL',
+    F02_natural_warm_girl: 'Xb7hH8MSUJpSbSDYk0k2',
+    F03_playful_junior: 'cgSgspJ2msm6clMCkdW9',
+    F04_crisp_sister: 'cgSgspJ2msm6clMCkdW9',
+    F05_mature_oneesan: '21m00Tcm4TlvDq8ikWAM',
+    F06_elegant_elder_sister: 'FGY2WhTYpPnrIDTdsKH5',
+    F07_cool_husky_girl: '21m00Tcm4TlvDq8ikWAM',
+    F08_gentle_healer: 'Xb7hH8MSUJpSbSDYk0k2',
+    M01_dry_cynical_boy: 'TX3LPaxmHKxFdv7VOQHJ',
+    M02_sunny_youth: 'IKne3meq5aSn9XLyUdCD',
+    M03_cool_elegant_boy: 'JBFqnCBsd6RMkjVDRZzb',
+    M04_energetic_hotblood: 'N2lVS1w4EtoT3dr4eOWO',
+    M05_steady_mentor: 'pqHfZKP75CvOlQylNhV4',
+    M06_gentle_senior: 'cjVigY5qzO86Huf0OWal',
+  },
+  openai_compat: {
+    F01_cool_girl: 'sage',
+    F02_natural_warm_girl: 'nova',
+    F03_playful_junior: 'coral',
+    F04_crisp_sister: 'shimmer',
+    F05_mature_oneesan: 'alloy',
+    F06_elegant_elder_sister: 'shimmer',
+    F07_cool_husky_girl: 'alloy',
+    F08_gentle_healer: 'ballad',
+    M01_dry_cynical_boy: 'ash',
+    M02_sunny_youth: 'echo',
+    M03_cool_elegant_boy: 'verse',
+    M04_energetic_hotblood: 'fable',
+    M05_steady_mentor: 'onyx',
+    M06_gentle_senior: 'echo',
+  },
+  voicevox_local: {
+    F01_cool_girl: '8',
+    F02_natural_warm_girl: '2',
+    F03_playful_junior: '3',
+    F04_crisp_sister: '1',
+    F05_mature_oneesan: '14',
+    F06_elegant_elder_sister: '10',
+    F07_cool_husky_girl: '9',
+    F08_gentle_healer: '20',
+    M01_dry_cynical_boy: '13',
+    M02_sunny_youth: '11',
+    M03_cool_elegant_boy: '12',
+    M04_energetic_hotblood: '39',
+    M05_steady_mentor: '21',
+    M06_gentle_senior: '52',
+  },
+}
+
+let _内置包缓存 = null
+let _内置包根 = ''
+
+export function 读内置语音包(HERE) {
+  const 根 = String(HERE || '')
+  if (_内置包缓存 && _内置包根 === 根) return _内置包缓存
+  const 目录 = join(根, 'prototype', '内置语音包')
+  const 清单路 = join(目录, 'voice_pack.json')
+  let 原 = { format: 'eleckoi.voice-seed-pack', version: 1, name: '二次元 14 声型通用语音种子包 v1', voices: [] }
+  try {
+    if (existsSync(清单路)) 原 = JSON.parse(readFileSync(清单路, 'utf8'))
+  } catch {}
+  const voices = (Array.isArray(原.voices) ? 原.voices : []).map((v) => {
+    const mp3Rel = String(v.mp3 || ('mp3/' + v.id + '.mp3')).replace(/\\/g, '/')
+    const mp3Abs = join(目录, mp3Rel)
+    return {
+      ...v,
+      mp3: mp3Rel,
+      previewUrl: '/内置语音包/' + mp3Rel,
+      seedFile: existsSync(mp3Abs) ? mp3Abs : '',
+    }
+  })
+  _内置包缓存 = { ...原, priceStamp: TTS_PRICE_STAMP, providers: TTS_PROVIDERS, voices }
+  _内置包根 = 根
+  return _内置包缓存
+}
+
+/* 严格男女分池 + 性格标签打分 + 同性别防撞车自动分配 */
+export function 推断角色性别(描述 = '', 角色名 = '') {
+  const 文 = String(描述 || '') + ' ' + String(角色名 || '')
+  if (/(?:性别\s*[:：=]\s*女|\b(?:female|girl|woman|heroine)\b|女主|少女|女学生|学妹|学姐|御姐|太太|母亲|妈妈|姐姐|妹妹|大小姐|千金|女仆|女皇|娘|巫女|修女|圣女|女教师|女侠)/i.test(文)) return '女'
+  if (/(?:性别\s*[:：=]\s*男|\b(?:male|boy|man|hero)\b|男主|少年|男学生|学弟|学长|大叔|父亲|爸爸|哥哥|弟弟|少爷|公子|世子|老爹|师父|壮汉|青年男)/i.test(文)) return '男'
+  const 她数 = (文.match(/她/g) || []).length
+  const 他数 = (文.match(/他/g) || []).length
+  if (她数 > 他数) return '女'
+  if (他数 > 她数) return '男'
+  if (/[雪乃结衣一色小町静阳乃彩羽诗羽英梨梨惠璃月樱奈香织凛琴美纱绫瑶萱嫣婉柔娜莉]/.test(角色名)) return '女'
+  if (/[八幡隼人材木座义辉户塚刚龙雄太郎健司浩二哲也玄武杰强博轩辰]/.test(角色名)) return '男'
+  return '女'
+}
+
+export function 推断年龄段(描述 = '') {
+  const 文 = String(描述 || '')
+  if (/(?:大叔|中年|老|导师|教师|老师|父亲|母亲|老板|掌柜|长老|成熟|成年|职场)/.test(文)) return '成年'
+  if (/(?:大学|学姐|学长|青年|姐姐|兄长|世子|医生|总裁)/.test(文)) return '青年'
+  return ''
+}
+
+export function 匹配角色声型(角色信息 = {}, 已占集合 = new Set(), 声线表 = []) {
+  const 名 = String(角色信息.name || 角色信息.名 || '').trim()
+  const 显式性别 = String(角色信息.gender || 角色信息.性别 || '').trim()
+  const 描述 = [
+    角色信息.brief, 角色信息.简述, 角色信息.性格, 角色信息.身份,
+    Array.isArray(角色信息.tags) ? 角色信息.tags.join(' ') : 角色信息.标签,
+  ].filter(Boolean).join(' ')
+  const gender = (显式性别 === '男' || 显式性别 === '女') ? 显式性别 : 推断角色性别(描述, 名)
+  const age = String(角色信息.ageBand || 角色信息.年龄段 || 推断年龄段(描述) || (gender === '男' ? '少年' : '少女'))
+  const 显式声型 = String(角色信息.archetype || 角色信息.voiceId || '').trim()
+
+  const 池 = (Array.isArray(声线表) ? 声线表 : []).filter((v) => v && v.gender === gender)
+  if (!池.length) return { gender, ageBand: age, archetype: gender === '男' ? 'M01_dry_cynical_boy' : 'F02_natural_warm_girl', playback_speed: 1.0, clarity_eq: 0 }
+
+  if (显式声型) {
+    const 直中 = 池.find((v) => v.id === 显式声型)
+    if (直中) {
+      已占集合.add(直中.id)
+      return { gender, ageBand:直中.ageBand || age, archetype: 直中.id, archetypeName: 直中.name, playback_speed: 直中.playback_speed || 1.0, clarity_eq: 直中.clarity_eq || 0 }
+    }
+  }
+
+  /* 关键词扩展同义词打分 */
+  const 同义扩展 = [
+    [/冰山|毒舌|清冷|高冷|冷淡|优等生|孤高|克制|部长/, ['高冷', '清冷', '克制', '理性', '毒舌']],
+    [/元气|团子|温柔|开朗|阳光|现充|友善|邻家|活泼同班/, ['元气', '开朗', '随和', '真诚', '阳光', '爽朗']],
+    [/小恶魔|学妹|后辈|狡黠|双面|撒娇|俏皮|机灵/, ['小恶魔', '俏皮', '灵动', '撒娇', '学妹']],
+    [/妹妹|兄控|初中|清脆|闹腾|家务/, ['妹妹', '清脆', '活泼', '机智', '亲昵']],
+    [/老师|教师|御姐|吸烟|相亲|豪爽|护短|女侠|前辈/, ['御姐', '成熟', '爽朗', '护短', '教师']],
+    [/姐姐|大学|神秘|腹黑|压迫感|游刃有余|贵女|观察者/, ['大姐姐', '优雅', '神秘', '腹黑', '从容']],
+    [/不良|大姐头|酷飒|沙哑|嘴硬|女武者|酷女孩/, ['酷女孩', '飒爽', '直率', '大姐头', '嘴硬']],
+    [/治愈|文静|文学|体贴|害羞|柔弱|圣女|医者|青梅/, ['温柔', '文静', '治愈', '体贴', '柔软']],
+    [/死鱼眼|孤狼|自爆|吐槽|阴郁|别扭|现实派/, ['吐槽', '孤狼', '理性', '平淡', '死鱼眼']],
+    [/中二|热血|文豪|剑豪|冒险|冲劲|大嗓门/, ['热血', '直率', '中二', '干劲', '冒险']],
+    [/贵公子|冷静|学霸|完美|世子|军师/, ['清冷', '优雅', '贵公子', '冷静']],
+    [/温和|斯文|暖男|学长|体贴|礼貌|柔和/, ['温和', '斯文', '学长', '治愈', '礼貌']],
+    [/大叔|沉稳|老爹|师父|掌柜|沧桑|长辈/, ['大叔', '沉稳', '醇厚', '长辈', '导师']],
+  ]
+  const 命中的词 = new Set()
+  for (const [正则, 词表] of 同义扩展) {
+    if (正则.test(描述)) 词表.forEach((w) => 命中的词.add(w))
+  }
+
+  let 排 = 池.map((v, idx) => {
+    let 分 = 0
+    for (const t of (v.tags || [])) {
+      if (描述.includes(t)) 分 += 6
+      if (命中的词.has(t)) 分 += 4
+    }
+    for (const 段 of String(v.suitable || '').split(/[、，,\s]+/)) {
+      if (段 && 段.length >= 2 && 描述.includes(段)) 分 += 8
+    }
+    if (age && v.ageBand === age) 分 += 3
+    /* 确定性哈希微扰：无标签角色也能按名字稳定散列，不全部挤在 0 号音色 */
+    let 哈希 = 0
+    for (let i = 0; i < 名.length; i++) 哈希 = ((哈希 * 31) + 名.charCodeAt(i)) >>> 0
+    分 += ((哈希 + idx * 7) % 5) * 0.1
+    return { v, 分 }
+  }).sort((a, b) => b.分 - a.分)
+
+  let 选 = 排.find((x) => !已占集合.has(x.v.id))
+  if (!选) 选 = 排[0]
+  已占集合.add(选.v.id)
+  return {
+    gender,
+    ageBand: 选.v.ageBand || age,
+    archetype: 选.v.id,
+    archetypeName: 选.v.name,
+    playback_speed: 选.v.playback_speed || 1.0,
+    clarity_eq: 选.v.clarity_eq || 0,
+  }
+}
+
+/* 语言自动识别 */
+export function 识别台词语种(文 = '') {
+  const s = String(文 || '').trim()
+  if (!s) return 'zh'
+  if (/[\u3040-\u30ff]/.test(s)) return 'ja'
+  const 拉丁 = (s.match(/[A-Za-z]/g) || []).length
+  const 汉字 = (s.match(/[\u4e00-\u9fff]/g) || []).length
+  if (拉丁 > 汉字 * 2 && 拉丁 >= 4) return 'en'
+  return 'zh'
+}
+
+/* 清洗送入 TTS 的台词：剥除舞台动作括号、多余波浪号与不可发音符号 */
+export function 清洗朗读台词(原文 = '') {
+  let s = String(原文 || '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/（[^）]{1,24}）/g, '')
+    .replace(/\([^)]{1,24}\)/g, '')
+    .replace(/【[^】]{1,20}】/g, '')
+    .replace(/[—─]{2,}/g, '，')
+    .replace(/\.{3,}|…{2,}/g, '…')
+    .replace(/\s+/g, ' ')
+    .trim()
+  /* 纯标点/省略号无需发声 */
+  if (!/[\u4e00-\u9fff\u3040-\u30ffA-Za-z0-9]/.test(s)) return ''
+  return s.slice(0, 600)
+}
+
+export function 取本机局域网IP() {
+  const 出 = []
+  try {
+    const 网卡 = networkInterfaces()
+    for (const 列表 of Object.values(网卡 || {})) {
+      for (const 项 of (列表 || [])) {
+        if (!项 || 项.internal) continue
+        if (项.family === 'IPv4' || 项.family === 4) 出.push(项.address)
+      }
+    }
+  } catch {}
+  return 出
+}
+
+/* 一键并发扫描本机已启动的开源 TTS 服务（800ms 快速超时） */
+export async function 扫描本机TTS() {
+  const 探针 = [
+    { provider: 'qwen_local', name: 'Qwen3-TTS 1.7B', baseUrl: 'http://127.0.0.1:8088', path: '/health' },
+    { provider: 'gptsovits', name: 'GPT-SoVITS', baseUrl: 'http://127.0.0.1:9880', path: '/' },
+    { provider: 'fish_local', name: 'Fish Speech', baseUrl: 'http://127.0.0.1:8080', path: '/v1/health' },
+    { provider: 'indextts_local', name: 'IndexTTS / CosyVoice', baseUrl: 'http://127.0.0.1:9881', path: '/v1/models' },
+    { provider: 'voicevox_local', name: 'VOICEVOX', baseUrl: 'http://127.0.0.1:50021', path: '/version' },
+  ]
+  const 结果 = await Promise.all(探针.map(async (p) => {
+    const t0 = Date.now()
+    try {
+      const r = await fetch(p.baseUrl + p.path, { signal: AbortSignal.timeout(850) })
+      /* GPT-SoVITS 根路径可能回 404/405 JSON，只要 TCP+HTTP 响应即代表进程在线 */
+      const 在线 = r.status < 500
+      let detail = ''
+      if (r.ok) {
+        const txt = await r.text().catch(() => '')
+        try {
+          const j = JSON.parse(txt)
+          detail = j.gpu ? `${j.gpu} (${j.mode || 'ready'})` : (j.version ? `v${j.version}` : '在线')
+        } catch {
+          detail = txt.slice(0, 40).trim() || '在线'
+        }
+      }
+      return { ...p, online: 在线, latencyMs: Date.now() - t0, detail: detail || ('HTTP ' + r.status) }
+    } catch {
+      return { ...p, online: false, latencyMs: Date.now() - t0, detail: '未启动' }
+    }
+  }))
+  return {
+    ok: true,
+    lanIps: 取本机局域网IP(),
+    services: 结果,
+    recommended: 结果.find((x) => x.online) || null,
+  }
+}
+
+/* 拉取指定平台的可用音色列表（始终融合 14 种二次元通用声型标签） */
+export async function 拉取平台音色(请求 = {}, HERE = '') {
+  const 包 = 读内置语音包(HERE)
+  const provider = String(请求.provider || 'qwen_local').trim()
+  const baseUrl = String(请求.baseUrl || (TTS_PROVIDERS.find((x) => x.id === provider)?.defaultUrl) || '').replace(/\/+$/, '')
+  const apiKey = String(请求.apiKey || '').trim()
+
+  const 内置声线 = 包.voices.map((v) => ({
+    id: v.id,
+    name: `${v.name}（${v.gender}·${v.ageBand}）`,
+    gender: v.gender,
+    ageBand: v.ageBand,
+    tags: v.tags,
+    suitable: v.suitable,
+    previewUrl: v.previewUrl,
+    playback_speed: v.playback_speed || 1.0,
+    clarity_eq: v.clarity_eq || 0,
+    builtinArchetype: true,
+  }))
+
+  const 远端附加 = []
+  try {
+    if (provider === 'qwen_local' && baseUrl) {
+      const r = await fetch(baseUrl + '/v1/voices', { signal: AbortSignal.timeout(2000) })
+      if (r.ok) {
+        const j = await r.json()
+        for (const v of (j.voices || [])) {
+          if (!内置声线.some((b) => b.id === v.id)) {
+            远端附加.push({ id: v.id, name: v.name || v.id, gender: v.gender || '女', tags: v.tags || [], builtinArchetype: false })
+          }
+        }
+      }
+    } else if (provider === 'voicevox_local' && baseUrl) {
+      const r = await fetch(baseUrl + '/speakers', { signal: AbortSignal.timeout(2000) })
+      if (r.ok) {
+        const list = await r.json()
+        for (const sp of (Array.isArray(list) ? list : [])) {
+          for (const st of (sp.styles || [])) {
+            远端附加.push({ id: String(st.id), name: `${sp.name} · ${st.name}`, gender: '女', tags: ['日语', 'VOICEVOX'], builtinArchetype: false })
+          }
+        }
+      }
+    } else if (provider === 'elevenlabs' && baseUrl && apiKey) {
+      const r = await fetch(baseUrl + '/voices', {
+        headers: { 'xi-api-key': apiKey },
+        signal: AbortSignal.timeout(4000),
+      })
+      if (r.ok) {
+        const j = await r.json()
+        for (const v of (j.voices || [])) {
+          const g = v.labels?.gender === 'male' ? '男' : '女'
+          远端附加.push({ id: v.voice_id, name: `${v.name}（ElevenLabs·${g}）`, gender: g, tags: Object.values(v.labels || {}), previewUrl: v.preview_url || '', builtinArchetype: false })
+        }
+      }
+    }
+  } catch {}
+
+  return {
+    ok: true,
+    provider,
+    priceStamp: TTS_PRICE_STAMP,
+    voices: 内置声线.concat(远端附加),
+  }
+}
+
+/* 跨语种轻翻译缓存（仅当玩家显式开启「中字日配」或「中字英配」时按需触发） */
+const _译缓存 = new Map()
+async function 按需转译配音台词(台词, 源语, 目标语, 角色名, 轻译回调) {
+  if (!目标语 || 目标语 === 'auto' || 目标语 === 源语) return 台词
+  if (typeof 轻译回调 !== 'function') return 台词
+  const 键 = `${目标语}|${角色名}|${台词}`
+  if (_译缓存.has(键)) return _译缓存.get(键)
+  try {
+    const 目标名 = 目标语 === 'ja' ? '自然口语化的二次元动漫日语台词（只输出日文台词本身，不要罗马音与解释）'
+      : 'natural spoken anime English dialogue (output ONLY the spoken English line, no quotes or notes)'
+    const 译 = String(await 轻译回调(台词, 目标名, 角色名) || '').trim().replace(/^["「『]|["」』]$/g, '')
+    if (译) {
+      if (_译缓存.size >= 300) _译缓存.delete(_译缓存.keys().next().value)
+      _译缓存.set(键, 译)
+      return 译
+    }
+  } catch {}
+  return 台词
+}
+
+function 解析预设映射音色(provider, voiceId, gender = '女') {
+  const 表 = PRESET_VOICE_MAP[provider] || {}
+  if (表[voiceId]) return 表[voiceId]
+  /* 若用户自己填了平台原生 voice_id（不以 F0/M0 开头），原样透传 */
+  if (voiceId && !/^[FM]0[1-8]_/.test(voiceId)) return voiceId
+  const 默认键 = gender === '男' ? 'M01_dry_cynical_boy' : 'F02_natural_warm_girl'
+  return 表[默认键] || voiceId
+}
+
+/* Qwen3-TTS 本机种子克隆自动注册记录 */
+const _qwen已注册 = new Set()
+
+/* 核心统一语音合成代理 */
+export async function 合成角色语音(请求 = {}, HERE = '', 选项 = {}) {
+  const t0 = Date.now()
+  const provider = String(请求.provider || 'qwen_local').trim()
+  const 平台项 = TTS_PROVIDERS.find((x) => x.id === provider) || TTS_PROVIDERS[0]
+  const baseUrl = String(请求.baseUrl || 平台项.defaultUrl || '').trim().replace(/\/+$/, '')
+  const apiKey = String(请求.apiKey || '').trim()
+  const who = String(请求.who || '').trim()
+  const mood = String(请求.mood || '平静').trim()
+  const brief = String(请求.brief || '').trim()
+  const gender = String(请求.gender || '女').trim()
+  const voiceId = String(请求.voiceId || (gender === '男' ? 'M01_dry_cynical_boy' : 'F02_natural_warm_girl')).trim()
+  const speed = Math.max(0.75, Math.min(1.4, Number(请求.speed) || 1.0))
+  const targetLang = String(请求.lang || 'auto').trim().toLowerCase()
+
+  const 净台词 = 清洗朗读台词(请求.text || '')
+  if (!净台词) {
+    const err = new Error('台词仅含标点或为空，无需合成')
+    err.status = 400
+    throw err
+  }
+
+  const 源语 = 识别台词语种(净台词)
+  const 最终语 = (targetLang === 'ja' || targetLang === 'en' || targetLang === 'zh') ? targetLang : 源语
+  const 朗读文本 = await 按需转译配音台词(净台词, 源语, 最终语, who, 选项.轻译回调)
+
+  const 包 = 读内置语音包(HERE)
+  const 种子 = 包.voices.find((v) => v.id === voiceId) || null
+  const 语气说明 = MOOD_INSTRUCT_ZH[mood] || MOOD_INSTRUCT_ZH.平静
+  const 完整指令 = brief ? `${语气说明}（角色声线：${brief.slice(0, 60)}）` : 语气说明
+
+  /* 1. PC 本机 Qwen3-TTS (8088) */
+  if (provider === 'qwen_local') {
+    const 语言名 = 最终语 === 'ja' ? 'Japanese' : (最终语 === 'en' ? 'English' : 'Chinese')
+    /* 优先查询本机 Qwen3-TTS 当前加载模式与是否已注册 14 种子声线 */
+    let 支持Base克隆 = false
+    if (种子) {
+      try {
+        const vr = await fetch(baseUrl + '/v1/voices', { signal: AbortSignal.timeout(1500) })
+        if (vr.ok) {
+          const vj = await vr.json()
+          if (Array.isArray(vj.registered_clones) && vj.registered_clones.includes(种子.id)) {
+            支持Base克隆 = true
+          } else if (种子.seedFile && !_qwen已注册.has(baseUrl + '|' + 种子.id)) {
+            const reg = await fetch(baseUrl + '/v1/tts/clone/register', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({
+                voice_id: 种子.id,
+                ref_text: 种子.ref_text,
+                audio_base64: readFileSync(种子.seedFile).toString('base64'),
+                audio_ext: 'mp3',
+              }),
+              signal: AbortSignal.timeout(25000),
+            })
+            if (reg.ok) {
+              _qwen已注册.add(baseUrl + '|' + 种子.id)
+              支持Base克隆 = true
+            }
+          }
+        }
+      } catch {}
+    }
+
+    const 请求体 = 支持Base克隆
+      ? { input: 朗读文本, model: 'qwen3-tts-1.7b-base', voice: 种子.id, language: 语言名, mood }
+      : { input: 朗读文本, model: 'qwen3-tts-1.7b-custom', voice: 解析预设映射音色('qwen_custom', voiceId, gender), language: 语言名, mood, instruct: 语气说明 }
+
+    const r = await fetch(baseUrl + '/v1/audio/speech', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(请求体),
+      signal: AbortSignal.timeout(45000),
+    })
+    if (!r.ok) throw new Error(`本机 Qwen3-TTS 返回 HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 160)}`)
+    return {
+      audio: Buffer.from(await r.arrayBuffer()),
+      mime: r.headers.get('content-type') || 'audio/wav',
+      latencyMs: Date.now() - t0,
+      spokenLang: 最终语,
+    }
+  }
+
+  /* 2. PC 本机 GPT-SoVITS (9880) */
+  if (provider === 'gptsovits') {
+    if (!种子 || !种子.seedFile) throw new Error('GPT-SoVITS 需要有效的内置参考种子音频：' + voiceId)
+    const r = await fetch(baseUrl + '/tts', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        text: 朗读文本,
+        text_lang: 最终语,
+        ref_audio_path: resolve(种子.seedFile),
+        prompt_text: 种子.ref_text,
+        prompt_lang: 'zh',
+        speed_factor: speed,
+        media_type: 'wav',
+      }),
+      signal: AbortSignal.timeout(45000),
+    })
+    if (!r.ok) throw new Error(`本机 GPT-SoVITS 返回 HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 160)}`)
+    return { audio: Buffer.from(await r.arrayBuffer()), mime: 'audio/wav', latencyMs: Date.now() - t0, spokenLang: 最终语 }
+  }
+
+  /* 3. Fish Speech 本机 (8080) & Fish Audio 云端 */
+  if (provider === 'fish_local' || provider === 'fish_cloud') {
+    if (provider === 'fish_cloud' && !apiKey) throw new Error('请填写 Fish Audio API Key')
+    const 头 = { 'content-type': 'application/json' }
+    if (apiKey) 头.authorization = 'Bearer ' + apiKey
+    const 体 = { text: 朗读文本, format: 'mp3', prosody: { speed } }
+    if (种子 && 种子.seedFile) {
+      体.references = [{ audio: readFileSync(种子.seedFile).toString('base64'), text: 种子.ref_text }]
+    } else if (voiceId) {
+      体.reference_id = voiceId
+    }
+    const url = baseUrl.endsWith('/tts') ? baseUrl : (baseUrl.includes('/v1') ? baseUrl + '/tts' : baseUrl + '/v1/tts')
+    const r = await fetch(url, { method: 'POST', headers: 头, body: JSON.stringify(体), signal: AbortSignal.timeout(45000) })
+    if (!r.ok) throw new Error(`Fish TTS 返回 HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 160)}`)
+    return { audio: Buffer.from(await r.arrayBuffer()), mime: r.headers.get('content-type') || 'audio/mpeg', latencyMs: Date.now() - t0, spokenLang: 最终语 }
+  }
+
+  /* 4. VOICEVOX 本机日语引擎 (50021) */
+  if (provider === 'voicevox_local') {
+    const spk = 解析预设映射音色('voicevox_local', voiceId, gender)
+    const q = await fetch(`${baseUrl}/audio_query?text=${encodeURIComponent(朗读文本)}&speaker=${encodeURIComponent(spk)}`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(15000),
+    })
+    if (!q.ok) throw new Error(`VOICEVOX audio_query 失败 HTTP ${q.status}`)
+    const queryJson = await q.json()
+    queryJson.speedScale = speed
+    const syn = await fetch(`${baseUrl}/synthesis?speaker=${encodeURIComponent(spk)}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(queryJson),
+      signal: AbortSignal.timeout(30000),
+    })
+    if (!syn.ok) throw new Error(`VOICEVOX synthesis 失败 HTTP ${syn.status}`)
+    return { audio: Buffer.from(await syn.arrayBuffer()), mime: 'audio/wav', latencyMs: Date.now() - t0, spokenLang: 最终语 }
+  }
+
+  /* 5. 阿里云百炼 DashScope (qwen3-tts-flash) */
+  if (provider === 'bailian') {
+    if (!apiKey) throw new Error('请填写阿里云百炼 DashScope API Key')
+    const spk = 解析预设映射音色('bailian', voiceId, gender)
+    const url = baseUrl.includes('multimodal-generation')
+      ? baseUrl
+      : baseUrl + '/services/aigc/multimodal-generation/generation'
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + apiKey },
+      body: JSON.stringify({
+        model: 请求.model || 'qwen3-tts-flash',
+        input: { text: 朗读文本, voice: spk },
+      }),
+      signal: AbortSignal.timeout(30000),
+    })
+    if (!r.ok) throw new Error(`阿里云百炼返回 HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 160)}`)
+    const j = await r.json()
+    const audioObj = j?.output?.audio || {}
+    if (audioObj.data) {
+      return { audio: Buffer.from(audioObj.data, 'base64'), mime: 'audio/wav', latencyMs: Date.now() - t0, spokenLang: 最终语 }
+    }
+    if (audioObj.url) {
+      const ar = await fetch(audioObj.url, { signal: AbortSignal.timeout(20000) })
+      if (!ar.ok) throw new Error('百炼音频下载失败 HTTP ' + ar.status)
+      return { audio: Buffer.from(await ar.arrayBuffer()), mime: ar.headers.get('content-type') || 'audio/wav', latencyMs: Date.now() - t0, spokenLang: 最终语 }
+    }
+    throw new Error('阿里云百炼未返回有效音频字段')
+  }
+
+  /* 6. MiniMax 海螺语音 (t2a_v2) */
+  if (provider === 'minimax') {
+    if (!apiKey) throw new Error('请填写 MiniMax API Key')
+    const spk = 解析预设映射音色('minimax', voiceId, gender)
+    const r = await fetch(baseUrl, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + apiKey },
+      body: JSON.stringify({
+        model: 请求.model || 'speech-02-turbo',
+        text: 朗读文本,
+        stream: false,
+        voice_setting: { voice_id: spk, speed, vol: 1, pitch: 0, emotion: MOOD_TO_MINIMAX[mood] || 'calm' },
+        audio_setting: { sample_rate: 32000, bitrate: 128000, format: 'mp3', channel: 1 },
+      }),
+      signal: AbortSignal.timeout(30000),
+    })
+    if (!r.ok) throw new Error(`MiniMax 返回 HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 160)}`)
+    const j = await r.json()
+    if (j?.base_resp?.status_code && j.base_resp.status_code !== 0) {
+      throw new Error('MiniMax 报错：' + (j.base_resp.status_msg || j.base_resp.status_code))
+    }
+    const hex = j?.data?.audio
+    if (!hex) throw new Error('MiniMax 未返回音频数据')
+    return { audio: Buffer.from(hex, 'hex'), mime: 'audio/mpeg', latencyMs: Date.now() - t0, spokenLang: 最终语 }
+  }
+
+  /* 7. 火山引擎·豆包语音 (openspeech v1/tts) */
+  if (provider === 'volcengine') {
+    if (!apiKey) throw new Error('请按 appid|access_token 格式填写火山豆包密钥')
+    const [appid, token] = apiKey.includes('|') ? apiKey.split('|').map((s) => s.trim()) : ['', apiKey]
+    const spk = 解析预设映射音色('volcengine', voiceId, gender)
+    const r = await fetch(baseUrl, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: 'Bearer;' + token,
+      },
+      body: JSON.stringify({
+        app: { appid: appid || 'default', token, cluster: 请求.cluster || 'volcano_tts' },
+        user: { uid: 'eleckoi-galgame-player' },
+        audio: { voice_type: spk, encoding: 'mp3', speed_ratio: speed },
+        request: { reqid: Date.now() + '-' + Math.random().toString(36).slice(2, 8), text: 朗读文本, operation: 'query' },
+      }),
+      signal: AbortSignal.timeout(30000),
+    })
+    if (!r.ok) throw new Error(`火山豆包返回 HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 160)}`)
+    const j = await r.json()
+    if (!j?.data) throw new Error('火山豆包错误：' + (j?.message || JSON.stringify(j).slice(0, 140)))
+    return { audio: Buffer.from(j.data, 'base64'), mime: 'audio/mpeg', latencyMs: Date.now() - t0, spokenLang: 最终语 }
+  }
+
+  /* 8. ElevenLabs */
+  if (provider === 'elevenlabs') {
+    if (!apiKey) throw new Error('请填写 ElevenLabs API Key')
+    const spk = 解析预设映射音色('elevenlabs', voiceId, gender)
+    const r = await fetch(`${baseUrl}/text-to-speech/${encodeURIComponent(spk)}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'xi-api-key': apiKey, accept: 'audio/mpeg' },
+      body: JSON.stringify({
+        text: 朗读文本,
+        model_id: 请求.model || 'eleven_flash_v2_5',
+        voice_settings: { stability: 0.52, similarity_boost: 0.78, speed },
+      }),
+      signal: AbortSignal.timeout(30000),
+    })
+    if (!r.ok) throw new Error(`ElevenLabs 返回 HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 160)}`)
+    return { audio: Buffer.from(await r.arrayBuffer()), mime: 'audio/mpeg', latencyMs: Date.now() - t0, spokenLang: 最终语 }
+  }
+
+  /* 9. 硅基流动 SiliconFlow / OpenAI 兼容 / IndexTTS 本地 */
+  if (provider !== 'indextts_local' && !apiKey && !/^https?:\/\/(?:127\.0\.0\.1|localhost|192\.168\.|10\.)/i.test(baseUrl)) {
+    throw new Error('请填写该语音平台的 API Key')
+  }
+  const 是硅基 = provider === 'siliconflow' || /siliconflow\.cn/i.test(baseUrl)
+  const spk = 解析预设映射音色(是硅基 ? 'siliconflow' : 'openai_compat', voiceId, gender)
+  const model = 请求.model || (是硅基 ? 'FunAudioLLM/CosyVoice2-0.5B' : 'gpt-4o-mini-tts')
+  const url = baseUrl.endsWith('/audio/speech') ? baseUrl : (baseUrl.endsWith('/v1') ? baseUrl + '/audio/speech' : baseUrl + '/v1/audio/speech')
+  const 头 = { 'content-type': 'application/json' }
+  if (apiKey) 头.authorization = 'Bearer ' + apiKey
+  const 体 = { model, voice: spk, input: 朗读文本, response_format: 'mp3', speed }
+  if (!是硅基) 体.instructions = 完整指令
+
+  const r = await fetch(url, { method: 'POST', headers: 头, body: JSON.stringify(体), signal: AbortSignal.timeout(40000) })
+  if (!r.ok) throw new Error(`语音接口返回 HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 180)}`)
+  return {
+    audio: Buffer.from(await r.arrayBuffer()),
+    mime: r.headers.get('content-type') || 'audio/mpeg',
+    latencyMs: Date.now() - t0,
+    spokenLang: 最终语,
+  }
+}
+
+/* 查找本机可用 ffmpeg（兼顾系统 PATH 与常见 Python imageio_ffmpeg 二进制） */
+export function 找本机FFmpeg() {
+  const 候选 = ['ffmpeg']
+  const home = process.env.USERPROFILE || process.env.HOME || ''
+  if (home) {
+    for (const pyDir of ['miniconda3', 'anaconda3', 'AppData\\Local\\Programs\\Python\\Python311', 'AppData\\Local\\Programs\\Python\\Python312']) {
+      const binDir = join(home, pyDir, 'Lib', 'site-packages', 'imageio_ffmpeg', 'binaries')
+      try {
+        if (existsSync(binDir)) {
+          for (const f of readdirSync(binDir)) {
+            if (/^ffmpeg.*\.(?:exe)$/i.test(f) || f === 'ffmpeg') 候选.push(join(binDir, f))
+          }
+        }
+      } catch {}
+    }
+  }
+  for (const exe of 候选) {
+    try {
+      execFileSync(exe, ['-version'], { stdio: 'ignore', timeout: 3000, windowsHide: true })
+      return exe
+    } catch {}
+  }
+  return ''
+}
+
+/* 作者工作台：将工程 media/ 下的大体积 WAV 一键转码为 128kbps MP3 */
+export function 压缩工程WAV素材(媒体目录, 指定文件名 = '') {
+  const ffmpeg = 找本机FFmpeg()
+  if (!ffmpeg) return { ok: false, error: '本机未检测到 ffmpeg，无法自动转码 WAV' }
+  if (!existsSync(媒体目录)) return { ok: true, converted: [], savedBytes: 0 }
+  const 目标们 = readdirSync(媒体目录).filter((f) => {
+    if (extname(f).toLowerCase() !== '.wav') return false
+    if (指定文件名 && f !== basename(指定文件名)) return false
+    return true
+  })
+  const converted = []
+  let savedBytes = 0
+  for (const wavName of 目标们) {
+    const wavPath = join(媒体目录, wavName)
+    const mp3Name = wavName.replace(/\.wav$/i, '.mp3')
+    const mp3Path = join(媒体目录, mp3Name)
+    const before = statSync(wavPath).size
+    execFileSync(ffmpeg, ['-y', '-i', wavPath, '-codec:a', 'libmp3lame', '-b:a', '128k', '-ac', '2', mp3Path], {
+      stdio: 'ignore',
+      timeout: 60000,
+      windowsHide: true,
+    })
+    const after = existsSync(mp3Path) ? statSync(mp3Path).size : before
+    const diff = Math.max(0, before - after)
+    savedBytes += diff
+    converted.push({ from: wavName, to: mp3Name, beforeBytes: before, afterBytes: after, savedBytes: diff })
+  }
+  return { ok: true, converted, savedBytes }
+}

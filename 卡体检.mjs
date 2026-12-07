@@ -21,8 +21,105 @@
    ============================================================ */
 import fs from 'node:fs'
 import path from 'node:path'
+import zlib from 'node:zlib'
 import { fileURLToPath } from 'node:url'
 import { 查重复声明 } from './作用域扫描.mjs'
+import { readCharacterBundle } from './lib-character-bundle.mjs'
+
+function 极简解ZIP(buf) {
+  const 条目 = []
+  let i = 0
+  while (i + 30 <= buf.length && buf.readUInt32LE(i) === 0x04034b50) {
+    const 法 = buf.readUInt16LE(i + 8)
+    const 压长 = buf.readUInt32LE(i + 18)
+    const 名长 = buf.readUInt16LE(i + 26)
+    const 附长 = buf.readUInt16LE(i + 28)
+    const 路 = buf.subarray(i + 30, i + 30 + 名长).toString('utf8')
+    const 起 = i + 30 + 名长 + 附长
+    const 生 = buf.subarray(起, 起 + 压长)
+    const 字节 = 法 === 0 ? Buffer.from(生) : (法 === 8 ? zlib.inflateRawSync(生) : null)
+    if (!字节) throw new Error('不支持的 ZIP 压缩方式：' + 法)
+    条目.push({ 路, 字节 })
+    i = 起 + 压长
+  }
+  return 条目
+}
+
+function 从PNG提取卡JSON(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 8 || buf[0] !== 0x89 || buf[1] !== 0x50 || buf[2] !== 0x4E || buf[3] !== 0x47) return null
+  let pos = 8
+  const 候选 = []
+  const ekZaParts = []
+  const 解串 = (s) => {
+    const t = String(s || '').trim()
+    if (!t) return null
+    if (t[0] === '{') { try { return JSON.parse(t) } catch {} }
+    const rawB64 = t.replace(/^ek1:/i, '')
+    try {
+      const rawBuf = Buffer.from(rawB64, 'base64')
+      if (rawBuf.length >= 2 && rawBuf[0] === 0x1f && rawBuf[1] === 0x8b) {
+        const ug = zlib.gunzipSync(rawBuf).toString('utf8').trim()
+        if (ug[0] === '{') return JSON.parse(ug)
+      }
+      const b64 = rawBuf.toString('utf8').trim()
+      if (b64[0] === '{') return JSON.parse(b64)
+    } catch {}
+    return null
+  }
+  while (pos + 12 <= buf.length) {
+    const len = buf.readUInt32BE(pos)
+    const type = buf.subarray(pos + 4, pos + 8).toString('ascii')
+    const data = buf.subarray(pos + 8, pos + 8 + len)
+    pos += 12 + len
+    if (type === 'ekZa') {
+      ekZaParts.push(data)
+    } else if (type === 'tEXt') {
+      const nul = data.indexOf(0)
+      if (nul > 0) {
+        const key = data.subarray(0, nul).toString('latin1')
+        const obj = 解串(data.subarray(nul + 1).toString('utf8'))
+        if (obj) 候选.push({ key, obj })
+      }
+    } else if (type === 'zTXt') {
+      const nul = data.indexOf(0)
+      if (nul > 0 && nul + 2 <= data.length) {
+        try {
+          const key = data.subarray(0, nul).toString('latin1')
+          const txt = zlib.inflateSync(data.subarray(nul + 2)).toString('utf8')
+          const obj = 解串(txt)
+          if (obj) 候选.push({ key, obj })
+        } catch {}
+      }
+    } else if (type === 'iTXt') {
+      const nul = data.indexOf(0)
+      if (nul > 0 && nul + 3 <= data.length) {
+        try {
+          const key = data.subarray(0, nul).toString('utf8')
+          const compFlag = data[nul + 1]
+          let p = nul + 3
+          const n1 = data.indexOf(0, p); if (n1 < 0) continue; p = n1 + 1
+          const n2 = data.indexOf(0, p); if (n2 < 0) continue; p = n2 + 1
+          const payload = data.subarray(p)
+          const txt = compFlag === 1 ? zlib.inflateSync(payload).toString('utf8') : payload.toString('utf8')
+          const obj = 解串(txt)
+          if (obj) 候选.push({ key, obj })
+        } catch {}
+      }
+    } else if (type === 'IEND') break
+  }
+  if (ekZaParts.length) {
+    return readCharacterBundle(极简解ZIP(Buffer.concat(ekZaParts)))
+  }
+  const 优先 = 候选.find(x => x.obj?.format === 'eleckoi.character-card') || 候选[0]
+  return 优先 ? 优先.obj : null
+}
+
+function 读取待检卡(卡路) {
+  const buf = fs.readFileSync(卡路)
+  const pngObj = 从PNG提取卡JSON(buf)
+  if (pngObj) return pngObj
+  return JSON.parse(buf.toString('utf8'))
+}
 
 const 闭段 = String.fromCharCode(10)
 const 参 = process.argv.slice(2).filter((x) => !x.startsWith('--'))
@@ -122,12 +219,12 @@ function 建检查器() {
 function 体检卡(卡路) {
   const { 果, 过, 坏, 提, 需作者 } = 建检查器()
   let 卡 = null
-  try { 卡 = JSON.parse(fs.readFileSync(卡路, 'utf8')) } catch (e) {
-    坏('结构', '读不出来 / 不是合法 JSON：' + String(e.message).slice(0, 80))
+  try { 卡 = 读取待检卡(卡路) } catch (e) {
+    坏('结构', '读不出来 / 不是合法 JSON 或角色卡 PNG：' + String(e.message).slice(0, 80))
 
     return 果
   }
-  const 名 = path.basename(卡路).replace(/\.json$/, '')
+  const 名 = path.basename(卡路).replace(/\.(?:json|png)$/i, '')
   if (!安静) console.log('')
   console.log('══ ' + 名 + ' ══')
 
@@ -159,13 +256,15 @@ function 体检卡(卡路) {
    上下限是「AI 写飞了也不会滚雪球」的那道防线，所以它自己得先是对的：
      · 最小 > 最大 —— 定义就错了，导出成 zod 会直接抛
      · 初值落在范围外 —— 玩家一进去就是个被夹过的数，作者却以为初值是他写的 */
-const 带限的 = 变量们.filter((v) => typeof v.最小 === 'number' || typeof v.最大 === 'number')
+const 读变量最小 = (v) => (typeof v?.最小 === 'number' && Number.isFinite(v.最小)) ? v.最小 : ((typeof v?.min === 'number' && Number.isFinite(v.min)) ? v.min : null)
+const 读变量最大 = (v) => (typeof v?.最大 === 'number' && Number.isFinite(v.最大)) ? v.最大 : ((typeof v?.max === 'number' && Number.isFinite(v.max)) ? v.max : null)
+const 带限的 = 变量们.filter((v) => 读变量最小(v) !== null || 读变量最大(v) !== null)
 if (带限的.length) {
   const 坏限 = []
   for (const v of 带限的) {
     const 名 = v.title || v.name
-    const 小 = typeof v.最小 === 'number' ? v.最小 : null
-    const 大 = typeof v.最大 === 'number' ? v.最大 : null
+    const 小 = 读变量最小(v)
+    const 大 = 读变量最大(v)
     if (小 != null && 大 != null && 小 > 大) { 坏限.push(名 + '：最小 ' + 小 + ' 大于最大 ' + 大); continue }
     const 初 = 初态[名]
     if (typeof 初 === 'number' && isFinite(初)) {
@@ -182,7 +281,7 @@ if (带限的.length) {
    玩_ / 好感度_（旧名 心轴_） / 心墙_ 是 AI 每轮都在改的那几个 —— 没有硬夹的话，
    一次写飞（比如 +50）就再也回不来了。这条只提醒，不拦交付。 */
 const 该有上限的 = 变量们.filter((v) => /^(玩_|好感度_|心轴_|心墙_)/.test(String(v.title || v.name || '')))   /* 好感度_ 是新名，心轴_ 是旧名：两套都认（P20） */
-const 漏限的 = 该有上限的.filter((v) => typeof v.最小 !== 'number' && typeof v.最大 !== 'number')
+const 漏限的 = 该有上限的.filter((v) => 读变量最小(v) === null && 读变量最大(v) === null)
 if (漏限的.length) 提('A22', '这几个数值系统变量没有上下限（' + 漏限的.map((v) => v.title || v.name).join('、') + '）—— AI 写飞了没有硬夹兜底')
 else if (该有上限的.length) 过('A22', '数值系统变量都有上下限（' + 该有上限的.length + ' 个）')
 else 过('A22', '没有数值系统变量（不适用）')
@@ -294,16 +393,25 @@ if (旧名变量们.length) 提('A23', '这张卡用的是旧名 心轴_（新�
     if (内.用) return false                            /* 重前端，也不用 */
     return /【|\[状态|<状态>|```/.test(t)
   })
-  const 有格式条 = 条目们.some((e) => /输出格式规定/.test(String(e.title || '')))
-  if (要格式.length && !有格式条) 坏('A20', '有 ' + 要格式.length + ' 条正则要 AI 按格式写原文，但设定库里没有「输出格式规定」—— AI 不会写，正则永远不命中', '去「正则」页点「建起来」')
-  else if (要格式.length) 过('A20', 要格式.length + ' 条要 AI 写格式的，都有「输出格式规定」接着')
-  else 过('A20', '没有需要 AI 配合写格式的正则（不适用）')
+  const 有原生前端 = Array.isArray(卡.frontends?.projects) && 卡.frontends.projects.length > 0
+  const 启用正则们 = 正则们.filter((r) => r && r.enabled !== false)
+  const 要格式启用 = 启用正则们.filter((r) => {
+    const t = String(r.replacement || '')
+    if (t.includes('$&')) return false
+    const 内 = 真渲染内容(t)
+    if (内.用) return false
+    return /【|\[状态|<状态>|```/.test(t)
+  })
+  const 有格式条 = 条目们.some((e) => /输出格式规定|对话与立绘格式|开战格式|回合说明/.test(String(e.title || '')))
+  if (要格式启用.length && !有格式条) 坏('A20', '有 ' + 要格式启用.length + ' 条正则要 AI 按格式写原文，但设定库里没有「输出格式规定」—— AI 不会写，正则永远不命中', '去「正则」页点「建起来」')
+  else if (要格式启用.length) 过('A20', 要格式启用.length + ' 条要 AI 写格式的，都有输出格式条目接着')
+  else 过('A20', '没有需要 AI 配合写格式的启用正则（不适用）')
 
-  /* B20：有变量就必须有一条讲「变量怎么改」的 */
+  /* B20：有变量就必须有一条讲「变量怎么改」的（或由原生 frontends 程序结算） */
   if (变量们.length) {
-    const 有 = 条目们.some((e) => /变量更新/.test(String(e.title || '')) || /eleckoi_apply_variable_patch|变量更新必须用工具/.test(String(e.content || '')))
+    const 有 = 有原生前端 || 条目们.some((e) => /变量更新|事件回执|开战格式|回合说明/.test(String(e.title || '')) || /eleckoi_apply_variable_patch|变量更新必须用工具|@@K|@@G|事件回执/.test(String(e.content || '')))
     if (!有) 坏('B20', '有变量，但设定库里没有一条讲「变量怎么改」—— AI 回复了变量也不会动', '跑 修卡.mjs 的 变量更新协议')
-    else 过('B20', '有「变量更新」约定条目')
+    else 过('B20', 有原生前端 ? '由原生前端程序结算变量' : '有「变量更新」约定条目')
   } else 过('B20', '没有变量（不适用）')
 
   /* B21：不能教 AI 用酒馆那套变量协议。
@@ -329,18 +437,18 @@ if (旧名变量们.length) 提('A23', '这张卡用的是旧名 心轴_（新�
   } else 过('B21', '没有教 AI 用酒馆变量协议的条目')
 
   /* ---------- 第 3 层 · 富消息那半边 ---------- */
-  const 带层 = 正则们.filter((r) => String(r.replacement || '').includes('eleckoi-tavern-shim'))
-  const 重前端 = 正则们.filter((r) => {
+  const 带层 = 启用正则们.filter((r) => String(r.replacement || '').includes('eleckoi-tavern-shim'))
+  const 重前端 = 启用正则们.filter((r) => {
     const 内 = 真渲染内容(String(r.replacement || ''))
     return !!内.用 && /<script|<style/i.test(内.用)
   })
   if (!带层.length) {
-    /* 原生页（带 <meta name="eleckoi-author-api">）**不需要**兼容层 —— 文档：
+    /* 原生页（带 <meta name="eleckoi-author-api"> 或卡自带 frontends.projects）**不需要**兼容层 —— 文档：
        「此入口不加载兼容脚本、浏览器库或旧全局对象」。判据要认得它，否则每张原生卡都被误报。 */
     const 是原生页 = 重前端.filter((r) => /eleckoi-author-api/.test(String(r.replacement || '')))
-    const 还要兼容层的 = 重前端.filter((r) => !/eleckoi-author-api/.test(String(r.replacement || '')))
+    const 还要兼容层的 = 有原生前端 ? [] : 重前端.filter((r) => !/eleckoi-author-api/.test(String(r.replacement || '')))
     if (还要兼容层的.length) 坏('A8', '有 ' + 还要兼容层的.length + ' 条重前端正则，但一条都没插兼容层', '跑 修卡.mjs')
-    else if (是原生页.length) 过('A8', '有 ' + 是原生页.length + ' 条**原生页**（自带 SDK 声明，不需要兼容层）')
+    else if (有原生前端 || 是原生页.length) 过('A8', 有原生前端 ? '使用原生前端工程（frontends.projects，不需要旧正则兼容层）' : ('有 ' + 是原生页.length + ' 条**原生页**（自带 SDK 声明，不需要兼容层）'))
     else 过('A8', '没有重前端（不适用）')
   } else {
     /* B24：盒子必须在 ElecKoi 真取到的那份内容里 —— 「改了没效果」的头号原因 */
@@ -703,6 +811,71 @@ if (旧名变量们.length) 提('A23', '这张卡用的是旧名 心轴_（新�
           '核对关键设定是否需要在关键词出现在较早消息时仍可用')
       } else 过('B49', '关键词条目均显式设置大于 1 的扫描深度（' + 键触.length + ' 条）')
     } else 过('B49', '条目都不靠关键词触发（不适用）')
+  }
+
+  /* A24～A26：冗余变量瘦身、多开场编号一致性与好感面板黑话/负值漏档软诊断（仅提黄，不拦老卡交付） */
+  {
+    const 全文池 = [
+      String(角.opening || ''),
+      ...条目们.map(e => String(e?.content || '')),
+      ...正则们.map(r => String(r?.replacement || '')),
+    ].join('\n')
+    if (变量们.length) {
+      const 有受管事件 = 变量们.some(v => /^事件_.+_状态$/.test(String(v?.title || v?.name || '')))
+      const 冗余旗 = 变量们
+        .map(v => String(v?.title || v?.name || ''))
+        .filter(n => n && (
+          (有受管事件 && /^旗_M\d+_完成$/.test(n)) ||
+          ((/^解锁_CG_/.test(n) || /^外壳_/.test(n)) && !全文池.includes(n))
+        ))
+      if (冗余旗.length) {
+        提('A24', '检测到可瘦身的冗余/未引用状态变量（' + 冗余旗.slice(0, 6).join('、') + (冗余旗.length > 6 ? ' 等 ' + 冗余旗.length + ' 个' : '') + '）—— 事件状态与前端 CG 已自动维护，清理后可减少变量 Schema Token')
+      }
+    }
+    const 开场列表 = Array.isArray(卡.openings?.items) ? 卡.openings.items : []
+    if (开场列表.length >= 2) {
+      const 最大字母 = String.fromCharCode(64 + Math.min(26, 开场列表.length))
+      const 越界引用 = []
+      for (const m of 全文池.matchAll(/开场\s*([A-H])\b/g)) {
+        if (m[1] > 最大字母 && !越界引用.includes('开场' + m[1])) 越界引用.push('开场' + m[1])
+      }
+      if (开场列表.length === 3 && /双开场/.test(全文池)) 越界引用.push('实有3个开场却仍写「双开场」')
+      if (越界引用.length) {
+        提('A25', '多开场编号引用与实际开场数（' + 开场列表.length + ' 个）不一致：' + 越界引用.join('、'))
+      }
+    }
+    try {
+      const 卡目录 = path.dirname(卡路)
+      for (const 候选图 of [path.join(卡目录, 'storymap.json'), path.join(卡目录, 'vault', 'storymap.json'), path.join(卡目录, 'graph.json')]) {
+        if (!fs.existsSync(候选图)) continue
+        const 图数据 = JSON.parse(fs.readFileSync(候选图, 'utf8'))
+        const 关系们 = Array.isArray(图数据?.关系) ? 图数据.关系 : []
+        if (!关系们.length) break
+        const 黑话角色 = []
+        const 负值漏档 = []
+        for (const r of 关系们) {
+          const 档们 = Array.isArray(r?.档) ? r.档 : []
+          if (档们.some(d => /^(?:强锁|弱锁|裂隙|破壁)$/.test(String(d?.名 || '').trim()))) {
+            黑话角色.push(r.人物 || r.变量 || '?')
+          }
+          const 变量名 = String(r?.变量 || ('好感度_' + (r?.人物 || '')))
+          const 对应变 = 变量们.find(v => String(v?.title || v?.name || '') === 变量名)
+          const 初 = Number(初态[变量名] ?? r?.初值 ?? 0)
+          const 最小限 = 对应变 ? 读变量最小(对应变) : null
+          const 最低档 = 档们.length ? Math.min(...档们.map(d => Array.isArray(d?.阈值) ? Number(d.阈值[0]) || 0 : 0)) : 0
+          if (((Number.isFinite(初) && 初 < 0) || (最小限 !== null && 最小限 < 0)) && 最低档 >= 0) {
+            负值漏档.push(r.人物 || 变量名)
+          }
+        }
+        if (黑话角色.length) {
+          提('A26', '关系面板档位含内部机制黑话（' + 黑话角色.join('、') + '：强锁/裂隙/破壁）—— 建议换为面向玩家的自然关系词（如 疏离/熟识/信赖/交心、师生、亲近/至亲）')
+        }
+        if (负值漏档.length) {
+          提('A26', '关系变量存在负值区间但好感档位从 0 起步（' + 负值漏档.join('、') + '）—— 建议补齐 [-100, -1] 负值档位')
+        }
+        break
+      }
+    } catch {}
   }
 
   return 果

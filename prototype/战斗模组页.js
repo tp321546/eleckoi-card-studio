@@ -4878,8 +4878,8 @@
       var 馈赠资格=r馈赠&&r.请求开启&&!(品阶行&&品阶行.生效);
       var h='<div class="bp-row" data-bp-mod-row="'+esc(r.id)+'" data-bp-mod-qualified="'+(r馈赠?(馈赠资格?'false':'true'):'true')+'"><label><input type="checkbox" data-bp-mod="'+esc(r.id)+'"'+(r.生效?' checked':'')+(r.可用?'':' disabled')+'> '+esc(r.名)+' · '+esc(r.状态)+'</label><p>'+esc(r.可用?r.影响:r.消费)+'</p>';
       if(r.可用)(m.参数||[]).forEach(function(p){h+='<label>'+esc(p.名)+' <input type="number" step="any" data-bp-mod-param="'+esc(r.id)+'" data-bp-mod-key="'+esc(p.键)+'" min="'+p.最小+'" max="'+p.最大+'" value="'+r.参数[p.键]+'"></label>';});
-      if(r品阶)h+='<p class="bp-hint">范围：只接通宝可梦持物与馈赠的档位投影；作者侧品阶生成、变体库存和逐项效果仍未全套验收。</p>';
-      if(r馈赠)h+='<p class="bp-hint">范围：作者来源 → 奖励配置/程序遭遇 → 战后关键库存 → 持物管理 → 持有效果。'+ (馈赠资格?'<span class="bp-hint" style="color:#b7791f">资格未满足：还需同时开启「道具品阶」，否则本场不会发放也不会生效。</span>':'') +'</p>';
+      if(r品阶)h+='<p class="bp-hint">范围：携带物白/绿/蓝/紫/金五档品阶加成（×0.5 / ×1 / ×1.25 / ×1.5 / ×2）与神兽本命馈赠品阶投影（开局页与局内菜单均可由玩家自选开关）。</p>';
+      if(r馈赠)h+='<p class="bp-hint">范围：战胜71只传说/幻之宝可梦自动掉落192件专属多词条本命馈赠（142件普通+50件主神兽金色极品），并兼容作者奖励配置 → 战后关键库存 → 持物管理 → 持有效果。'+ (馈赠资格?'<span class="bp-hint" style="color:#b7791f">资格未满足：还需同时开启「道具品阶」，否则本场不会发放也不会生效。</span>':'') +'</p>';
       return h+'</div>';
     }).join('')+'</div></details>';
   }
@@ -4950,7 +4950,7 @@
     h.push('<div data-bp-ai-trainer><div class="bp-row"><label>剧情新增对手训练家 <select class="bp-sel" data-bp-ai-trainer-value>' +
       '<option value="off"' + (设.AI训练家 === true ? '' : ' selected') + '>关闭</option>' +
       '<option value="on"' + (设.AI训练家 === true ? ' selected' : '') + '>开启</option></select></label></div>' +
-      '<p class="bp-hint">开启后，剧情可新增对手并记住其本场队伍。作者预设的对手一直可用。</p>' +
+      '<p class="bp-hint">开启后（宝可梦卡推荐开启），任何角色与剧情随机普通训练家只要玩家有切磋/对战意图即可按标准八阶（新手～冠军级，禁具体数字）即时进入 1v1 战斗，前端自动按等阶随机配级配四招并在 训练家队伍_档 持久差分记忆阵容（重逢支持增删改与沿用旧档）。作者预设的对手一直可用。</p>' +
       '<button type="button" class="bp-btn" data-bp-ai-trainer-save>保存设置</button>' +
       '<p class="bp-hint" data-bp-ai-trainer-status role="status" aria-live="polite"></p></div>');
     h.push('<p class="bp-hint">用在什么地方：这里写的是<b>对手</b>（道馆馆主、劲敌、AI 新人物）。填一次，出卡时自动长成设定库人物介绍「训练家档案·X」，前端也直接用这一份整队 —— 不用再去设定库手写一遍。怎么改：姓名 + 训练家等级 + 队伍（物种/等级）是必要项；特性 / 招式 / 持物在「高级」里，留空就由程序按等级配。改了影响什么：只影响「他是谁、带哪几只」，伤害与胜负仍由程序算；单打一次上场 1 只，倒下依次补。</p>');

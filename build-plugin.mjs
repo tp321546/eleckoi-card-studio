@@ -131,7 +131,10 @@ for (const f of ['AI制卡说明书.md', '制卡说明书.md', 'AGENTS.md', '制
   'skills/pokemon-card-architect/SKILL.md',
   'skills/galgame-anime-architect/SKILL.md',
   'skills/galgame-anime-architect/references/anime-character-archetypes.md',
-  'skills/galgame-anime-architect/references/anime-galgame-patterns.md']) {
+  'skills/galgame-anime-architect/references/anime-galgame-patterns.md',
+  'skills/living-character-narrative/SKILL.md',
+  'skills/living-character-narrative/references/author-benchmarks.md',
+  'skills/pure-instrumental-bgm/SKILL.md']) {
   const a = join(HERE, 'plugin', f)
   const c = join(HERE, f)
   if (!existsSync(a)) { console.log('·  plugin/' + f + ' 不在，跳过'); continue }
