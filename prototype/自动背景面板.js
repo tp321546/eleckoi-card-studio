@@ -1506,6 +1506,7 @@
     seasonalPackSelect.style.padding = '6px 8px';
     seasonalPackSelect.style.flex = '1 1 220px';
     [
+      ['campus_urban_compact', '现代校园·都市日常精简包（推荐 · 防荒野工业虚胖）'],
       ['campus_town_seasons', '完整校园·城镇·四季自由场景包（全部通用地点）'],
       ['campus', '校园日常与社团运动全套'],
       ['town', '城镇商业与约会全套'],

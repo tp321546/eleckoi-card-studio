@@ -24,23 +24,86 @@ import path from 'node:path'
 import zlib from 'node:zlib'
 import { fileURLToPath } from 'node:url'
 import { 查重复声明 } from './作用域扫描.mjs'
-import { readCharacterBundle } from './lib-character-bundle.mjs'
+import { readCharacterBundle, validateCardResources } from './lib-character-bundle.mjs'
+import { crc32 } from './lib-zip.mjs'
 
+/* 1:1 对齐 ElecKoi app.asar 的 readZipEntries：走中央目录 + UTF-8 标志位 + CRC32 + 尺寸严验 */
 function 极简解ZIP(buf) {
+  const 越界 = (偏, 长) => {
+    if (!Number.isSafeInteger(偏) || !Number.isSafeInteger(长) || 偏 < 0 || 长 < 0 || 偏 + 长 > buf.length) {
+      throw new Error('ZIP 资源包中央目录、偏移或长度越界')
+    }
+  }
+  const u16 = (偏) => { 越界(偏, 2); return buf.readUInt16LE(偏) }
+  const u32 = (偏) => { 越界(偏, 4); return buf.readUInt32LE(偏) }
+  const u64 = (偏) => {
+    越界(偏, 8)
+    const v = Number(buf.readBigUInt64LE(偏))
+    if (!Number.isSafeInteger(v)) throw new Error('ZIP64 偏移超出安全整数')
+    return v
+  }
+  let end = buf.length - 22
+  for (; end >= Math.max(0, buf.length - 65557); end--) {
+    if (u32(end) === 0x06054b50 && end + 22 + u16(end + 20) === buf.length) break
+  }
+  if (end < 0 || u32(end) !== 0x06054b50 || u16(end + 4) || u16(end + 6)) {
+    throw new Error('ZIP 资源包缺少合法的中央目录结尾（EOCD）')
+  }
+  let count = u16(end + 10), offset = u32(end + 16)
+  if (count === 0xffff || offset === 0xffffffff) {
+    if (u32(end - 20) !== 0x07064b50 || u32(end - 16) || u32(end - 4) !== 1) throw new Error('ZIP64 定位记录无效')
+    const rec = u64(end - 12)
+    if (u32(rec) !== 0x06064b50 || u32(rec + 16) || u32(rec + 20)) throw new Error('ZIP64 中央目录记录无效')
+    count = u64(rec + 32)
+    offset = u64(rec + 48)
+  }
   const 条目 = []
-  let i = 0
-  while (i + 30 <= buf.length && buf.readUInt32LE(i) === 0x04034b50) {
-    const 法 = buf.readUInt16LE(i + 8)
-    const 压长 = buf.readUInt32LE(i + 18)
-    const 名长 = buf.readUInt16LE(i + 26)
-    const 附长 = buf.readUInt16LE(i + 28)
-    const 路 = buf.subarray(i + 30, i + 30 + 名长).toString('utf8')
-    const 起 = i + 30 + 名长 + 附长
+  const 已见 = new Set()
+  for (let idx = 0; idx < count; idx++) {
+    if (u32(offset) !== 0x02014b50) throw new Error('ZIP 中央目录签名无效')
+    const flags = u16(offset + 8), method = u16(offset + 10), crc = u32(offset + 16)
+    let 压长 = u32(offset + 20), 原长 = u32(offset + 24), local = u32(offset + 42)
+    const 名长 = u16(offset + 28), 附长 = u16(offset + 30), 注长 = u16(offset + 32)
+    越界(offset + 46, 名长 + 附长 + 注长)
+    const 名切片 = buf.subarray(offset + 46, offset + 46 + 名长)
+    const 路 = new TextDecoder((flags & 0x0800) ? 'utf-8' : 'latin1', { fatal: true }).decode(名切片)
+    if ((flags & 1) || u16(offset + 34) || 已见.has(路)) throw new Error('ZIP 条目加密、分卷或重名：' + 路)
+    已见.add(路)
+    if (压长 === 0xffffffff || 原长 === 0xffffffff || local === 0xffffffff) {
+      let found = false
+      for (let ex = offset + 46 + 名长, lim = ex + 附长; ex + 4 <= lim;) {
+        const tag = u16(ex), len = u16(ex + 2)
+        越界(ex + 4, len)
+        if (tag === 1) {
+          let nx = ex + 4
+          if (原长 === 0xffffffff) { 原长 = u64(nx); nx += 8 }
+          if (压长 === 0xffffffff) { 压长 = u64(nx); nx += 8 }
+          if (local === 0xffffffff) local = u64(nx)
+          found = true
+          break
+        }
+        ex += 4 + len
+      }
+      if (!found) throw new Error('ZIP64 扩展字段缺失：' + 路)
+    }
+    if (u32(local) !== 0x04034b50 || u16(local + 8) !== method || u16(local + 6) !== flags) {
+      throw new Error('ZIP 本地文件头与中央目录标志或压缩方式不一致：' + 路)
+    }
+    const 本地名长 = u16(local + 26), 本地附长 = u16(local + 28)
+    越界(local + 30, 本地名长 + 本地附长)
+    if (!buf.subarray(local + 30, local + 30 + 本地名长).equals(名切片)) {
+      throw new Error('ZIP 本地文件名与中央目录不一致：' + 路)
+    }
+    const 起 = local + 30 + 本地名长 + 本地附长
+    越界(起, 压长)
     const 生 = buf.subarray(起, 起 + 压长)
-    const 字节 = 法 === 0 ? Buffer.from(生) : (法 === 8 ? zlib.inflateRawSync(生) : null)
-    if (!字节) throw new Error('不支持的 ZIP 压缩方式：' + 法)
+    const 字节 = method === 0
+      ? Buffer.from(生)
+      : (method === 8 ? zlib.inflateRawSync(生, { maxOutputLength: Math.max(1, 原长) }) : null)
+    if (!字节) throw new Error('不支持的 ZIP 压缩方式（method=' + method + '）：' + 路)
+    if (字节.length !== 原长 || crc32(字节) !== crc) throw new Error('ZIP 条目大小或 CRC32 校验失败：' + 路)
     条目.push({ 路, 字节 })
-    i = 起 + 压长
+    offset += 46 + 名长 + 附长 + 注长
   }
   return 条目
 }
@@ -220,7 +283,7 @@ function 体检卡(卡路) {
   const { 果, 过, 坏, 提, 需作者 } = 建检查器()
   let 卡 = null
   try { 卡 = 读取待检卡(卡路) } catch (e) {
-    坏('结构', '读不出来 / 不是合法 JSON 或角色卡 PNG：' + String(e.message).slice(0, 80))
+    坏('结构', '读不出来 / 不是合法 JSON 或角色卡 PNG：' + String(e.message).slice(0, 140))
 
     return 果
   }
@@ -231,6 +294,15 @@ function 体检卡(卡路) {
   /* ---------- 第 1 层 · 结构 ---------- */
   if (卡.format !== 'eleckoi.character-card') 坏('结构', 'format 不对：' + 卡.format)
   else 过('结构', 'format 对')
+  if (Array.isArray(卡.assets) || Array.isArray(卡.library_assets) || 卡.frontends !== undefined) {
+    try {
+      validateCardResources(卡)
+      过('A0', '角色资源包（头像 / 库资产 / 前端工程）摘要与引用完整')
+    } catch (e) {
+      坏('A0', '角色资源包校验不通过（导入 PC/安卓 ElecKoi 会直接报错）：' + String(e.message).slice(0, 140),
+        '请使用 writeCharacterBundle / 制卡器官方导出链重新封装，确保 manifest.json SHA-256、library_assets hash 与 frontends.projects 文件列表完全同步')
+    }
+  }
   const 角 = 卡.character || {}
   if (!String(角.name || '').trim()) 坏('结构', 'character.name 是空的 —— ElecKoi 里会显示「未命名」')
   else 过('结构', '卡名「' + 角.name + '」')
@@ -241,6 +313,8 @@ function 体检卡(卡路) {
   const 变量们 = (变量配 && 变量配.variables) || []
   const 初态 = (变量配 && 变量配.initial_state) || {}
   const 正则们 = 卡.regex_rules || []
+  const 读变量最小 = (v) => (typeof v?.最小 === 'number' && Number.isFinite(v.最小)) ? v.最小 : ((typeof v?.min === 'number' && Number.isFinite(v.min)) ? v.min : null)
+  const 读变量最大 = (v) => (typeof v?.最大 === 'number' && Number.isFinite(v.最大)) ? v.最大 : ((typeof v?.max === 'number' && Number.isFinite(v.max)) ? v.max : null)
   过('结构', '设定库 ' + 条目们.length + ' 条 · 变量 ' + 变量们.length + ' 个 · 正则 ' + 正则们.length + ' 条')
 
   /* ---------- 第 2 层 · 转换管线留下的坑 ---------- */
@@ -256,8 +330,6 @@ function 体检卡(卡路) {
    上下限是「AI 写飞了也不会滚雪球」的那道防线，所以它自己得先是对的：
      · 最小 > 最大 —— 定义就错了，导出成 zod 会直接抛
      · 初值落在范围外 —— 玩家一进去就是个被夹过的数，作者却以为初值是他写的 */
-const 读变量最小 = (v) => (typeof v?.最小 === 'number' && Number.isFinite(v.最小)) ? v.最小 : ((typeof v?.min === 'number' && Number.isFinite(v.min)) ? v.min : null)
-const 读变量最大 = (v) => (typeof v?.最大 === 'number' && Number.isFinite(v.最大)) ? v.最大 : ((typeof v?.max === 'number' && Number.isFinite(v.max)) ? v.max : null)
 const 带限的 = 变量们.filter((v) => 读变量最小(v) !== null || 读变量最大(v) !== null)
 if (带限的.length) {
   const 坏限 = []
@@ -832,7 +904,15 @@ if (旧名变量们.length) 提('A23', '这张卡用的是旧名 心轴_（新�
         提('A24', '检测到可瘦身的冗余/未引用状态变量（' + 冗余旗.slice(0, 6).join('、') + (冗余旗.length > 6 ? ' 等 ' + 冗余旗.length + ' 个' : '') + '）—— 事件状态与前端 CG 已自动维护，清理后可减少变量 Schema Token')
       }
     }
-    const 开场列表 = Array.isArray(卡.openings?.items) ? 卡.openings.items : []
+    let 开场列表 = Array.isArray(卡.openings?.items)
+      ? 卡.openings.items
+      : (Array.isArray(卡.openings?.openingMessages) ? 卡.openings.openingMessages : [])
+    if (!开场列表.length && 卡.character_openings) {
+      try {
+        const co = typeof 卡.character_openings === 'string' ? JSON.parse(卡.character_openings) : 卡.character_openings
+        开场列表 = Array.isArray(co?.openingMessages) ? co.openingMessages : (Array.isArray(co?.items) ? co.items : [])
+      } catch {}
+    }
     if (开场列表.length >= 2) {
       const 最大字母 = String.fromCharCode(64 + Math.min(26, 开场列表.length))
       const 越界引用 = []
@@ -845,12 +925,24 @@ if (旧名变量们.length) 提('A23', '这张卡用的是旧名 心轴_（新�
       }
     }
     try {
+      let 图数据 = null
       const 卡目录 = path.dirname(卡路)
       for (const 候选图 of [path.join(卡目录, 'storymap.json'), path.join(卡目录, 'vault', 'storymap.json'), path.join(卡目录, 'graph.json')]) {
         if (!fs.existsSync(候选图)) continue
-        const 图数据 = JSON.parse(fs.readFileSync(候选图, 'utf8'))
-        const 关系们 = Array.isArray(图数据?.关系) ? 图数据.关系 : []
-        if (!关系们.length) break
+        图数据 = JSON.parse(fs.readFileSync(候选图, 'utf8'))
+        break
+      }
+      if (!图数据 && Array.isArray(卡.frontends?.projects)) {
+        for (const proj of 卡.frontends.projects) {
+          const 图文件 = (proj?.files || []).find(f => /^(?:assets\/)?(?:graph|storymap)\.json$/i.test(String(f?.path || '')))
+          if (图文件 && typeof 图文件.content === 'string') {
+            图数据 = JSON.parse(Buffer.from(图文件.content, 'base64').toString('utf8'))
+            break
+          }
+        }
+      }
+      const 关系们 = Array.isArray(图数据?.关系) ? 图数据.关系 : []
+      if (关系们.length) {
         const 黑话角色 = []
         const 负值漏档 = []
         for (const r of 关系们) {
@@ -862,7 +954,10 @@ if (旧名变量们.length) 提('A23', '这张卡用的是旧名 心轴_（新�
           const 对应变 = 变量们.find(v => String(v?.title || v?.name || '') === 变量名)
           const 初 = Number(初态[变量名] ?? r?.初值 ?? 0)
           const 最小限 = 对应变 ? 读变量最小(对应变) : null
-          const 最低档 = 档们.length ? Math.min(...档们.map(d => Array.isArray(d?.阈值) ? Number(d.阈值[0]) || 0 : 0)) : 0
+          const 最低档 = 档们.length ? Math.min(...档们.map(d => {
+            const 区间 = Array.isArray(d?.阈值) ? d.阈值 : (Array.isArray(d?.范围) ? d.范围 : [d?.最小 ?? d?.min ?? 0])
+            return Number(区间[0]) || 0
+          })) : 0
           if (((Number.isFinite(初) && 初 < 0) || (最小限 !== null && 最小限 < 0)) && 最低档 >= 0) {
             负值漏档.push(r.人物 || 变量名)
           }
@@ -873,9 +968,28 @@ if (旧名变量们.length) 提('A23', '这张卡用的是旧名 心轴_（新�
         if (负值漏档.length) {
           提('A26', '关系变量存在负值区间但好感档位从 0 起步（' + 负值漏档.join('、') + '）—— 建议补齐 [-100, -1] 负值档位')
         }
-        break
       }
     } catch {}
+    const 大WAV = []
+    for (const a of (卡.library_assets || [])) {
+      const 名2 = String(a?.name || a?.filename || a?.id || '')
+      const 大小 = Number(a?.size) || (typeof a?.data === 'string' ? Math.floor(a.data.length * 0.75) : 0)
+      if ((/\.wav$/i.test(名2) || /audio\/(?:x-)?wav/i.test(String(a?.media_type || a?.mime_type || ''))) && 大小 > 2 * 1024 * 1024) {
+        大WAV.push((名2 || '库音频') + '(' + (大小 / 1048576).toFixed(1) + 'MB)')
+      }
+    }
+    for (const proj of (卡.frontends?.projects || [])) {
+      for (const f of (proj?.files || [])) {
+        const 路2 = String(f?.path || '')
+        const 大小 = typeof f?.content === 'string' ? Math.floor(f.content.length * 0.75) : 0
+        if (/\.wav$/i.test(路2) && 大小 > 2 * 1024 * 1024) {
+          大WAV.push(path.basename(路2) + '(' + (大小 / 1048576).toFixed(1) + 'MB)')
+        }
+      }
+    }
+    if (大WAV.length) {
+      提('B47', '卡内含 ' + 大WAV.length + ' 个超 2MB 的未压缩 WAV 音频（' + 大WAV.slice(0, 4).join('、') + (大WAV.length > 4 ? ' 等' : '') + '）—— 建议在工作台压为 128kbps MP3（可瘦身约 90%）')
+    }
   }
 
   return 果
@@ -888,10 +1002,10 @@ export { 体检卡, 单层围栏内容, 真渲染内容, 遮围栏 }
    ============================================================ */
 const 直跑 = process.argv[1] && /卡体检\.mjs$/.test(process.argv[1])
 if (直跑) {
-  if (!目标) { console.log('用法：node 卡体检.mjs <卡.json 或 目录> [--安静]'); process.exit(0) }
+  if (!目标) { console.log('用法：node 卡体检.mjs <卡.json / 卡.png 或 目录> [--安静]'); process.exit(0) }
   const st = fs.statSync(目标)
   const 文件们 = st.isDirectory()
-    ? fs.readdirSync(目标).filter((f) => f.endsWith('.json')).sort().map((f) => path.join(目标, f))
+    ? fs.readdirSync(目标).filter((f) => /\.(?:json|png)$/i.test(f)).sort().map((f) => path.join(目标, f))
     : [目标]
   let 总坏 = 0, 总要作者 = 0
   for (const f of 文件们) {

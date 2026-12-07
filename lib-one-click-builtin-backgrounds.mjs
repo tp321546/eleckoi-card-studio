@@ -133,13 +133,20 @@ function 加入(索引, 键值, 条) {
   else if (!现有.some(x => x.id === 条.id)) 现有.push(条)
 }
 
+function 是违背常识雪天(条) {
+  const 季 = 文(条?.季节 || 条?.条件?.季节)
+  if (季 !== '春' && 季 !== '夏' && 季 !== '秋') return false
+  const 天 = [...字段值(条?.天气), ...字段值(条?.条件?.天气)].join(' ')
+  return /雪|霜/.test(天) || /(?:春|夏|秋)[^/\\]*?(?:雪|霜)/.test(文(条?.名称) + ' ' + 文(条?.文件))
+}
+
 function 建索引(目录) {
   const 全名 = new Map(), 基名 = new Map()
   const 已收 = new Set()
   for (const 条 of 列(目录)) {
     if (条?.类别 !== '背景' || !文(条.id) || !文(条.名称) ||
         !哈希格式.test(文(条.sha256)) || !/^[^\\/:*?"<>|]+$/.test(文(条.文件)) ||
-        已收.has(条.id)) continue
+        是违背常识雪天(条) || 已收.has(条.id)) continue
     已收.add(条.id)
     for (const k of 全名键们(条)) 加入(全名, k, 条)
     for (const k of 基名键们(条)) 加入(基名, k, 条)
