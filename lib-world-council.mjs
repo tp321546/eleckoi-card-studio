@@ -270,6 +270,253 @@ export function 校验世界与招式契约(草案, { 档位 = 'starter' } = {})
 }
 
 /* ============================================================
+   二点五、0-Token 引擎契约自动纠偏器（把 LLM 常见小笔误当场修合法，
+   杜绝因单条装备/招式参数越界或落点写偏导致整条流水线打回重跑烧钱）
+   ============================================================ */
+const 效果类型别名表 = Object.freeze({
+  物理伤害: '伤害', 法术伤害: '伤害', 攻击: '伤害', 造成伤害: '伤害', 真伤: '伤害', 真实伤害: '伤害',
+  暴击: '会心', 暴击率: '会心', 暴击伤害: '会心', 多次攻击: '连击', 多段攻击: '连击',
+  治疗: '回复', 回血: '回复', 恢复生命: '回复', 生命恢复: '回复', 恢复: '回复',
+  回蓝: '回灵', 恢复法力: '回灵', 灵力恢复: '恢复灵力',
+  吸取: '吸血', 生命偷取: '吸血', 加盾: '护盾', 护甲: '护盾', 格挡: '防御', 减免: '减伤',
+  附加异常: '附加状态', 施加状态: '附加状态', 异常状态: '附加状态',
+  攻击加成: '属性加', 防御加成: '属性加', 属性提升: '属性加', 属性加成: '属性加',
+  伤害提升: '增伤', 伤害加成: '增伤', 伤害减免: '减伤', 持续回复: '每回合回复', 回合回血: '每回合回复',
+  反弹: '反伤', 反震: '反伤', 驱散中毒: '解毒', 净化: '解毒', 经验加成: '经验效率',
+})
+
+const 伤害标签归一表 = Object.freeze({
+  物攻: '物攻', 物理: '物攻', 物理攻击: '物攻', 物理伤害: '物攻', 斩击: '物攻', 打击: '物攻', 体术: '物攻', 近战: '物攻',
+  特攻: '特攻', 法术: '特攻', 魔法: '特攻', 灵力: '特攻', 元素: '特攻', 远程: '特攻', 精神: '特攻', 法攻: '特攻', 特殊: '特攻',
+  物攻破法: '物攻破法', 破法: '物攻破法', 物破: '物攻破法',
+  特攻破体: '特攻破体', 破体: '特攻破体', 破甲: '特攻破体', 穿甲: '特攻破体', 法破: '特攻破体',
+  真伤: '真伤', 真实伤害: '真伤', 固伤: '真伤', 真实: '真伤',
+})
+
+const 比例型参数集合 = new Set(['比', '比例', '概率', '每多一个'])
+
+export function 自动修复世界与招式契约(草案 = {}) {
+  const 修复日志 = []
+  const 世界 = (草案.世界定义 && typeof 草案.世界定义 === 'object') ? 草案.世界定义 : {}
+  if (!Array.isArray(世界.状态们)) 世界.状态们 = []
+  const 状态集 = new Set(世界.状态们.map(x => String(x?.名 || x?.id || '').trim()).filter(Boolean))
+  const 天气集 = new Set((Array.isArray(世界.天气们) ? 世界.天气们 : []).map(x => String(x?.名 || x?.id || x || '').trim()).filter(Boolean))
+  const 场地集 = new Set((Array.isArray(世界.场地们) ? 世界.场地们 : []).map(x => String(x?.名 || x?.id || x || '').trim()).filter(Boolean))
+  const 首属性 = String(世界.属性们?.[0]?.名 || '力量').trim() || '力量'
+
+  function 夹紧参数(e, 规, 项名) {
+    if (!规.参数) return
+    for (const [k, [min, max]] of Object.entries(规.参数)) {
+      if (e[k] === undefined || e[k] === null || e[k] === '') continue
+      let n = Number(e[k])
+      if (!Number.isFinite(n)) {
+        delete e[k]
+        修复日志.push(`${项名}：移除非数字参数 ${e.类型}.${k}`)
+        continue
+      }
+      if (比例型参数集合.has(k) && max <= 2 && n > max && n <= 100) {
+        n = Number((n / 100).toFixed(4))
+        修复日志.push(`${项名}：${e.类型}.${k} 由百分数自动换算为 ${n}`)
+      }
+      if (n < min || n > max) {
+        const clamped = Math.min(max, Math.max(min, n))
+        修复日志.push(`${项名}：${e.类型}.${k}=${n} 自动夹紧至 ${clamped}`)
+        n = clamped
+      }
+      e[k] = n
+    }
+  }
+
+  function 修正单条效果(原效果, 期望落点, 项名) {
+    if (!原效果 || typeof 原效果 !== 'object') return null
+    const e = { ...原效果 }
+    let 类型 = String(e.类型 || '').trim()
+    if (!类型) return null
+
+    /* 1) 别名归一 */
+    if (!效果原子表[类型] && 效果类型别名表[类型]) {
+      const 原 = 类型
+      类型 = 效果类型别名表[类型]
+      e.类型 = 类型
+      if (原 === '真伤' || 原 === '真实伤害') e.标签 = '真伤'
+      else if (原 === '法术伤害') e.标签 = e.标签 || '特攻'
+      修复日志.push(`${项名}：效果类型「${原}」自动归一为「${类型}」`)
+    }
+    /* 若 AI 直接把已定义状态名（如「灼烧」「中毒」）当类型写了，转为附加状态 */
+    if (!效果原子表[类型] && 期望落点 === '招式' && 状态集.has(类型)) {
+      修复日志.push(`${项名}：效果「${类型}」自动转为「附加状态」`)
+      e.状态 = 类型
+      e.类型 = '附加状态'
+      e.概率 = e.概率 ?? 0.5
+      e.目标 = e.目标 || '敌方'
+      类型 = '附加状态'
+    }
+
+    let 规 = 效果原子表[类型]
+    if (!规) {
+      修复日志.push(`${项名}：移除引擎未接线的无效效果「${类型}」`)
+      return null
+    }
+
+    /* 2) 落点纠偏（外物/道具误用招式原子时的无损转换） */
+    const 落点合法 = (r, 期望) => r.落点 === 期望 || (r.落点 === '两者' && (期望 === '招式' || 期望 === '外物' || 期望 === '使用'))
+    if (!落点合法(规, 期望落点)) {
+      if (期望落点 === '外物') {
+        if (类型 === '回复') {
+          e.类型 = '每回合回复'
+          e.比 = e.比 ?? e.比例 ?? 0.05
+          修复日志.push(`${项名}：外物「回复」自动转为「每回合回复」`)
+        } else if (类型 === '护盾') {
+          e.类型 = '护盾系数'
+          e.系数 = e.系数 ?? 10
+          修复日志.push(`${项名}：外物「护盾」自动转为「护盾系数」`)
+        } else if (类型 === '防御') {
+          e.类型 = '减伤'
+          e.比例 = e.比例 ?? 0.15
+          修复日志.push(`${项名}：外物「防御」自动转为「减伤」`)
+        } else if (类型 === '能力变化') {
+          const 变 = (e.变化 && typeof e.变化 === 'object') ? Object.entries(e.变化)[0] : null
+          e.类型 = '属性加'
+          e.目标 = 变 ? 变[0] : 首属性
+          e.点 = 变 ? (Number(变[1]) * 10 || 10) : 10
+          delete e.变化
+          修复日志.push(`${项名}：外物「能力变化」自动转为「属性加」`)
+        } else if (类型 === '回灵') {
+          e.类型 = '恢复灵力'
+          修复日志.push(`${项名}：外物「回灵」自动转为「恢复灵力」`)
+        } else {
+          修复日志.push(`${项名}：移除外物不兼容的「${类型}」效果`)
+          return null
+        }
+        类型 = e.类型
+        规 = 效果原子表[类型]
+      } else if (期望落点 === '使用') {
+        if (类型 === '回灵') {
+          e.类型 = '恢复灵力'
+          类型 = '恢复灵力'
+          规 = 效果原子表[类型]
+          修复日志.push(`${项名}：道具「回灵」自动转为「恢复灵力」`)
+        } else if (规.落点 !== '招式') {
+          修复日志.push(`${项名}：移除道具不兼容的「${类型}」效果`)
+          return null
+        }
+      } else if (期望落点 === '招式') {
+        if (类型 === '每回合回复') {
+          e.类型 = '回复'
+          修复日志.push(`${项名}：招式「每回合回复」自动转为「回复」`)
+        } else if (类型 === '减伤') {
+          e.类型 = '防御'
+          修复日志.push(`${项名}：招式「减伤」自动转为「防御」`)
+        } else if (类型 === '属性加' || 类型 === '属性乘') {
+          const 键 = String(e.目标 || 首属性)
+          e.类型 = '能力变化'
+          e.目标 = '自身'
+          e.变化 = { [键]: 1 }
+          修复日志.push(`${项名}：招式「${类型}」自动转为「能力变化」`)
+        } else {
+          修复日志.push(`${项名}：移除招式不兼容的「${类型}」效果`)
+          return null
+        }
+        类型 = e.类型
+        规 = 效果原子表[类型]
+      }
+    }
+
+    /* 3) 枚举与必填字段自动补全 */
+    if (类型 === '伤害') {
+      const 原标 = String(e.标签 || '').trim()
+      e.标签 = 伤害标签归一表[原标] || '物攻'
+      if (原标 !== e.标签) 修复日志.push(`${项名}：伤害标签「${原标 || '空'}」自动修正为「${e.标签}」`)
+      if (e.威力 == null) e.威力 = 60
+      if (e.命中 == null) e.命中 = 95
+    }
+    if (类型 === '能力变化' && (!e.变化 || typeof e.变化 !== 'object' || !Object.keys(e.变化).length)) {
+      e.变化 = { [首属性]: 1 }
+      e.目标 = e.目标 || '自身'
+      修复日志.push(`${项名}：能力变化补全默认变化`)
+    }
+    if ((类型 === '属性加' || 类型 === '属性乘') && !String(e.目标 || '').trim()) {
+      e.目标 = 首属性
+      if (类型 === '属性加' && e.点 == null) e.点 = 10
+      if (类型 === '属性乘' && e.倍 == null) e.倍 = 1.15
+    }
+    if (类型 === '福缘' && (!e.档 || !规.档选项.includes(e.档))) {
+      e.档 = '小福'
+    }
+    if (类型 === '附加状态' || 类型 === '临时状态') {
+      const 态 = String(e.状态 || '').trim()
+      if (!态) {
+        const 首个 = [...状态集][0]
+        if (!首个) return null
+        e.状态 = 首个
+      } else if (!状态集.has(态)) {
+        状态集.add(态)
+        世界.状态们.push({
+          id: 态,
+          名: 态,
+          类型: '负面',
+          每回合: { 固定: null, 比例: 0.06, 递增: null },
+          属性乘: {},
+          禁行动: false,
+          可叠: false,
+          层上限: 3,
+          可感知: `陷入${态}状态`,
+        })
+        修复日志.push(`${项名}：自动向世界状态表补登「${态}」`)
+      }
+      if (e.概率 == null) e.概率 = 0.5
+    }
+    if (类型 === '天气') {
+      const 天 = String(e.天气 || '').trim()
+      if (!天 || !天气集.has(天)) {
+        修复日志.push(`${项名}：当前世界未定义天气「${天 || '空'}」，已安全移除该天气效果`)
+        return null
+      }
+    }
+    if (类型 === '场地') {
+      const 场 = String(e.场地 || '').trim()
+      if (!场 || !场地集.has(场)) {
+        修复日志.push(`${项名}：当前世界未定义场地「${场 || '空'}」，已安全移除该场地效果`)
+        return null
+      }
+    }
+
+    /* 4) 参数数值夹紧与百分数换算 */
+    夹紧参数(e, 规, 项名)
+    return e
+  }
+
+  for (const m of (Array.isArray(草案.招式们) ? 草案.招式们 : [])) {
+    if (!m || typeof m !== 'object') continue
+    const 名 = `招式「${m.名 || m.id || '未命名'}」`
+    const 原 = Array.isArray(m.效果) ? m.效果 : []
+    const 修 = 原.map(e => 修正单条效果(e, '招式', 名)).filter(Boolean)
+    if (!修.length && 原.length) {
+      修.push({ 类型: '伤害', 威力: 55, 标签: '物攻', 命中: 95 })
+      修复日志.push(`${名}：原效果均不合法，已补齐基础物攻伤害`)
+    }
+    m.效果 = 修
+  }
+  for (const g of (Array.isArray(草案.装备们) ? 草案.装备们 : []).concat(Array.isArray(草案.功法们) ? 草案.功法们 : [])) {
+    if (!g || typeof g !== 'object') continue
+    const 名 = `外物「${g.名 || g.id || '未命名'}」`
+    const 原 = Array.isArray(g.效果) ? g.效果 : []
+    g.效果 = 原.map(e => (e && e.能力) ? e : 修正单条效果(e, '外物', 名)).filter(Boolean)
+  }
+  for (const it of (Array.isArray(草案.道具们) ? 草案.道具们 : [])) {
+    if (!it || typeof it !== 'object') continue
+    const 名 = `道具「${it.名 || it.id || '未命名'}」`
+    const 原 = Array.isArray(it.效果) ? it.效果 : []
+    it.效果 = 原.map(e => {
+      if (e && e.能力) return e
+      const 落点 = 效果原子表[String(e?.类型 || '')]?.落点 === '招式' ? '招式' : '使用'
+      return 修正单条效果(e, 落点, 名)
+    }).filter(Boolean)
+  }
+  return { 修复日志 }
+}
+
+/* ============================================================
    三、事务型断点状态机（jobId + generation + step + inputHash）
    ============================================================ */
 export const 手机制卡步骤表 = Object.freeze([
@@ -333,7 +580,7 @@ export function 创建事务任务仓(storeFile) {
     return job
   }
 
-  function 提交步骤(jobId, generation, stepId, { status, output = undefined, error = null, councilNote = '', 重置后续 = false }) {
+  function 提交步骤(jobId, generation, stepId, { status, output = undefined, error = null, councilNote = '', 重置后续 = false, 仅重置步骤 = null }) {
     if (正在写) throw new Error('任务状态正被写入，请稍后重试')
     正在写 = true
     try {
@@ -350,13 +597,18 @@ export function 创建事务任务仓(storeFile) {
       if (councilNote) {
         cur.councilNotes = [...(cur.councilNotes || []), { stepId, 标题: st.标题, 摘要: councilNote, at: st.updatedAt }]
       }
-      if (status === 'error' && 重置后续) {
-        const 失效步骤 = 手机制卡步骤表.slice(st.序号 - 1).map(s => s.id)
+      if (status === 'error' && (Array.isArray(仅重置步骤) ? 仅重置步骤.length > 0 : 重置后续)) {
+        /* 精确失活策略：默认绝不误删已完成的叙事开场白（narrative_writer）！
+           仅当调用方显式传 仅重置步骤 时只重置目标步与受影响步；旧 重置后续=true 也默认保护已完成的 narrative_writer（除非失败步本身是 narrative_writer）。 */
+        const 待失活 = Array.isArray(仅重置步骤)
+          ? 仅重置步骤.filter(id => cur.steps[id] && id !== stepId)
+          : 手机制卡步骤表.slice(st.序号).map(s => s.id).filter(id => !(id === 'narrative_writer' && stepId !== 'narrative_writer' && cur.steps[id]?.status === 'done'))
         st.output = null
-        for (const id of 失效步骤.slice(1)) {
+        for (const id of 待失活) {
           Object.assign(cur.steps[id], { status: 'pending', error: null, output: null, updatedAt: null })
         }
-        cur.councilNotes = (cur.councilNotes || []).filter(note => !失效步骤.includes(note.stepId))
+        const 已清除 = new Set([stepId, ...待失活])
+        cur.councilNotes = (cur.councilNotes || []).filter(note => !已清除.has(note.stepId))
         cur.resultProject = null
       }
       cur.completedSteps = 手机制卡步骤表.filter(s => cur.steps[s.id]?.status === 'done').map(s => s.id)

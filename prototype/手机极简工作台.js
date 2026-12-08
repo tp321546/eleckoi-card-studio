@@ -251,6 +251,11 @@
     return changeJob('retry', {}, '重试失败');
   }
 
+  function onSkipReview(jobId) {
+    if (state.jobRunning || !state.job || state.job.jobId !== jobId) return;
+    return changeJob('skip-review', {}, '跳过评审失败');
+  }
+
   function onResetJob(jobId) {
     if (!state.job || state.job.jobId !== jobId) return;
     return changeJob('reset', {}, '重置失败');
@@ -582,13 +587,17 @@
     if ((job.status === 'error' || (job.status === 'running' && !state.jobRunning)) && !state.jobRunning) {
       var error = job.error || { message: '上次运行已中断。可从已保存的步骤继续。' };
       var stopped = !job.error || error.code === 'INTERRUPTED';
+      var canSkipReview = error.stepId === 'council_review' && job.steps && job.steps.narrative_writer && job.steps.narrative_writer.status === 'done';
+      var preservedCount = (job.completedSteps || []).length;
       errHtml = '<div class="ms-error-box">' +
         '<div><strong>' + (stopped ? '上次制卡暂停' : (error.code === 'CONTRACT' ? '未通过引擎契约校验' : '制卡步骤失败')) +
           (error.序号 ? ' · 第 ' + esc(error.序号) + ' 步 ' + esc(error.标题 || error.stepId) : '') + '</strong></div>' +
         '<div class="ms-result-detail">' + esc(error.message || '') + '</div>' +
         (error.hint ? '<div class="ms-result-detail">' + esc(error.hint) + '</div>' : '') +
+        (preservedCount > 0 ? '<div class="ms-result-detail" style="color:#0f766e">💾 已安全锁存 ' + preservedCount + ' 步已完成成果（重试仅重跑当前失败步，绝不重写已完成的开场与人物）</div>' : '') +
         '<div class="ms-btn-row">' +
-          '<button type="button" id="ms-retry-step" class="ms-btn-secondary"' + (jobControlsBusy ? ' disabled' : '') + '>' + (stopped ? '从断点继续' : '重试当前步骤') + '</button>' +
+          '<button type="button" id="ms-retry-step" class="ms-btn-secondary"' + (jobControlsBusy ? ' disabled' : '') + '>' + (stopped ? '从断点继续' : '仅重试当前步') + '</button>' +
+          (canSkipReview ? '<button type="button" id="ms-skip-review" class="ms-btn-primary"' + (jobControlsBusy ? ' disabled' : '') + '>跳过评审直接落盘（0 消耗）</button>' : '') +
           '<button type="button" id="ms-reset-job" class="ms-btn-danger"' + (jobControlsBusy ? ' disabled' : '') + '>全部重来</button>' +
         '</div>' +
       '</div>';
@@ -888,6 +897,8 @@
     if (refreshJob) refreshJob.addEventListener('click', loadJob);
     var retryBtn = shell.querySelector('#ms-retry-step');
     if (retryBtn) retryBtn.addEventListener('click', function () { onRetryStep(jobId); });
+    var skipReviewBtn = shell.querySelector('#ms-skip-review');
+    if (skipReviewBtn) skipReviewBtn.addEventListener('click', function () { onSkipReview(jobId); });
     ['#ms-reset-job', '#ms-reset-job-done', '#ms-reset-job-run'].forEach(function (id) {
       var el = shell.querySelector(id);
       if (el) el.addEventListener('click', function () { onResetJob(jobId); });

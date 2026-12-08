@@ -28,6 +28,7 @@ import {
   世界体量底线表,
   手机制卡步骤表,
   校验世界与招式契约,
+  自动修复世界与招式契约,
   创建事务任务仓,
   算输入指纹,
   剥离思考块,
@@ -634,6 +635,17 @@ export function 创建手机工作台路由(deps) {
         || /未包含合法\s*JSON|模型返回(?:内容)?为空|模型返回空内容|仅输出了思考过程|思考过程未结束|unexpected token|json/i.test(msg1)
       if (!isJsonOrThinkingIssue) throw err1
 
+      // 优先 0-Token 截断抢救：若首轮已输出完整结构仅末尾被截断，直接抢救绝不白烧第二次模型调用！
+      if (允许截断抢救 && firstText) {
+        try {
+          const salvaged1 = 校验字段(提取JSON(firstText, { 允许截断抢救: true }))
+          return { parsed: salvaged1, res: { text: firstText } }
+        } catch {}
+      }
+
+      // 若本次已是用户手动点击重试，不再暗中叠加第二次重复调用，直接暴露清晰报错省额度
+      if (callOpts.禁止隐式重调) throw err1
+
       // 自动自愈重试一次：降级思考档位 + 独立新 sessionId + 明确纠偏只输出 JSON 对象
       const 摘录 = firstText ? 剥离思考块(firstText).净文.slice(0, 1200).trim() : ''
       const 纠偏附言 = 摘录
@@ -677,6 +689,18 @@ export function 创建手机工作台路由(deps) {
       }
       招式们 = [...byId.values()]
     }
+    const 合并修正表 = (原表, 修正表) => {
+      const 列表 = Array.isArray(原表) ? 原表.slice() : []
+      if (!Array.isArray(修正表) || !修正表.length) return 列表
+      const byId = new Map(列表.filter(Boolean).map(x => [x.id || x.名, x]))
+      for (const fx of 修正表) {
+        if (fx && (fx.id || fx.名)) byId.set(fx.id || fx.名, fx)
+      }
+      return [...byId.values()]
+    }
+    const 功法们 = 合并修正表(战斗.功法们, 评审.fixedPassives)
+    const 装备们 = 合并修正表(战斗.装备们, 评审.fixedEquipment)
+    const 道具们 = 合并修正表(战斗.道具们, 评审.fixedItems)
 
     const workName = String(决策.workName || 架构.世界定义?.名 || '新建世界卡').replace(/[\\/:*?"<>|]/g, '_').trim().slice(0, 40) || '新建世界卡'
     const 演法 = 判定题材演法({
@@ -832,13 +856,25 @@ export function 创建手机工作台路由(deps) {
       版本: 1,
       技能们: 招式们,
     })
+    const 战斗玩法 = ['generic', 'cultivation'].includes(卡片.cardType)
+    const 自动纠偏日志 = []
+    if (战斗玩法) {
+      const 纠偏 = 自动修复世界与招式契约({
+        世界定义: 世界,
+        招式们,
+        功法们,
+        装备们,
+        道具们,
+      })
+      if (纠偏?.修复日志?.length) 自动纠偏日志.push(...纠偏.修复日志)
+    }
     const 评审包 = {
       模式: 决策.mode,
       基座: 决策.baseArchetype,
       招式们,
-      功法们: 战斗.功法们 || [],
-      装备们: 战斗.装备们 || [],
-      道具们: 战斗.道具们 || [],
+      功法们,
+      装备们,
+      道具们,
       地点们: 架构.地点们 || [],
       评审意见: 评审.councilDiscussion || [],
     }
@@ -848,7 +884,6 @@ export function 创建手机工作台路由(deps) {
       地点们: 架构.地点们 || [],
       事件们: 叙事.事件们 || [],
     }
-    const 战斗玩法 = ['generic', 'cultivation'].includes(卡片.cardType)
     const 档位选项 = { 档位: 请求档位 || 决策.targetTier || 'standard' }
     function 带原子(条目) {
       return Array.isArray(条目) ? 条目.filter(Boolean).map(item => ({
@@ -860,24 +895,43 @@ export function 创建手机工作台路由(deps) {
       const 草稿硬检 = 校验世界与招式契约({
         世界定义: 世界,
         招式们,
-        功法们: 战斗.功法们 || [],
-        装备们: 带原子(战斗.装备们),
-        道具们: 带原子(战斗.道具们),
+        功法们,
+        装备们: 带原子(装备们),
+        道具们: 带原子(道具们),
       }, 档位选项)
       if (!草稿硬检.ok) {
-        throw Object.assign(new Error('引擎契约校验失败：' + 草稿硬检.严重错.slice(0, 6).join('；')), { retryStep: 'combat_designer' })
+        throw Object.assign(new Error('引擎契约校验失败：' + 草稿硬检.严重错.slice(0, 6).join('；')), {
+          retryStep: 'combat_designer',
+          resetSteps: ['commit_project'],
+        })
       }
     }
     let generated
     try {
       generated = buildMobileGeneratedCombat({ card: 卡片, worldDef: 世界, pack: 评审包, characters: 叙事.人物们, playerName: 叙事.玩家名 })
     } catch (err) {
-      throw Object.assign(new Error('引擎契约校验失败：' + err.message), { retryStep: 'world_architect' })
+      throw Object.assign(new Error('引擎契约校验失败：' + err.message), {
+        retryStep: 'world_architect',
+        resetSteps: ['commit_project'],
+      })
     }
     const { card, worldDef, pack, validationWarnings } = generated
     if (战斗玩法 && 招式们.length && !pack?.招式们?.length) {
       const detail = validationWarnings.slice(0, 4).join('；')
-      throw Object.assign(new Error('引擎契约校验失败：计划中的招式均未登记' + (detail ? '。' + detail : '')), { retryStep: 'combat_designer' })
+      throw Object.assign(new Error('引擎契约校验失败：计划中的招式均未登记' + (detail ? '。' + detail : '')), {
+        retryStep: 'combat_designer',
+        resetSteps: ['commit_project'],
+      })
+    }
+    if (战斗玩法 && pack) {
+      const 终修 = 自动修复世界与招式契约({
+        世界定义: worldDef,
+        招式们: pack.招式们,
+        功法们: pack.功法们,
+        装备们: pack.装备们,
+        道具们: pack.道具们,
+      })
+      if (终修?.修复日志?.length) 自动纠偏日志.push(...终修.修复日志)
     }
     const 校验 = 校验世界与招式契约({
       模式: 战斗玩法 ? 决策.mode : undefined,
@@ -889,7 +943,10 @@ export function 创建手机工作台路由(deps) {
       ...叙事数据,
     }, 档位选项)
     if (!校验.ok) {
-      throw Object.assign(new Error('引擎契约校验失败：' + 校验.严重错.slice(0, 6).join('；')), { retryStep: 'combat_designer' })
+      throw Object.assign(new Error('引擎契约校验失败：' + 校验.严重错.slice(0, 6).join('；')), {
+        retryStep: 'combat_designer',
+        resetSteps: ['commit_project'],
+      })
     }
     data.card = card
 
@@ -935,7 +992,7 @@ export function 创建手机工作台路由(deps) {
       stats: 校验.统计,
       contractOk: 校验.ok,
       contractErrors: 校验.严重错,
-      contractWarnings: [...校验.提醒, ...validationWarnings],
+      contractWarnings: [...校验.提醒, ...validationWarnings, ...自动纠偏日志.slice(0, 8)],
       ...(builtinScenes ? { builtinScenes } : {}),
       tokenAudit: {
         统计: tokenAudit.统计,
@@ -962,7 +1019,7 @@ export function 创建手机工作台路由(deps) {
         return jobStore.提交步骤(job.jobId, job.generation, 'combat_designer', {
           status: 'error',
           error: 分类错因(new Error('引擎契约校验失败：' + (result.contractErrors || []).slice(0, 6).join('；'))),
-          重置后续: true,
+          仅重置步骤: ['commit_project'],
         }).job || job
       }
       if (!job.resultProject && result?.projectName) {
@@ -1072,9 +1129,36 @@ export function 创建手机工作台路由(deps) {
           maxTokens: s.id === 'combat_designer' ? 14000 : (s.id === 'narrative_writer' ? 12000 : 8000),
           timeoutMs: 240000,
           必填键: 步骤必填键,
-          允许截断抢救: s.id === 'combat_designer' || s.id === 'narrative_writer',
+          允许截断抢救: s.id === 'combat_designer' || s.id === 'narrative_writer' || s.id === 'council_review',
+          禁止隐式重调: 是步骤重试,
         })
         if (activeRun !== run) return
+        /* 第 3 步战斗数值落盘前立即做 0-Token 自动纠偏 + 硬契约预检，避免拖到第 5/6 步才翻车 */
+        let autoHealCount = 0
+        if (s.id === 'combat_designer') {
+          const 世界草 = 前置.world_architect?.世界定义
+          const 纠偏 = 自动修复世界与招式契约({
+            世界定义: 世界草,
+            招式们: parsed.招式们,
+            功法们: parsed.功法们,
+            装备们: parsed.装备们,
+            道具们: parsed.道具们,
+          })
+          autoHealCount = 纠偏?.修复日志?.length || 0
+          if (世界草 && 前置.world_architect) {
+            jobStore.提交步骤(jobId, generation, 'world_architect', { status: 'done', output: 前置.world_architect })
+          }
+          const 预检 = 校验世界与招式契约({
+            世界定义: 世界草 || {},
+            招式们: parsed.招式们,
+            功法们: parsed.功法们,
+            装备们: parsed.装备们,
+            道具们: parsed.道具们,
+          }, { 档位 })
+          if (!预检.ok) {
+            throw new Error('引擎契约校验失败：' + 预检.严重错.slice(0, 6).join('；'))
+          }
+        }
         前置[s.id] = parsed
 
         let note = ''
@@ -1083,7 +1167,7 @@ export function 创建手机工作台路由(deps) {
         } else if (s.id === 'world_architect') {
           note = `确立世界「${parsed.世界定义?.名 || ''}」：${(parsed.世界定义?.属性们 || []).length} 属性 / ${(parsed.世界定义?.元素们 || []).length} 元素 / ${(parsed.世界定义?.职业表 || []).length} 职业 / ${(parsed.地点们 || []).length} 地点`
         } else if (s.id === 'combat_designer') {
-          note = `生成招式 ${(parsed.招式们 || []).length} · 功法 ${(parsed.功法们 || []).length} · 装备 ${(parsed.装备们 || []).length} · 道具 ${(parsed.道具们 || []).length}`
+          note = `生成招式 ${(parsed.招式们 || []).length} · 功法 ${(parsed.功法们 || []).length} · 装备 ${(parsed.装备们 || []).length} · 道具 ${(parsed.道具们 || []).length}${autoHealCount ? `（0-Token 自动纠偏 ${autoHealCount} 处小笔误）` : ''}`
         } else if (s.id === 'narrative_writer') {
           note = `完成开场白与 ${(parsed.人物们 || []).length} 位活人角色、${(parsed.事件们 || []).length} 个剧情节点`
         } else if (s.id === 'council_review') {
@@ -1093,10 +1177,15 @@ export function 创建手机工作台路由(deps) {
         const done = jobStore.提交步骤(jobId, generation, s.id, { status: 'done', output: parsed, councilNote: note })
         if (!done.accepted) return
       } catch (err) {
-        jobStore.提交步骤(jobId, generation, err.retryStep || s.id, {
+        const targetStep = err.retryStep || s.id
+        /* 精确失活：绝不误删已完成的叙事开场白（narrative_writer）与前置步骤 */
+        const resetList = Array.isArray(err.resetSteps)
+          ? err.resetSteps
+          : (err.retryStep ? ['commit_project'] : [])
+        jobStore.提交步骤(jobId, generation, targetStep, {
           status: 'error',
           error: 分类错因(err),
-          重置后续: Boolean(err.retryStep),
+          仅重置步骤: resetList,
         })
         return
       }
@@ -1561,6 +1650,44 @@ export function 创建手机工作台路由(deps) {
             cur = jobStore.标记交付结果(cur.jobId, cur.generation, { modelInfo: cat.selected }) || cur
           }
           开始运行(cur, run)
+          run.started = true
+          json(res, 200, { ok: true, job: jobStore.读取() })
+          return true
+        } finally {
+          if (!run.started && activeRun === run) activeRun = null
+        }
+      }
+
+      if (path === '/api/mobile/world-job/skip-review' && req.method === 'POST') {
+        if (activeRun) {
+          json(res, 409, { ok: false, error: '当前任务正在运行中，请稍候' })
+          return true
+        }
+        const cur = 读取可见任务()
+        if (!cur || !cur.steps?.narrative_writer || cur.steps.narrative_writer.status !== 'done') {
+          json(res, 400, { ok: false, error: '第 1～4 步尚未全部完成，暂不可跳过第 5 步评审' })
+          return true
+        }
+        const skipOut = {
+          verdict: 'pass',
+          councilDiscussion: ['用户跳过 AI 交叉复审，改由 0-Token 程序自动纠偏与硬契约校验直接落盘'],
+          fixedMoves: [],
+          fixedOpening: '',
+          skippedByUser: true,
+        }
+        const mark = jobStore.提交步骤(cur.jobId, cur.generation, 'council_review', {
+          status: 'done',
+          output: skipOut,
+          councilNote: '已跳过 AI 交叉复审（0 Token 消耗），直接进入第 6 步写入工程',
+        })
+        if (!mark.accepted) {
+          json(res, 409, { ok: false, error: '任务状态已变更，请刷新后重试' })
+          return true
+        }
+        const run = { controller: new AbortController() }
+        activeRun = run
+        try {
+          开始运行(mark.job, run)
           run.started = true
           json(res, 200, { ok: true, job: jobStore.读取() })
           return true

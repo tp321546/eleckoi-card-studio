@@ -50,7 +50,7 @@ if torch.cuda.is_available():
 
 ROOT = pathlib.Path(r"G:\Qwen3-TTS")
 MODELS = ROOT / "models"
-_BUILTIN_PACK = Path(__file__).resolve().parent.parent
+_BUILTIN_PACK = pathlib.Path(__file__).resolve().parent.parent
 SEED_PACK_DIR = (ROOT / "plugin-voice-pack-v1") if (ROOT / "plugin-voice-pack-v1" / "voice_pack.json").exists() else _BUILTIN_PACK
 JA_SEED_PACK_DIR = (ROOT / "ja-free-voice-pack") if (ROOT / "ja-free-voice-pack" / "voice_pack_ja.json").exists() else (_BUILTIN_PACK / "ja")
 DEFAULT_MODE = os.environ.get("QWEN_TTS_MODE", "base").strip().lower()
@@ -964,7 +964,7 @@ def get_seed_audio(id: str = "", lang: str = "auto"):
         raise HTTPException(404, f"Unknown seed voice: {vid}")
     want_ja = (lang or "").strip().lower() in ("ja", "jp", "japanese")
     p_str = (meta.get("audio_path_ja") if (want_ja and meta.get("audio_path_ja")) else None) or meta.get("audio_path") or ""
-    p = Path(p_str)
+    p = pathlib.Path(p_str)
     if not p.is_file():
         raise HTTPException(404, f"Seed audio file missing for: {vid}")
     ext = p.suffix.lower()
