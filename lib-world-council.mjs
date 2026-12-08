@@ -569,7 +569,7 @@ export function 创建事务任务仓(storeFile) {
       currentStep: 手机制卡步骤表[0].id,
       completedSteps: [],
       steps: Object.fromEntries(手机制卡步骤表.map(s => [s.id, {
-        id: s.id, 序号: s.序号, 标题: s.标题, status: 'pending', error: null, output: null, updatedAt: null,
+        id: s.id, 序号: s.序号, 标题: s.标题, status: 'pending', attempts: 0, failCount: 0, error: null, output: null, updatedAt: null,
       }])),
       councilNotes: [],
       error: null,
@@ -592,6 +592,8 @@ export function 创建事务任务仓(storeFile) {
       if (!st) return { accepted: false, reason: 'unknown_step' }
       st.status = status
       st.error = error
+      if (status === 'running') st.attempts = (Number(st.attempts) || 0) + 1
+      if (status === 'error') st.failCount = (Number(st.failCount) || 0) + 1
       if (output !== undefined) st.output = output
       st.updatedAt = new Date().toISOString()
       if (councilNote) {

@@ -574,10 +574,12 @@
     var stepHtml = stepsMeta.map(function (meta) {
       var st = (job.steps && job.steps[meta.id]) || { status: 'pending' };
       var icon = st.status === 'done' ? '✅' : (st.status === 'running' ? '⏳' : (st.status === 'error' ? '❌' : '⚪'));
+      var tries = Number(st.attempts) || 0;
+      var tryTag = tries >= 2 ? (' · 已尝试 ' + tries + ' 次') : '';
       return '<div class="ms-step ' + esc(st.status) + '">' +
         '<div class="ms-step-icon">' + icon + '</div>' +
         '<div class="ms-step-body">' +
-          '<div class="ms-step-title">' + meta.序号 + '. ' + esc(meta.标题) + '</div>' +
+          '<div class="ms-step-title">' + meta.序号 + '. ' + esc(meta.标题) + esc(tryTag) + '</div>' +
           '<div class="ms-step-desc">' + esc(meta.说明) + '</div>' +
         '</div>' +
       '</div>';
@@ -589,12 +591,22 @@
       var stopped = !job.error || error.code === 'INTERRUPTED';
       var canSkipReview = error.stepId === 'council_review' && job.steps && job.steps.narrative_writer && job.steps.narrative_writer.status === 'done';
       var preservedCount = (job.completedSteps || []).length;
+      var failStepObj = (error.stepId && job.steps && job.steps[error.stepId]) || null;
+      var failTimes = Math.max(Number(failStepObj && failStepObj.failCount) || 0, Number(failStepObj && failStepObj.attempts) || 0);
+      var costGuardHtml = (!stopped && failTimes >= 2)
+        ? ('<div class="ms-result-detail" style="margin-top:4px;padding:6px 8px;border-radius:8px;background:#fef3c7;color:#92400e;border:1px solid #f59e0b">' +
+            (canSkipReview
+              ? ('💰 防烧额度提醒：评审步已连续失败 ' + failTimes + ' 次，建议直接点下方「跳过评审直接落盘（0 消耗）」，或切换顶部更稳的模型后再试。')
+              : ('💰 防烧额度提醒：当前第 ' + esc(error.序号 || '') + ' 步已连续失败 ' + failTimes + ' 次，建议先切换顶部更稳的模型 / 调低思考等级，或精简需求后再点「仅重试当前步」，避免反复消耗额度。')) +
+          '</div>')
+        : '';
       errHtml = '<div class="ms-error-box">' +
         '<div><strong>' + (stopped ? '上次制卡暂停' : (error.code === 'CONTRACT' ? '未通过引擎契约校验' : '制卡步骤失败')) +
           (error.序号 ? ' · 第 ' + esc(error.序号) + ' 步 ' + esc(error.标题 || error.stepId) : '') + '</strong></div>' +
         '<div class="ms-result-detail">' + esc(error.message || '') + '</div>' +
         (error.hint ? '<div class="ms-result-detail">' + esc(error.hint) + '</div>' : '') +
         (preservedCount > 0 ? '<div class="ms-result-detail" style="color:#0f766e">💾 已安全锁存 ' + preservedCount + ' 步已完成成果（重试仅重跑当前失败步，绝不重写已完成的开场与人物）</div>' : '') +
+        costGuardHtml +
         '<div class="ms-btn-row">' +
           '<button type="button" id="ms-retry-step" class="ms-btn-secondary"' + (jobControlsBusy ? ' disabled' : '') + '>' + (stopped ? '从断点继续' : '仅重试当前步') + '</button>' +
           (canSkipReview ? '<button type="button" id="ms-skip-review" class="ms-btn-primary"' + (jobControlsBusy ? ' disabled' : '') + '>跳过评审直接落盘（0 消耗）</button>' : '') +

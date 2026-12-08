@@ -2415,11 +2415,30 @@ html[data-electheme="gal"]:not([data-author-skin]) #dlgname {
   padding: 4px 8px;
   border-radius: 7px;
   border-left: 2.5px solid var(--ask-accent, var(--elc-accent, #c58a3a));
+  background: rgba(197, 138, 58, .11);
   background: color-mix(in srgb, var(--ask-accent, var(--elc-accent, #c58a3a)) 11%, transparent);
   font-size: 11px;
   line-height: 1.45;
   opacity: .92;
 }
+.f-tts-upgrade-banner {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 6px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(197, 138, 58, .38);
+  background: rgba(197, 138, 58, .12);
+  background: color-mix(in srgb, var(--ask-accent, var(--elc-accent, #c58a3a)) 13%, transparent);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.f-tts-upgrade-banner.show { display: flex; }
+.f-tts-upgrade-banner .f-tts-up-txt { flex: 1 1 200px; min-width: 0; }
+.f-tts-upgrade-banner .f-tts-up-acts { display: inline-flex; flex-wrap: wrap; gap: 6px; flex-shrink: 0; }
 @media (max-width: 720px) and (orientation: portrait) {
   #root:where(:not([data-gal-mobile]))#root#root#root > #dlgwrap > #choices:not(.hide) {
     top: 47dvh !important;
@@ -2576,8 +2595,10 @@ html[data-electheme="gal"]:not([data-author-skin]) #dlgname {
           <option value="F09_kind_grandma">旁白声线：慈祥奶奶 (F09)</option>
         </select>
       </div>
+      <div id="f-tts-upgrade-banner" class="f-tts-upgrade-banner" role="status"></div>
       <div class="f-tts-inline">
         <button type="button" id="f-tts-auto-cast" class="f-tts-btn pri">✨ 一键全自动匹配角色音色</button>
+        <button type="button" id="f-tts-reset-defaults" class="f-tts-btn" title="解锁并恢复本卡作者配置的默认声优与语速">↺ 恢复本卡默认配音</button>
         <button type="button" id="f-tts-fetch" class="f-tts-btn">🔄 刷新音色库</button>
         <span id="f-tts-status" class="f-tts-status"></span>
       </div>
@@ -15260,7 +15281,7 @@ function 挂Galgame() {
     { id: "M09_stern_authority", name: "威严低沉中年男", gender: "男", ageBand: "中年", pack: "universal-zh", language: "Chinese", tags: ["威严", "校长", "父亲", "爸爸", "严厉", "沉稳", "低沉", "中年", "掌门", "上位者", "霸总"], speed: 0.98, eq: 0, sample: "规矩就是规矩，三天后的闭幕式是最后一次机会，做好了留下，做不好就按原方案执行。" },
     { id: "F12_soft_sweet_girl", name: "细嫩柔甜少女", gender: "女", ageBand: "少女", pack: "universal-zh", language: "Chinese", tags: ["柔甜", "细嫩", "乖巧", "治愈", "妹妹", "学妹"], speed: 1.0, eq: 0, sample: "那个，午后的阳光照在窗台上暖洋洋的，要不要先坐下来休息一会儿呀？" },
     { id: "F13_bright_clear_girl", name: "清透元气少女", gender: "女", ageBand: "少女", pack: "universal-zh", language: "Chinese", tags: ["清透", "元气", "开朗", "暖甜", "自然", "同桌"], speed: 1.0, eq: 0, sample: "今天的风好舒服呀！等下放学别急着走，我们顺路去商店街逛逛吧！" },
-    { id: "F14_warm_lilt_girl", name: "暖甜微翘少女", gender: "女", ageBand: "少女", pack: "universal-zh", language: "Chinese", tags: ["元气", "暖甜", "尾音微翘", "自然", "开朗", "中日同人"], speed: 1.0, eq: 0, sample: "呀，太好了！我还担心赶不上呢，大家都在一起的话果然最开心啦！" },
+    { id: "F14_warm_lilt_girl", name: "暖甜微翘少女（中日双锚点）", gender: "女", ageBand: "少女", pack: "universal-zh", language: "Chinese", dualLang: true, tags: ["元气", "暖甜", "尾音微翘", "中日双锚点", "自然", "开朗"], speed: 1.0, eq: 0, sample: "呀，太好了！我还担心赶不上呢，大家都在一起的话果然最开心啦！", sampleJa: "やっほー！間に合ってよかったあ、みんなで一緒だとやっぱり一番楽しいね！", sampleEn: "Yay, we made it just in time! Being here together is always the best part!" },
     { id: "F15_crisp_cool_girl", name: "果断清冷少女", gender: "女", ageBand: "少女", pack: "universal-zh", language: "Chinese", tags: ["高冷", "果断", "零拖音", "理性", "优等生", "干脆"], speed: 1.0, eq: 0, sample: "多余的寒暄就省去吧，把重点按顺序列出来，我们现在就开始核对。" },
     { id: "M10_deep_cynical_boy", name: "偏低沉吐槽少年", gender: "男", ageBand: "少年", pack: "universal-zh", language: "Chinese", tags: ["偏低沉", "死鱼眼", "吐槽", "孤狼", "冷静", "干燥"], speed: 0.96, eq: 0, sample: "别把麻烦事扯到我头上，这种事情怎么看都是多此一举吧。" },
     { id: "M11_clear_child_boy", name: "清脆细嫩小男孩", gender: "男", ageBand: "幼童", pack: "universal-zh", language: "Chinese", tags: ["小男孩", "男童", "清脆", "细嫩", "小学生", "正太"], speed: 1.0, eq: 0, sample: "哥哥快看那边！河边有好多亮晶晶的小石子，我们一起去捡吧！" },
@@ -15397,7 +15418,22 @@ function 挂Galgame() {
     var id = String((作品标识 && (作品标识.作品id || 作品标识.作品ID)) || 工程名 || "galgame").trim();
     return "eleckoi.gal.tts.card." + id;
   }
+  function 清洗历史插件TTS地址(provider, url) {
+    var s = String(url || "").trim();
+    if (!s) return s;
+    try {
+      var u = new URL(s);
+      if ((u.hostname === "127.0.0.1" || u.hostname === "localhost") && Number(u.port) === (7300 + 17)) {
+        return 平台默认地址表[provider] || "http://127.0.0.1:8088";
+      }
+      if (/\/(?:api\/tts|dsh-card-studio\/tts)\b/i.test(u.pathname)) {
+        return 平台默认地址表[provider] || "http://127.0.0.1:8088";
+      }
+    } catch (eU) {}
+    return s;
+  }
   function 载入TTS设置() {
+    var 触发清洗 = false;
     try {
       var 作者默认 = (清单 && 清单.voiceDefaults) || (图 && 图.角色语音) || null;
       if (作者默认 && typeof 作者默认 === "object") {
@@ -15424,7 +15460,11 @@ function 挂Galgame() {
       var 全局 = JSON.parse(localStorage.getItem("eleckoi.gal.tts.global") || "{}");
       if (全局 && typeof 全局 === "object") {
         if (全局.provider) 语音配置.provider = String(全局.provider);
-        if (全局.baseUrl) 语音配置.baseUrl = String(全局.baseUrl);
+        if (全局.baseUrl) {
+          var 清全 = 清洗历史插件TTS地址(语音配置.provider, 全局.baseUrl);
+          if (清全 !== String(全局.baseUrl).trim()) 触发清洗 = true;
+          语音配置.baseUrl = 清全;
+        }
         if (全局.apiKey !== undefined) 语音配置.apiKey = String(全局.apiKey);
         if (全局.lang) 语音配置.lang = String(全局.lang);
         if (全局.batchSize) 语音配置.batchSize = String(全局.batchSize);
@@ -15439,11 +15479,16 @@ function 挂Galgame() {
         if (typeof 本卡.narratorVoice === "string" && 本卡.narratorVoice) 语音配置.narratorVoice = String(本卡.narratorVoice);
         if (本卡.batchSize) 语音配置.batchSize = String(本卡.batchSize);
         if (本卡.provider) 语音配置.provider = String(本卡.provider);
-        if (本卡.baseUrl) 语音配置.baseUrl = String(本卡.baseUrl);
+        if (本卡.baseUrl) {
+          var 清卡 = 清洗历史插件TTS地址(语音配置.provider, 本卡.baseUrl);
+          if (清卡 !== String(本卡.baseUrl).trim()) 触发清洗 = true;
+          语音配置.baseUrl = 清卡;
+        }
         if (本卡.lang) 语音配置.lang = String(本卡.lang);
         if (本卡.bindings && typeof 本卡.bindings === "object") 语音配置.bindings = Object.assign({}, 本卡.bindings);
       }
     } catch (e2) {}
+    if (触发清洗) 保存TTS设置();
   }
   function 保存TTS设置() {
     try {
@@ -15591,13 +15636,110 @@ function 挂Galgame() {
   }
   function 需自动升级旧声绑(现, c) {
     if (!现 || !现.voiceId) return true;
-    if (现.locked || 现.manual) return false;
+    if (现.locked) return false;
     var 现音 = 声型池查ID(现.voiceId);
     if (!现音) return true;
+    if (现.manual) {
+      /* 若玩家曾点过旧版作者默认音色，而新版卡已切换默认声线，自动无感跟升；若玩家真正改选了其他声优则保留并由顶部横幅提示 */
+      if (c && c.archetype && 声型池查ID(c.archetype) && 现.voiceId !== c.archetype && 现.authorArchetype && 现.voiceId === 现.authorArchetype) {
+        return true;
+      }
+      return false;
+    }
     if (c && c.archetype && 声型池查ID(c.archetype) && 现.voiceId !== c.archetype) return true;
     var 龄 = 猜角色年龄段(c && c.name, (c && c.brief) || (现 && 现.brief) || "");
     if ((龄 === "老年" || 龄 === "幼童") && String(现音.ageBand || "") !== 龄) return true;
     return false;
+  }
+  function 收集待同步新版声绑() {
+    var 差 = [];
+    收集本卡角色表().forEach(function (c) {
+      if (!c.archetype || !声型池查ID(c.archetype)) return;
+      var 现 = 语音配置.bindings[c.name];
+      if (!现 || !现.voiceId) return;
+      if (现.voiceId !== c.archetype && 现.dismissedAuthorArchetype !== c.archetype) {
+        差.push({
+          name: c.name,
+          fromId: 现.voiceId,
+          toId: c.archetype,
+          locked: !!现.locked,
+          c: c
+        });
+      }
+    });
+    return 差;
+  }
+  function 同步新版作者声绑(目标列) {
+    var 项们 = Array.isArray(目标列) && 目标列.length ? 目标列 : 收集待同步新版声绑();
+    if (!项们.length) return 0;
+    项们.forEach(function (it) {
+      var c = it.c;
+      var 选 = 声型池查ID(c.archetype);
+      if (!选) return;
+      语音配置.bindings[c.name] = {
+        voiceId: 选.id,
+        authorArchetype: c.archetype,
+        gender: c.gender,
+        brief: c.brief,
+        speed: c.hasSpeed ? c.speed : (Number(选.speed || selectedSpeed(选)) || 1.0),
+        eq: c.hasEq ? c.eq : (Number.isFinite(Number(选.eq)) ? Number(选.eq) : 0),
+        locked: false,
+        manual: false
+      };
+    });
+    停止当前台词语音();
+    取消后台预取("");
+    tts本轮已流式预热.clear();
+    保存TTS设置();
+    return 项们.length;
+  }
+  function 恢复本卡作者默认配音() {
+    var 角色们 = 收集本卡角色表();
+    var 已占 = new Set();
+    角色们.forEach(function (c) {
+      if (c.archetype && 声型池查ID(c.archetype)) 已占.add(c.archetype);
+    });
+    角色们.forEach(function (c) {
+      var 选 = (c.archetype && 声型池查ID(c.archetype)) || 前端配声型(c.name, c.gender, c.brief, 已占);
+      if (选) 已占.add(选.id);
+      语音配置.bindings[c.name] = {
+        voiceId: 选.id,
+        authorArchetype: c.archetype || "",
+        gender: c.gender,
+        brief: c.brief,
+        speed: c.hasSpeed ? c.speed : (Number(选.speed || selectedSpeed(选)) || 1.0),
+        eq: c.hasEq ? c.eq : (Number.isFinite(Number(选.eq)) ? Number(选.eq) : 0),
+        locked: false,
+        manual: false
+      };
+    });
+    停止当前台词语音();
+    取消后台预取("");
+    tts本轮已流式预热.clear();
+    保存TTS设置();
+    return 角色们.length;
+  }
+  function 取试听样句(voiceId, charName, lang) {
+    var v = 声型池查ID(voiceId) || {};
+    var l = String(lang || "auto").toLowerCase();
+    if (l === "ja") {
+      if (v.sampleJa) return v.sampleJa;
+      if (v.ageBand === "老年") return v.gender === "男" ? "慌てることはない、ゆっくり話を聞かせておくれ。" : "まあまあ、よく来たね。お茶でも飲んでひと休みしなさい。";
+      if (v.ageBand === "幼童") return v.gender === "男" ? "ねえねえ、あっち見て！すごく面白いもの見つけたよ！" : "わあ、すごいね！一緒にあそぼうよ！";
+      if (v.ageBand === "中年" || v.ageBand === "成年") return v.gender === "男" ? "落ち着いて整理しよう。大事なところから確認していくぞ。" : "無理はしなくていいのよ。困ったらいつでも相談してね。";
+      if (voiceId === "F15_crisp_cool_girl" || voiceId === "F01_cool_girl" || voiceId === "JA_F01_cool_rational") return "無駄な前置きは省きましょう。要点から確認します。";
+      if (voiceId === "M10_deep_cynical_boy" || voiceId === "M01_dry_cynical_boy" || voiceId === "JA_M01_low_cynical_youth") return "面倒なことに巻き込むなよ。まあ、やるだけやってやるけどさ。";
+      return v.gender === "男" ? "おはよう。今日もいい天気だな、ぼちぼち行こうか。" : "こんにちは、よろしくね。今日はいい日になりそう！";
+    }
+    if (l === "en") {
+      if (v.sampleEn) return v.sampleEn;
+      if (v.ageBand === "老年") return "No need to rush, take your time and tell me everything.";
+      if (v.ageBand === "幼童") return "Hey, look over there! Let's go check it out together!";
+      if (voiceId === "F15_crisp_cool_girl" || voiceId === "F01_cool_girl") return "Let's skip the small talk and go straight to the point.";
+      if (voiceId === "M10_deep_cynical_boy" || voiceId === "M01_dry_cynical_boy") return "Don't drag me into trouble. Fine, I'll handle it.";
+      return v.gender === "男" ? "Hey there, good to see you. Ready to get started?" : "Hi, nice to meet you! Today feels like a great day.";
+    }
+    return v.sample || ("你好，我是" + charName + "，请多指教。");
   }
   function 一键自动配音色(覆盖未锁) {
     var 角色们 = 收集本卡角色表();
@@ -15605,7 +15747,7 @@ function 挂Galgame() {
     /* 先预留已锁定、玩家手选以及卡内显式绑定的声型，避免后续自动分配抢号 */
     角色们.forEach(function (c) {
       var 现 = 语音配置.bindings[c.name];
-      if (现 && (现.locked || (!覆盖未锁 && 现.manual && 现.voiceId && 声型池查ID(现.voiceId)))) {
+      if (现 && (现.locked || (!覆盖未锁 && 现.manual && 现.voiceId && 声型池查ID(现.voiceId) && !需自动升级旧声绑(现, c)))) {
         已占.add(现.voiceId);
       } else if (c.archetype && 声型池查ID(c.archetype)) {
         已占.add(c.archetype);
@@ -15614,7 +15756,11 @@ function 挂Galgame() {
     角色们.forEach(function (c) {
       var 现 = 语音配置.bindings[c.name];
       if (现 && 现.locked) { 已占.add(现.voiceId); return; }
-      if (现 && !覆盖未锁 && !需自动升级旧声绑(现, c)) { 已占.add(现.voiceId); return; }
+      if (现 && !覆盖未锁 && !需自动升级旧声绑(现, c)) {
+        if (!现.authorArchetype && c.archetype) 现.authorArchetype = c.archetype;
+        已占.add(现.voiceId);
+        return;
+      }
       var 选 = null;
       if (c.archetype && 声型池查ID(c.archetype)) {
         选 = 声型池查ID(c.archetype);
@@ -15623,6 +15769,7 @@ function 挂Galgame() {
       if (!选) 选 = 前端配声型(c.name, c.gender, c.brief, 已占);
       语音配置.bindings[c.name] = {
         voiceId: 选.id,
+        authorArchetype: c.archetype || "",
         gender: c.gender,
         brief: c.brief,
         speed: (现 && 现.locked && Number(现.speed)) || (c.hasSpeed ? c.speed : (Number(选.speed || selectedSpeed(选)) || 1.0)),
@@ -15671,6 +15818,7 @@ function 挂Galgame() {
     var 选 = (vc.archetype && 声型池查ID(vc.archetype)) || 前端配声型(名, g, vc.brief || "", 已占);
     语音配置.bindings[名] = {
       voiceId: 选.id,
+      authorArchetype: vc.archetype || "",
       gender: g,
       brief: vc.brief || "",
       speed: Number(vc.playback_speed) || selectedSpeed(选) || 1.0,
@@ -17041,7 +17189,54 @@ function 挂Galgame() {
     }
   }
 
+  function 渲染声绑升级横幅() {
+    var 栏 = $("f-tts-upgrade-banner");
+    if (!栏) return;
+    var 差 = 收集待同步新版声绑();
+    if (!差.length) {
+      栏.className = "f-tts-upgrade-banner";
+      栏.textContent = "";
+      return;
+    }
+    栏.className = "f-tts-upgrade-banner show";
+    栏.textContent = "";
+    var 摘要 = 差.slice(0, 3).map(function (it) {
+      var 新音 = 声型池查ID(it.toId);
+      return it.name + "→" + (新音 ? 新音.name.replace(/（.*?）/, "") : it.toId);
+    }).join("、") + (差.length > 3 ? " 等" : "");
+    var 文 = document.createElement("span");
+    文.className = "f-tts-up-txt";
+    文.textContent = "🔔 检测到本卡有 " + 差.length + " 位角色的作者默认声线与当前缓存不同（" + 摘要 + "，因旧会话曾手选或锁定未覆盖）：";
+    var 组 = document.createElement("span");
+    组.className = "f-tts-up-acts";
+    var 同钮 = document.createElement("button");
+    同钮.type = "button";
+    同钮.className = "f-tts-btn pri";
+    同钮.textContent = "✨ 一键同步新版默认";
+    同钮.onclick = function () {
+      var n = 同步新版作者声绑(差);
+      渲染角色声线列表();
+      if ($("f-tts-status")) $("f-tts-status").textContent = "✓ 已同步本卡新版作者默认声线（共更新 " + n + " 位角色）";
+    };
+    var 留钮 = document.createElement("button");
+    留钮.type = "button";
+    留钮.className = "f-tts-btn";
+    留钮.textContent = "保持我的自选";
+    留钮.onclick = function () {
+      差.forEach(function (it) {
+        if (语音配置.bindings[it.name]) 语音配置.bindings[it.name].dismissedAuthorArchetype = it.toId;
+      });
+      保存TTS设置();
+      渲染声绑升级横幅();
+    };
+    组.appendChild(同钮);
+    组.appendChild(留钮);
+    栏.appendChild(文);
+    栏.appendChild(组);
+  }
+
   function 渲染角色声线列表() {
+    渲染声绑升级横幅();
     var 容器 = $("f-tts-char-list"), 摘 = $("f-tts-chars-sum");
     if (!容器) return;
     var 角色们 = 收集本卡角色表();
@@ -17100,7 +17295,10 @@ function 挂Galgame() {
         var 选音 = 声型池查ID(bind.voiceId);
         if (选音 && (选音.credit || 是日配参考声(选音))) {
           署名条.style.display = "block";
-          署名条.textContent = "🎙 日配真人干声参考 · 署名：" + (选音.credit || "开源日配语料") + (选音.license ? (" ｜ " + 选音.license) : "");
+          署名条.textContent = "🎙 日配真人干声参考（同语种原声 ICL）· 署名：" + (选音.credit || "开源日配语料") + (选音.license ? (" ｜ " + 选音.license) : "");
+        } else if (选音 && 选音.dualLang) {
+          署名条.style.display = "block";
+          署名条.textContent = "✨ 中日双锚点声型：中文用方案 A、切日语配音自动切方案 D 同语种原声 ICL，保持同一人设音色不换人";
         } else {
           署名条.style.display = "none";
           署名条.textContent = "";
@@ -17110,6 +17308,11 @@ function 挂Galgame() {
       function 应用手动换声(新id) {
         bind.voiceId = 新id;
         bind.manual = true;
+        if (c.archetype) {
+          bind.authorArchetype = c.archetype;
+          if (新id === c.archetype) delete bind.dismissedAuthorArchetype;
+          else bind.dismissedAuthorArchetype = c.archetype;
+        }
         var 选音 = 声型池查ID(新id);
         if (选音 && !bind.locked) {
           var 默速 = Number(选音.speed || 选音.playback_speed);
@@ -17123,6 +17326,7 @@ function 挂Galgame() {
         取消后台预取("");
         tts本轮已流式预热.clear();
         保存TTS设置();
+        渲染声绑升级横幅();
       }
       下拉.onchange = function () {
         应用手动换声(下拉.value);
@@ -17146,7 +17350,7 @@ function 挂Galgame() {
       试钮.className = "f-tts-btn";
       试钮.textContent = "▶ 试听";
       试钮.onclick = async function () {
-        var 样 = (声型池查ID(bind.voiceId) || {}).sample || ("你好，我是" + c.name + "，请多指教。");
+        var 样 = 取试听样句(bind.voiceId, c.name, 语音配置.lang);
         var 状 = $("f-tts-status");
         if (状) 状.textContent = "正在试听「" + c.name + "」…";
         try {
@@ -17395,6 +17599,13 @@ function 挂Galgame() {
         一键自动配音色(true);
         渲染角色声线列表();
         if ($("f-tts-status")) $("f-tts-status").textContent = "✓ 已按角色性别、年龄段与人设标签完成通用声型防撞车分配（已锁定角色保持不变，亦可手选 10 条日配真人参考）";
+      };
+    }
+    if ($("f-tts-reset-defaults")) {
+      $("f-tts-reset-defaults").onclick = function () {
+        var n = 恢复本卡作者默认配音();
+        渲染角色声线列表();
+        if ($("f-tts-status")) $("f-tts-status").textContent = "✓ 已解锁并恢复本卡全部 " + n + " 位角色的作者默认配音与调音参数";
       };
     }
     if ($("f-tts-scan")) {

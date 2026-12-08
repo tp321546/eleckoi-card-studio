@@ -48,9 +48,24 @@ if torch.cuda.is_available():
     except Exception:
         pass
 
-ROOT = pathlib.Path(r"G:\Qwen3-TTS")
-MODELS = ROOT / "models"
 _BUILTIN_PACK = pathlib.Path(__file__).resolve().parent.parent
+_DEFAULT_ROOT = pathlib.Path(os.environ.get("QWEN_TTS_ROOT", "").strip() or r"G:\Qwen3-TTS")
+def _resolve_models_dir() -> pathlib.Path:
+    env_m = os.environ.get("QWEN_TTS_MODELS", "").strip()
+    if env_m:
+        return pathlib.Path(env_m)
+    for cand in (
+        _BUILTIN_PACK / "models",
+        _BUILTIN_PACK.parent / "models",
+        pathlib.Path(__file__).resolve().parent / "models",
+        _DEFAULT_ROOT / "models",
+    ):
+        if cand.exists():
+            return cand
+    return _DEFAULT_ROOT / "models"
+
+ROOT = _DEFAULT_ROOT
+MODELS = _resolve_models_dir()
 SEED_PACK_DIR = (ROOT / "plugin-voice-pack-v1") if (ROOT / "plugin-voice-pack-v1" / "voice_pack.json").exists() else _BUILTIN_PACK
 JA_SEED_PACK_DIR = (ROOT / "ja-free-voice-pack") if (ROOT / "ja-free-voice-pack" / "voice_pack_ja.json").exists() else (_BUILTIN_PACK / "ja")
 DEFAULT_MODE = os.environ.get("QWEN_TTS_MODE", "base").strip().lower()
@@ -147,7 +162,7 @@ MOOD_INSTRUCT = {
     "害羞": "声音放轻，带着不好意思和轻微停顿地说",
 }
 
-app = FastAPI(title="Qwen3-TTS Local Galgame API", version="1.8.1")
+app = FastAPI(title="Qwen3-TTS Local Galgame API", version="1.8.2")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
