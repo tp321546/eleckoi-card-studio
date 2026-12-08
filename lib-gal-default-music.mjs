@@ -3,10 +3,10 @@ import { readFileSync } from 'node:fs'
 
 // ElecKoi 原创谱曲与程序合成；允许随工作室、随作者的新卡分发。
 const 曲目 = [
-  { 槽: '日常', id: 'gal-studio-default-bgm-daily', 名称: '广播室午后', 文件: 'gal-bgm-daily.wav',
-    哈希: 'd6dc0df76b8e85b7ba96fecfe876d661c90dff2ee79192882a8b919e0dc4c193', 绑定: '标题和日常' },
-  { 槽: '特殊', id: 'gal-studio-default-bgm-special', 名称: '细雨过窗', 文件: 'gal-bgm-special.wav',
-    哈希: '86b076d02f7c251ba2258beeb4cbf65fb69226ffd77f573eef993ab38da9211b', 绑定: '黄昏、雨景和结局' },
+  { 槽: '日常', id: 'gal-studio-default-bgm-daily', 名称: '广播室午后', 文件: 'gal-bgm-daily.mp3',
+    哈希: 'ee042e50dadb458c3914021210f2c5744dae6247fdc917282962727120d13f4a', 绑定: '标题和日常' },
+  { 槽: '特殊', id: 'gal-studio-default-bgm-special', 名称: '细雨过窗', 文件: 'gal-bgm-special.mp3',
+    哈希: 'a33168e6dcd276368e4bd691c5c516d8651fdd6cf39a7760f4a3157b489226b1', 绑定: '黄昏、雨景和结局' },
 ]
 
 export function 准备Gal默认配乐(媒体库, 原清单) {
@@ -20,7 +20,7 @@ export function 准备Gal默认配乐(媒体库, 原清单) {
     if (哈希 !== 项.哈希) throw new Error('Gal 默认配乐的随包指纹不符：' + 项.名称)
     const 添加 = 媒体库.新增媒体(清单, {
       id: 项.id, 名称: 项.名称, 类别: 'BGM', 类型: 'file', 文件: 路, 适用: 'galgame',
-      原始文件名: 项.名称 + '.wav', 体积: 数据.length, 哈希,
+      原始文件名: 项.名称 + '.mp3', 体积: 数据.length, 哈希,
       关联: ['Gal 默认配乐 · ' + 项.绑定],
       说明: 'ElecKoi 原创默认曲。可在媒体库编辑或换文件；节点显式绑定优先。',
     }, { 现在: Date.now() })

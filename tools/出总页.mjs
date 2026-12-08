@@ -88,12 +88,24 @@ export function 主题信息(皮肤) { return 主题模板库().主题信息(皮
 /** 皮肤 → 默认场景（源文件在插件内）；没有默认底图返回 null。 */
 export function 默认场景(皮肤) { return 主题模板库().默认场景(皮肤); }
 
+function 解析主题默认场景(默认背景) {
+  if (!默认背景) return null;
+  const 名0 = basename(默认背景);
+  const 源0 = join(根, 'prototype', '主题资产', '场景', 名0);
+  if (fs.existsSync(源0)) return { 源图: 源0, 路径: 默认背景 };
+  if (/\.png$/i.test(名0)) {
+    const 源webp = join(根, 'prototype', '主题资产', '场景', 名0.replace(/\.png$/i, '.webp'));
+    if (fs.existsSync(源webp)) return { 源图: 源webp, 路径: String(默认背景).replace(/\.png$/i, '.webp') };
+  }
+  return null;
+}
+
 /** 导出用主题描述：只有默认场景图真的在插件里时才写进卡，避免指着缺图。 */
 export function 主题信息带图(皮肤) {
   const t = 主题信息(皮肤);
   if (!t || !t.默认背景) return t;
-  const 源图 = join(根, 'prototype', '主题资产', '场景', basename(t.默认背景));
-  if (!fs.existsSync(源图)) t.默认背景 = null;
+  const 命 = 解析主题默认场景(t.默认背景);
+  t.默认背景 = 命 ? 命.路径 : null;
   return t;
 }
 
@@ -101,8 +113,8 @@ export function 主题信息带图(皮肤) {
 export function 主题信息带图按模板(id) {
   const t = 主题模板库().主题信息按模板(id);
   if (!t || !t.默认背景) return t;
-  const 源图 = join(根, 'prototype', '主题资产', '场景', basename(t.默认背景));
-  if (!fs.existsSync(源图)) t.默认背景 = null;
+  const 命 = 解析主题默认场景(t.默认背景);
+  t.默认背景 = 命 ? 命.路径 : null;
   return t;
 }
 
@@ -1018,9 +1030,10 @@ export function 编总页(选项) {
        这里不覆盖；页面只在没有作者真实场景 / CG / 透明立绘时兜底。 */
   const 主题 = 卡主题(o.卡, 解析, 'normal').主题;
   if (主题 && 主题.默认背景) {
-    const 源图 = join(根, 'prototype', '主题资产', '场景', basename(主题.默认背景));
-    if (fs.existsSync(源图) && !资源.some(r => r.名 === 主题.默认背景)) {
-      资源.push({ 名: 主题.默认背景, 据: fs.readFileSync(源图) });
+    const 命 = 解析主题默认场景(主题.默认背景);
+    if (命 && !资源.some(r => r.名 === 命.路径)) {
+      主题.默认背景 = 命.路径;
+      资源.push({ 名: 命.路径, 据: fs.readFileSync(命.源图) });
     }
   }
   const 包 = 建包([

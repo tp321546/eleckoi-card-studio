@@ -236,6 +236,36 @@ const 用户数据 = [
   '工作室/data/effect-library.json', '工作室/data/template-library.json',
   '工作室/data/battle-pack-registry.json'
 ]
+/* PC 瘦身安装包将重复的「插件/工作室」去重，安装时自动复用同级「../工作室」或 --root 指向的工作室目录；
+   安卓/独立 .tgz 插件包仍自带 HERE/工作室，优先使用内置版。 */
+const 内置工作室 = path.join(HERE, '工作室')
+const 源工作室 = existsSync(path.join(内置工作室, 'server.mjs'))
+  ? 内置工作室
+  : ([工作室 ? path.resolve(工作室) : '', path.resolve(HERE, '..', '工作室')]
+      .find(d => d && existsSync(path.join(d, 'server.mjs')) && existsSync(path.join(d, 'prototype', 'index.html'))) || 内置工作室)
+function 取源路径(相) {
+  if (相 === '工作室') return 源工作室
+  if (相.startsWith('工作室/')) return path.join(源工作室, ...相.slice(4).split('/'))
+  return path.join(HERE, ...相.split('/'))
+}
+function 递归复制跳过用户数据(源, 目标, 相对 = '') {
+  const st = statSync(源)
+  if (st.isDirectory()) {
+    mkdirSync(目标, { recursive: true })
+    for (const ent of readdirSync(源, { withFileTypes: true })) {
+      const 相 = 相对 ? 相对 + '/' + ent.name : ent.name
+      if (是用户数据(相)) continue
+      const s = path.join(源, ent.name)
+      const d = path.join(目标, ent.name)
+      if (ent.isDirectory()) 递归复制跳过用户数据(s, d, 相)
+      else if (ent.isFile()) { copyFileSync(s, d); 数一个() }
+    }
+  } else if (st.isFile()) {
+    mkdirSync(path.dirname(目标), { recursive: true })
+    copyFileSync(源, 目标)
+    数一个()
+  }
+}
 function 是用户数据(相对) {
   return 用户数据.some(p => 相对 === p || 相对.startsWith(p + '/'))
 }
@@ -247,7 +277,7 @@ function 有未分类数据(目录, 相对 = '') {
     const st = lstatSync(旧路)
     // 已知用户数据也不能由「清理旧备份」删除：旧备份未参与本次迁移。
     if (是用户数据(相) || st.isSymbolicLink()) return true
-    const 新路 = path.join(HERE, ...相.split('/'))
+    const 新路 = 取源路径(相)
     if (!existsSync(新路)) return true
     const 新 = lstatSync(新路)
     if (st.isDirectory()) {
@@ -284,7 +314,7 @@ function 有未知用户数据(目录, 相对 = '') {
   for (const 名 of readdirSync(目录)) {
     const 相 = 相对 ? 相对 + '/' + 名 : 名
     if (是用户数据(相)) continue
-    const 路 = path.join(目录, 名), st = lstatSync(路), 新路 = path.join(HERE, ...相.split('/'))
+    const 路 = path.join(目录, 名), st = lstatSync(路), 新路 = 取源路径(相)
     if (st.isSymbolicLink() || !existsSync(新路)) return true
     const 新 = lstatSync(新路)
     if (st.isDirectory()) { if (!新.isDirectory() || 有未知用户数据(路, 相)) return true }
@@ -335,6 +365,10 @@ try {
 /* 2) 复制到临时目录（此时**旧目录一点没动**） */
 try {
   for (const f of 安装范围) {
+    if (f === '工作室') {
+      if (existsSync(源工作室)) 递归复制跳过用户数据(源工作室, path.join(临时目录, '工作室'), '工作室')
+      continue
+    }
     const s = path.join(HERE, f)
     if (f === 'lib' || existsSync(s)) 递归复制(s, path.join(临时目录, f))
   }

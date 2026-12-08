@@ -17,6 +17,7 @@
    ============================================================ */
 using System;
 using System.IO;
+using System.IO.Compression;
 using System.Text;
 using System.Diagnostics;
 /* ============================================================
@@ -48,10 +49,12 @@ public static class ZipIn {
     int 写了 = 0;
     for (int k = 0; k < count; k++) {
       if (U32(z, p) != 0x02014b50u) throw new Exception("中央目录第 " + k + " 条不对");
+      uint method = U16(z, p + 10);
+      uint compSize = U32(z, p + 20);
+      uint size = U32(z, p + 24);
       int nameLen = (int)U16(z, p + 28);
       int extraLen = (int)U16(z, p + 30);
       int commentLen = (int)U16(z, p + 32);
-      uint size = U32(z, p + 24);
       int localAt = (int)U32(z, p + 42);
       string name = Encoding.UTF8.GetString(z, p + 46, nameLen);
       p += 46 + nameLen + extraLen + commentLen;
@@ -66,7 +69,18 @@ public static class ZipIn {
       int dataAt = localAt + 30 + lNameLen + lExtraLen;
       string full = Path.Combine(dst, rel);
       Directory.CreateDirectory(Path.GetDirectoryName(full));
-      using (var f = File.Create(full)) f.Write(z, dataAt, (int)size);
+      using (var f = File.Create(full)) {
+        if (method == 0) {
+          f.Write(z, dataAt, (int)size);
+        } else if (method == 8) {
+          using (var ms = new MemoryStream(z, dataAt, (int)compSize, false))
+          using (var ds = new DeflateStream(ms, CompressionMode.Decompress)) {
+            ds.CopyTo(f);
+          }
+        } else {
+          throw new Exception("不支持的压缩方式(" + method + ")：" + name);
+        }
+      }
       写了++;
     }
     return 写了;

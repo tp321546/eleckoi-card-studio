@@ -124,7 +124,7 @@ let 拷了几 = 0
    两处各写一份，迟早分叉（这次就是）。
    排除 `__ele`（运行时缓存）与 `shot-*.png`（截图）。
    ============================================================ */
-const 原型后缀 = /\.(js|mjs|css|html|json|md|svg|woff2?|ttf|otf|png|jpg|jpeg|gif|webp|mp3|ogg|wav|mp4|webm)$/i
+const 原型后缀 = /\.(js|mjs|css|html|json|md|txt|py|bat|svg|woff2?|ttf|otf|png|jpg|jpeg|gif|webp|mp3|ogg|wav|mp4|webm)$/i
 const 收原型 = (目录, 相) => {
   for (const e of readdirSync(目录, { withFileTypes: true })) {
     if (e.name === '__ele') continue
@@ -174,7 +174,10 @@ const 插 = path.join(OUT, '插件')
 /* 运行期作者数据不随包分发：battle-pack-registry.json 由 T-28 在作者本机生成，
    template-library.json / effect-library.json 同属作者级库。和安装器的
    「用户数据」白名单同一口径 —— 安装时保留，发布包里不带。 */
+/* PC 安装包同级目录已包含完整「工作室/」，install.mjs 安装时自动复用同级工作室，
+   不再在「插件/工作室/」重复打包第二份（直省 50% 体积；安卓/独立 .tgz 仍完整自带）。 */
 const 不随包分发 = new Set([
+  '工作室',
   '工作室/data/battle-pack-registry.json',
   '工作室/data/template-library.json',
   '工作室/data/effect-library.json',
@@ -382,7 +385,7 @@ const 收 = (d, 相) => {
   }
 }
 收(OUT, '')
-const zip = 建包(条)
+const zip = 建包(条, { 压缩: true })
 const zip路 = path.join(DIST, 带版本 + '.zip')
 writeFileSync(zip路, zip)
 说('')

@@ -49,7 +49,7 @@
       页面: 'prototype/index.html',
       卡型: [], 玩法: [],
       皮肤: null, 皮肤适用: [],
-      默认场景: 'rain-platform.png', 场景名: '雨夜站台', 默认人物: false,
+      默认场景: 'rain-platform.webp', 场景名: '雨夜站台', 默认人物: false,
       进卡: false, 导出目标: '工作台', 导出字段: null, 自动: true,
       说明: '固定给作者主工作台；换背景 / 透明人物图 / 界面样式仍走现有媒体库与制作区。'
     },
@@ -61,7 +61,7 @@
       页面: 'prototype/战斗页.js',
       卡型: ['normal'], 玩法: ['pokemon'],
       皮肤: null, 皮肤适用: [],
-      默认场景: 'arena.png', 场景名: '青草原野赛场', 默认人物: false,
+      默认场景: 'arena.webp', 场景名: '青草原野赛场', 默认人物: false,
       进卡: true, 导出目标: '总页 / 战斗页', 导出字段: 'data-electheme=pokemon', 自动: true,
       说明: '宝可梦卡按 CARDINFO.战斗模组.模式 自动套用，不走制作区下拉；不内置固定宝可梦。'
     },
@@ -73,7 +73,7 @@
       页面: 'frontend/总页/index.html + galgame前端项目/页面/index.html + prototype/战斗页.js',
       卡型: ['normal', 'galgame'], 玩法: ['cultivation'],
       皮肤: '修仙山水', 皮肤适用: ['normal', 'galgame'],
-      默认场景: 'mountains.png', 场景名: '山居山水卷轴', 默认人物: false,
+      默认场景: 'mountains.webp', 场景名: '山居山水卷轴', 默认人物: false,
       进卡: true, 导出目标: '总页 / Gal', 导出字段: '制作区.界面样式', 自动: false,
       说明: '普通修仙逐条正文；Gal 修仙仍走 Gal 舞台。默认底图只是空景，立绘由作者媒体库提供。'
     },
@@ -97,7 +97,7 @@
       页面: 'galgame前端项目/页面/index.html',
       卡型: ['galgame'], 玩法: [],
       皮肤: '雨幕', 皮肤适用: ['galgame'],
-      默认场景: 'rain-platform.png', 场景名: '雨夜车站', 默认人物: false,
+      默认场景: 'rain-platform.webp', 场景名: '雨夜车站', 默认人物: false,
       进卡: true, 导出目标: 'Gal', 导出字段: '制作区.界面样式', 自动: false,
       说明: 'Gal 三套表示层之一；默认场景无人，人物由作者媒体库 / 透明立绘提供。'
     },
@@ -109,7 +109,7 @@
       页面: 'galgame前端项目/页面/index.html',
       卡型: ['galgame'], 玩法: [],
       皮肤: '夏纸', 皮肤适用: ['galgame'],
-      默认场景: 'summer-club.png', 场景名: '海边社团', 默认人物: false,
+      默认场景: 'summer-club.webp', 场景名: '海边社团', 默认人物: false,
       进卡: true, 导出目标: 'Gal', 导出字段: '制作区.界面样式', 自动: false,
       说明: 'Gal 三套表示层之一；默认场景无人，人物由作者媒体库 / 透明立绘提供。'
     },
@@ -121,7 +121,7 @@
       页面: 'galgame前端项目/页面/index.html',
       卡型: ['galgame'], 玩法: [],
       皮肤: '雪境', 皮肤适用: ['galgame'],
-      默认场景: 'snow-shrine.png', 场景名: '雪夜神社', 默认人物: false,
+      默认场景: 'snow-shrine.webp', 场景名: '雪夜神社', 默认人物: false,
       进卡: true, 导出目标: 'Gal', 导出字段: '制作区.界面样式', 自动: false,
       说明: 'Gal 三套表示层之一；默认场景无人，人物由作者媒体库 / 透明立绘提供。'
     }

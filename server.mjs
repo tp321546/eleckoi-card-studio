@@ -6910,8 +6910,17 @@ async function 更新完整卡前端(卡, 现成编译, 取成品, 作者快照 
   {
     const 默认背景 = 已确认制作?.主题?.默认背景
     if (默认背景 && !生成文件.some(file => String(file.path).toLowerCase() === String(默认背景).toLowerCase())) {
-      const 源图 = join(HERE, 'prototype', '主题资产', '场景', basename(默认背景))
-      if (existsSync(源图)) 生成文件.push({ path: 默认背景, encoding: 'base64', content: readFileSync(源图).toString('base64') })
+      const 名0 = basename(默认背景)
+      const 源0 = join(HERE, 'prototype', '主题资产', '场景', 名0)
+      const 源webp = /\.png$/i.test(名0) ? join(HERE, 'prototype', '主题资产', '场景', 名0.replace(/\.png$/i, '.webp')) : ''
+      const 源图 = existsSync(源0) ? 源0 : (源webp && existsSync(源webp) ? 源webp : '')
+      if (源图) {
+        const 实路径 = 源图 === 源webp ? String(默认背景).replace(/\.png$/i, '.webp') : 默认背景
+        if (实路径 !== 默认背景 && 已确认制作?.主题) 已确认制作.主题.默认背景 = 实路径
+        if (!生成文件.some(file => String(file.path).toLowerCase() === String(实路径).toLowerCase())) {
+          生成文件.push({ path: 实路径, encoding: 'base64', content: readFileSync(源图).toString('base64') })
+        }
+      }
     }
   }
   if (Galgame需要战斗 && 原图) {
@@ -14311,7 +14320,11 @@ function 写制作文件(页面目录, 当前媒体) {
      导出目录里已有同名目标（作者自己的 assets/主题/<文件>）= 优先已有文件，
      绝不 copyFileSync 覆盖。 */
   if (规.主题 && 规.主题.默认背景) {
-    const 源图 = join(HERE, 'prototype', '主题资产', '场景', basename(规.主题.默认背景))
+    const 名0 = basename(规.主题.默认背景)
+    const 源0 = join(HERE, 'prototype', '主题资产', '场景', 名0)
+    const 源webp = /\.png$/i.test(名0) ? join(HERE, 'prototype', '主题资产', '场景', 名0.replace(/\.png$/i, '.webp')) : ''
+    let 源图 = existsSync(源0) ? 源0 : (源webp && existsSync(源webp) ? 源webp : 源0)
+    if (源图 === 源webp && existsSync(源webp)) 规.主题.默认背景 = String(规.主题.默认背景).replace(/\.png$/i, '.webp')
     const 目标 = join(页面目录, 规.主题.默认背景)
     try {
       if (!existsSync(目标)) {

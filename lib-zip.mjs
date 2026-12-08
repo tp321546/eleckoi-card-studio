@@ -1,9 +1,8 @@
-/* 极简 zip 写入器：**只存不压**（store），零依赖。
-   打包脚本和 server.mjs 的「存一份工作数据」用的是同一套路数。
-   为什么不用 zlib 压：zip 的 deflate 要自己拼 raw 流，容易出错；
-   而这个包的体积瓶颈在图片上，压文本省不了多少。 */
+/* 极简 zip 写入器：默认 store（零风险兼容角色卡 PNG 包），传入 { 压缩: true } 时对可压缩文件自动启用标准 DEFLATE（method 8），
+   对已压缩图片/音频自动回退 store（method 0），兼顾极致体积与秒速解压。 */
 
 import { readFileSync, statSync } from 'node:fs'
+import { deflateRawSync } from 'node:zlib'
 
 /* ---------- CRC32 ---------- */
 const 表 = new Uint32Array(256)
@@ -19,34 +18,44 @@ export function crc32(buf) {
 }
 
 /* ---------- 一条记录 ---------- */
-export function 建包(条) {
+export function 建包(条, 选项 = {}) {
+  const 启用压缩 = !!(选项 && 选项.压缩)
   const 各段 = [], 中央 = []
   let 偏移 = 0
   for (const x of 条) {
     const 名 = Buffer.from(x.名.replace(/\\/g, '/'), 'utf8')
     const 据 = x.据
     const 和 = crc32(据)
+    let 方式 = 0
+    let 体 = 据
+    if (启用压缩 && 据.length >= 64) {
+      const 压 = deflateRawSync(据, { level: 6 })
+      if (压.length + 16 < 据.length) {
+        方式 = 8
+        体 = 压
+      }
+    }
     const 头 = Buffer.alloc(30)
     头.writeUInt32LE(0x04034b50, 0)
     头.writeUInt16LE(20, 4)          // 版本
     头.writeUInt16LE(0x0800, 6)      // **UTF-8 标志** —— 没有它中文名会乱码
-    头.writeUInt16LE(0, 8)           // 压缩方式 = 0（只存）
+    头.writeUInt16LE(方式, 8)        // 0 = store, 8 = deflate
     头.writeUInt16LE(0, 10); 头.writeUInt16LE(0, 12)   // 时间/日期（固定，包才可复现）
     头.writeUInt32LE(和, 14)
-    头.writeUInt32LE(据.length, 18)
+    头.writeUInt32LE(体.length, 18)
     头.writeUInt32LE(据.length, 22)
     头.writeUInt16LE(名.length, 26)
     头.writeUInt16LE(0, 28)
-    各段.push(头, 名, 据)
+    各段.push(头, 名, 体)
 
     const 中 = Buffer.alloc(46)
     中.writeUInt32LE(0x02014b50, 0)
     中.writeUInt16LE(20, 4); 中.writeUInt16LE(20, 6)
     中.writeUInt16LE(0x0800, 8)
-    中.writeUInt16LE(0, 10)
+    中.writeUInt16LE(方式, 10)
     中.writeUInt16LE(0, 12); 中.writeUInt16LE(0, 14)
     中.writeUInt32LE(和, 16)
-    中.writeUInt32LE(据.length, 20)
+    中.writeUInt32LE(体.length, 20)
     中.writeUInt32LE(据.length, 24)
     中.writeUInt16LE(名.length, 28)
     中.writeUInt16LE(0, 30); 中.writeUInt16LE(0, 32)
@@ -54,7 +63,7 @@ export function 建包(条) {
     中.writeUInt32LE(0, 38)
     中.writeUInt32LE(偏移, 42)
     中央.push(中, 名)
-    偏移 += 头.length + 名.length + 据.length
+    偏移 += 头.length + 名.length + 体.length
   }
   const 尾 = Buffer.alloc(22)
   const 中央总 = 中央.reduce((a, b) => a + b.length, 0)
