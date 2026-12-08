@@ -86,10 +86,10 @@
     border-radius: 12px; background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(0,0,0,.2)); font-size: calc(12.5px * var(--界面缩放, 1)); }
   #hud h4 { margin: 0 0 6px; font-size: calc(12px * var(--界面缩放, 1)); color: var(--dim); font-weight: 600; }
   .hrow { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
-  .hrow .k { flex: 0 0 3.2em; color: var(--dim); }
-  .bar { flex: 1; height: 8px; border-radius: 4px; background: rgba(255,255,255,.09); overflow: hidden; }
+  .hrow .k { flex: 0 0 auto; min-width: 3.2em; max-width: 5.5em; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar { flex: 1; min-width: 28px; height: 8px; border-radius: 4px; background: rgba(255,255,255,.09); overflow: hidden; }
   .bar > i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold), var(--gold2)); }
-  .hrow .v { margin-left: auto; font-variant-numeric: tabular-nums; }
+  .hrow .v { margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; flex-shrink: 0; }
   /* 详细人设摘要（只读）：数据来自 assets/制作.json，前端不存、不回写 */
   .hud-persona { display: flex; gap: 8px; padding: 3px 0 1px; font-size: calc(11px * var(--界面缩放, 1)); line-height: 1.55; color: #b9a8d8; }
   .hud-persona .k { flex: 0 0 3.2em; color: #8f7fb8; }
@@ -581,6 +581,8 @@
     border-radius: 999px;
     border: 1px solid currentColor;
     opacity: .72;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
   .f-tts-badge.on { color: #b7792d; opacity: 1; background: rgba(197, 138, 58, 0.14); }
   .f-tts-panel { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; font-size: 12.5px; }
@@ -2098,8 +2100,8 @@
   /* 与旁白细线等宽的透明边，使两类正文的横纵起点一致。 */
   border-left: 2px solid transparent;
   padding-left: .65em;
-  font-family: "YouYuan", "幼圆", "Yuanti SC", "圆体-简", "Hiragino Maru Gothic ProN", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
-  letter-spacing: .02em;
+  font-family: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Source Han Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  letter-spacing: .025em;
 }
 #root:not([data-katype="normal"]) #dlg.narration #dlgtext {
   font-family: var(--elc-serif);
@@ -2178,6 +2180,259 @@
 }
 #root[data-gal-mobile][data-gal-keyboard] { --gal-mobile-bar: 0px; }
 #root[data-gal-mobile][data-gal-keyboard] > #bar { display: none; }
+
+/* ============================================================
+   传统日式 Galgame 精致视觉精修层（v2.01.00320）
+   ------------------------------------------------------------
+   · 仅增强通透玻璃质感、典雅名牌徽章、居中选项缎带、克制 HUD/底栏、
+     精修排版与 36 声型署名徽章；严守现有 DOM / 布局.json / 移动端契约。
+   ============================================================ */
+html, body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+/* 1) 语音重播按钮精准落位对话框右上角，与左上角名牌与在场提示零碰撞 */
+#root:not([data-katype="normal"]) #dlg .dlgvoice {
+  position: absolute;
+  top: calc(8px * var(--界面缩放, 1));
+  right: calc(14px * var(--界面缩放, 1));
+  margin: 0;
+  z-index: 3;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--ask-line, var(--elc-line, var(--line)));
+  background: color-mix(in srgb, var(--elc-panel, #181c28) 72%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  transition: border-color .18s ease, background-color .18s ease, transform .18s ease, box-shadow .18s ease;
+}
+#root:not([data-katype="normal"]) #dlg .dlgvoice:hover {
+  transform: translateY(-1px);
+  border-color: var(--ask-accent, var(--elc-accent, var(--gold)));
+}
+#root:not([data-katype="normal"]) #dlg:has(.dlgvoice:not(.hide)) #dlgmore {
+  right: calc(58px * var(--界面缩放, 1));
+}
+/* 2) 对话框典雅磨砂玻璃与内缘微光（默认 Gal / 夏纸 / 雨幕 / 雪境协同美化） */
+/* 仅在自由输入框真正展开时才预留底栏上方输入行高度，平常让对话框稳贴底栏上方，把 72%+ 舞台留给立绘与背景 */
+#root:where(:not([data-gal-mobile])):not([data-katype="normal"]) > #dlgwrap {
+  padding-bottom: calc(var(--bar-h, 44px) + 6px + env(safe-area-inset-bottom, 0px)) !important;
+}
+#root:where(:not([data-gal-mobile])):not([data-katype="normal"]) > #dlgwrap:has(> #freerow:not(.hide)) {
+  padding-bottom: calc(var(--bar-h, 44px) + 60px + env(safe-area-inset-bottom, 0px)) !important;
+}
+#root:where(:not([data-gal-mobile])):not([data-katype="normal"]) > #dlgwrap > #freerow:not(.hide) {
+  bottom: calc(var(--bar-h, 44px) + 8px + env(safe-area-inset-bottom, 0px));
+}
+html[data-electheme="gal"] #root:not([data-katype="normal"]):not([data-gal-mobile]) #dlg {
+  height: clamp(140px, 21vh, 180px);
+  padding-block-start: calc(1.45rem * var(--界面缩放, 1));
+  padding-block-end: calc(12px * var(--界面缩放, 1));
+}
+@media (max-height: 680px) {
+  html[data-electheme="gal"] #root:not([data-katype="normal"]):not([data-gal-mobile]) #dlg {
+    height: clamp(122px, 21vh, 152px);
+    padding-block-start: calc(1.35rem * var(--界面缩放, 1));
+    padding-block-end: calc(10px * var(--界面缩放, 1));
+  }
+}
+#root:not([data-katype="normal"]) #dlg {
+  transition: border-color .22s ease, box-shadow .22s ease;
+}
+html[data-electheme="gal"]:not([data-author-skin]) #dlg {
+  border-radius: 16px;
+  border: 1px solid rgba(235, 204, 146, .34);
+  --dlg-bg: linear-gradient(180deg, rgba(16, 23, 39, .86) 0%, rgba(10, 15, 27, .92) 100%);
+  -webkit-backdrop-filter: blur(14px) saturate(1.12);
+  backdrop-filter: blur(14px) saturate(1.12);
+  box-shadow: inset 0 1px 0 rgba(255, 245, 224, .18), inset 0 -1px 0 rgba(227, 188, 114, .1), 0 22px 54px -26px rgba(4, 7, 15, .92);
+}
+html[data-electheme="gal"]:not([data-author-skin]) #dlg::after {
+  content: "";
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  top: 0;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(240, 212, 154, .58) 28%, rgba(231, 166, 183, .38) 72%, transparent);
+}
+html[data-electheme="gal"]:not([data-author-skin]) #dlgname {
+  bottom: calc(100% - 1px);
+  padding: calc(5px * var(--界面缩放, 1)) calc(18px * var(--界面缩放, 1));
+  border: 1px solid rgba(235, 204, 146, .45);
+  border-bottom: 1px solid rgba(16, 23, 39, .85);
+  border-radius: 12px 12px 2px 2px;
+  background: linear-gradient(180deg, rgba(28, 39, 64, .95), rgba(16, 23, 39, .94));
+  color: #f6e0b5;
+  letter-spacing: .09em;
+  box-shadow: inset 0 1px 0 rgba(255, 246, 226, .28), 0 -4px 18px -6px rgba(4, 7, 15, .6);
+}
+/* 夏纸（如《晴窗广播部》）：轻透和纸磨砂质感、鎏金细线与温润海风名牌 */
+:is(html,body)[data-author-skin="summer"] {
+  --ask-blur: 12px;
+  --ask-bar: rgba(244, 236, 219, .86);
+}
+:is(html,body)[data-author-skin="summer"] #dlg {
+  --dlg-bg: radial-gradient(circle at 10% 0, rgba(255, 255, 255, .92), transparent 44%),
+    linear-gradient(160deg, rgba(255, 253, 246, .89), rgba(247, 238, 220, .86));
+  border: 1px solid rgba(46, 86, 88, .26);
+  outline: 1px solid rgba(255, 253, 245, .72);
+  outline-offset: -4px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .92), 0 18px 42px -22px rgba(20, 48, 52, .38);
+}
+:is(html,body)[data-author-skin="summer"] #root:not([data-katype="normal"]) #dlg #dlgname {
+  bottom: calc(100% - 1px);
+  padding: calc(5px * var(--界面缩放, 1)) calc(20px * var(--界面缩放, 1));
+  border: 1px solid rgba(146, 104, 26, .34);
+  border-bottom-color: rgba(255, 253, 246, .85);
+  border-radius: 10px 14px 2px 2px;
+  background: linear-gradient(180deg, #f5df94, #e2ba58);
+  color: #153c42;
+  font-weight: 750;
+  letter-spacing: .1em;
+  box-shadow: inset 0 1px 0 rgba(255, 252, 236, .8), 0 -4px 14px -6px rgba(24, 58, 60, .24);
+}
+:is(html,body)[data-author-skin="summer"] #hud {
+  background: rgba(255, 252, 244, .84);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+/* 深色主题文字增加极轻立体影，保证明亮场景与夜景 CG 皆清晰易读 */
+:is(html[data-electheme="gal"]:not([data-author-skin]), :is(html,body)[data-author-skin="rain"], :is(html,body)[data-author-skin="snow"]) #dlgtext {
+  text-shadow: 0 1px 2px rgba(4, 8, 16, .68);
+}
+/* 3) 翻页符柔和悬浮动画，告别生硬闪烁 */
+@keyframes gal-next-float {
+  0%, 100% { transform: translateY(0); opacity: .55; }
+  50% { transform: translateY(3px); opacity: 1; }
+}
+#next.on {
+  animation: gal-next-float 1.25s ease-in-out infinite;
+  text-shadow: 0 0 10px rgba(240, 212, 154, .55);
+  text-shadow: 0 0 10px color-mix(in srgb, var(--gold2, #f0d49a) 55%, transparent);
+}
+/* 4) 传统视觉小说居中选项缎带：桌面端严格收束中轴，绝不横向遮挡左右立绘人脸、右上 HUD 或下缘名牌 */
+@media (min-width: 721px) {
+  #root:not([data-katype="normal"]):not([data-gal-mobile]) > #dlgwrap > #choices:not(.hide) {
+    width: min(560px, 60%) !important;
+    max-width: min(560px, 60%) !important;
+    gap: 9px;
+    margin: 0 auto 44px !important;
+  }
+}
+#root:not([data-katype="normal"]) #choices button {
+  position: relative;
+  padding: calc(11px * var(--界面缩放, 1)) calc(20px * var(--界面缩放, 1));
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: inset 3px 0 0 rgba(212, 168, 86, .55), 0 8px 22px -14px rgba(0, 0, 0, .5);
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--ask-accent, var(--elc-accent, var(--gold))) 55%, transparent), 0 8px 22px -14px rgba(0, 0, 0, .5);
+  transition: border-color .2s cubic-bezier(.22, 1, .36, 1), background-color .2s ease, color .2s ease, transform .2s cubic-bezier(.22, 1, .36, 1), box-shadow .2s ease;
+}
+#root:not([data-katype="normal"]) #choices button:hover:not(:disabled) {
+  box-shadow: inset 5px 0 0 var(--ask-accent, var(--elc-accent, var(--gold2))), 0 12px 26px -14px rgba(0, 0, 0, .62);
+  transform: translateX(4px) translateY(-1px);
+}
+/* 5) 右上角 HUD、精简导航钮与底栏毛玻璃克制收敛，兼容 2~5 字角色名不换行不裁边 */
+#root:not([data-katype="normal"]) #hud {
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  background: rgba(16, 24, 38, .82);
+  background: color-mix(in srgb, var(--elc-panel, #101826) 82%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 12px 30px -18px rgba(0, 0, 0, .65);
+}
+@media (min-width: 721px) {
+  #root:not([data-katype="normal"]):not([data-gal-mobile]) #hud {
+    width: clamp(220px, 22vw, 256px);
+  }
+}
+#root:not([data-katype="normal"]) #hud .bar {
+  height: 6px;
+  border-radius: 999px;
+}
+#root:not([data-katype="normal"]) #hud .bar > i {
+  border-radius: 999px;
+  transition: width .35s cubic-bezier(.22, 1, .36, 1);
+}
+#root:not([data-katype="normal"]) #navrow {
+  width: min(940px, 96%);
+  margin: 6px auto 0;
+  opacity: .84;
+  transition: opacity .2s ease;
+}
+#root:not([data-katype="normal"]) #navrow:hover,
+#root:not([data-katype="normal"]) #navrow:focus-within {
+  opacity: 1;
+}
+#root:not([data-katype="normal"]) #navrow button {
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  transition: border-color .18s ease, color .18s ease, background-color .18s ease, transform .15s ease;
+}
+#root:not([data-katype="normal"]) #navpos:not(:empty) {
+  padding: 3px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--ask-line, var(--elc-line, var(--line)));
+  background: rgba(20, 26, 40, .82);
+  background: color-mix(in srgb, var(--elc-panel, #141a28) 80%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  color: var(--tx);
+  font-size: calc(12px * var(--界面缩放, 1));
+  font-weight: 500;
+}
+#bar {
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border-top: 1px solid color-mix(in srgb, var(--ask-line, var(--elc-line, var(--line))) 45%, transparent);
+}
+#bar span {
+  padding: 3px 9px;
+  border-radius: 999px;
+  transition: color .18s ease, background-color .18s ease;
+}
+#bar span:hover {
+  background: color-mix(in srgb, var(--ask-accent, var(--elc-accent, var(--gold))) 14%, transparent);
+}
+#bar span.on {
+  padding: 3px 11px;
+  box-shadow: 0 2px 10px -3px color-mix(in srgb, var(--ask-accent, var(--elc-accent, var(--gold))) 65%, transparent);
+}
+/* 6) 弹层统一磨砂遮罩、细滚动条与日配真人干声署名条 */
+#setbox, #ttsmodal, #savebox, #aboutbox, #collectbox, #backlogbox, #logbox {
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+#dlgtext, #backlogbody, #savebody, #setbody, #collectbody, .f-tts-char-list {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ask-accent, var(--elc-accent, var(--gold))) 45%, transparent) transparent;
+}
+.f-tts-credit {
+  display: none;
+  margin-top: 2px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  border-left: 2.5px solid var(--ask-accent, var(--elc-accent, #c58a3a));
+  background: color-mix(in srgb, var(--ask-accent, var(--elc-accent, #c58a3a)) 11%, transparent);
+  font-size: 11px;
+  line-height: 1.45;
+  opacity: .92;
+}
+@media (max-width: 720px) and (orientation: portrait) {
+  #root:where(:not([data-gal-mobile]))#root#root#root > #dlgwrap > #choices:not(.hide) {
+    top: 47dvh !important;
+    max-height: 28dvh !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #next.on { animation: none; opacity: 1; }
+  #root:not([data-katype="normal"]) #choices button,
+  #root:not([data-katype="normal"]) #dlg .dlgvoice,
+  #root:not([data-katype="normal"]) #hud .bar > i { transition: none; }
+  #root:not([data-katype="normal"]) #choices button:hover:not(:disabled) { transform: none; }
+}
 </style>
 </head>
 <body>
@@ -2208,7 +2463,7 @@
       <span id="navpos"></span>
     </div>
   </div>
-  <div id="bar"><span data-act="instant" data-i18n="底栏.本屏全出" title="把这一屏的字立刻显示完（一次性）">显示整段</span><span data-act="backlog" data-i18n="底栏.历史" title="历史回看：本局播放过的每一屏 / 每一句（快捷键 H）；选择一屏逐句回看">历史</span><span data-act="log" data-i18n="底栏.回看" title="聊天记录回看（跨对话框）">回看</span><span data-act="save" data-i18n="底栏.存档" title="打开存档面板（6 个存档位 + 自动 + 快速）">存档</span><span data-act="qsave" data-i18n="底栏.快存" title="快速存档：不弹面板，直接存到「快速」位">快存</span><span data-act="qload" data-i18n="底栏.快读" title="快速读档：直接读「快速」位">快读</span><span data-act="next-scene" data-i18n="底栏.换幕">换幕</span><span data-act="collect" data-i18n="底栏.收集" title="收集：CG 画廊 / 音乐鉴赏 / 结局 / 成就">收集</span><span data-act="auto" id="autobtn" title="自动播放：按设置里的「自动播放间隔」自动翻页；再点一下 / 点屏幕 / 空格 / Esc / 打开任何面板都会停">自动</span><span data-act="fullscreen" id="fullbtn" title="一键切换全屏显示（不打断自动播放）">⛶ 全屏</span><span data-act="settings" data-i18n="底栏.设置">⚙ 设置</span></div>
+  <div id="bar"><span data-act="instant" data-i18n="底栏.本屏全出" title="把这一屏的字立刻显示完（一次性）">显示整段</span><span data-act="backlog" data-i18n="底栏.历史" title="历史回看：本局播放过的每一屏 / 每一句（快捷键 H）；选择一屏逐句回看">历史</span><span data-act="log" data-i18n="底栏.回看" title="聊天记录回看（跨对话框）">回看</span><span data-act="save" data-i18n="底栏.存档" title="打开存档面板（6 个存档位 + 自动 + 快速）">存档</span><span data-act="qsave" data-i18n="底栏.快存" title="快速存档：不弹面板，直接存到「快速」位">快存</span><span data-act="qload" data-i18n="底栏.快读" title="快速读档：直接读「快速」位">快读</span><span data-act="next-scene" data-i18n="底栏.换幕">换幕</span><span data-act="collect" data-i18n="底栏.收集" title="收集：CG 画廊 / 音乐鉴赏 / 结局 / 成就">收集</span><span data-act="auto" id="autobtn" title="自动播放：按设置里的「自动播放间隔」自动翻页；再点一下 / 点屏幕 / 空格 / Esc / 打开任何面板都会停">自动</span><span data-act="voice" id="voicebtn" title="角色语音设置（音色 / 中日英配音 / 试听 / 开关）">🎙 语音</span><span data-act="fullscreen" id="fullbtn" title="一键切换全屏显示（不打断自动播放）">⛶ 全屏</span><span data-act="settings" data-i18n="底栏.设置">⚙ 设置</span></div>
   <div id="fade" aria-hidden="true"></div>
 </div>
 <div id="preload" class="hide"><div class="plcard">
@@ -2315,7 +2570,10 @@
           <option value="protag_male">旁白声线：主角/男主声线</option>
           <option value="M05_steady_mentor">旁白声线：沉稳男声 (M05)</option>
           <option value="M06_gentle_senior">旁白声线：温和青年 (M06)</option>
+          <option value="M07_wise_elder">旁白声线：苍老长辈 (M07)</option>
           <option value="F08_gentle_healer">旁白声线：温柔女声 (F08)</option>
+          <option value="F11_warm_mother">旁白声线：温婉中音 (F11)</option>
+          <option value="F09_kind_grandma">旁白声线：慈祥奶奶 (F09)</option>
         </select>
       </div>
       <div class="f-tts-inline">
@@ -2385,6 +2643,7 @@
       <button id="t-continue" class="hide" data-title-act="continue" data-i18n="标题.继续">继续</button>
       <button id="t-load" data-title-act="load" data-i18n="标题.读取">读取</button>
       <button id="t-collect" data-title-act="collect" data-i18n="标题.收集">收集</button>
+      <button id="t-voice" data-title-act="voice">🎙 角色语音</button>
       <button id="t-settings" data-title-act="settings" data-i18n="标题.设置">设置</button>
       <button id="t-about" data-title-act="about" data-i18n="标题.关于">关于</button>
     </div>
@@ -14572,6 +14831,12 @@ function 挂Galgame() {
     }
     var 回复区 = 挂载卡回复偏好控件(doc, 容器, 定位);
     挂载角色服装控件(doc, 容器, 定位);
+    if (!doc.querySelector(".gset-tts-open")) {
+      var 语音行 = doc.createElement("div");
+      语音行.className = "gset-row gset-minor gset-tts-row";
+      语音行.innerHTML = '<button type="button" class="gset-tts-open">🎙 角色语音配置…</button>';
+      容器.insertBefore(语音行, 定位);
+    }
     if (!doc.querySelector(".gset-session-model")) {
       var 会话行 = doc.importNode($("set-session-model").parentElement, true);
       会话行.className = "gset-row gset-minor";
@@ -14682,6 +14947,17 @@ function 挂Galgame() {
       try { 自有.focus(); } catch (e) {}
     } else if (宿主关) {
       try { 宿主关.focus(); } catch (e) {}
+    }
+    /* 自定义设置页中注入的「🎙 角色语音配置」按钮：关闭设置遮罩并弹出统一角色语音面板 */
+    var 语音钮 = doc.querySelector(".gset-tts-open");
+    if (语音钮 && !语音钮.__gsetTtsBound) {
+      语音钮.__gsetTtsBound = true;
+      语音钮.addEventListener("click", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        关自定义设置页();
+        打开TTS弹窗();
+      });
     }
     /* 「返回标题」复用本舞台真实回标题路径，沿用其既有存档持久化。 */
     var 会话模型钮 = doc.querySelector(".gset-session-model");
@@ -14961,21 +15237,44 @@ function 挂Galgame() {
      · 声优锁定后通过 WebAudio BiquadFilterNode 实时调节清脆/柔和 EQ (-3~+3)
        与保音高语速 (preservesPitch)，绝不重抽导致声优突变。
      ============================================================ */
+  /* 内置 36 种统一参考声型库（26 通用全年龄 Apache-2.0 + 10 日配真人棚录免费署名）；保持原 20 声型顺序与 ID 零改动 */
   var 内置14声型 = [
-    { id: "F01_cool_girl", name: "清冷理性少女", gender: "女", ageBand: "少女", tags: ["高冷", "清冷", "克制", "理性", "毒舌", "优等生"], speed: 1.0, eq: 0, sample: "事情的轻重缓急我心里有数，请把资料放在桌上，我自己会处理妥当。" },
-    { id: "F02_natural_warm_girl", name: "松弛开朗少女", gender: "女", ageBand: "少女", tags: ["元气", "开朗", "随和", "真诚", "自然", "邻家"], speed: 0.96, eq: 0, sample: "今天天气还不错，待会儿忙完要是顺路的话，我们一起去喝杯东西吧。" },
-    { id: "F03_playful_junior", name: "灵动狡黠学妹", gender: "女", ageBand: "少女", tags: ["小恶魔", "俏皮", "灵动", "撒娇", "机灵", "学妹"], speed: 1.0, eq: 0, sample: "前辈今天看起来心情不错嘛，顺手帮我拿一下这份企划书也没关系吧？" },
-    { id: "F04_crisp_sister", name: "清脆元气妹妹", gender: "女", ageBand: "少女", tags: ["妹妹", "清脆", "活泼", "机智", "元气", "亲昵"], speed: 1.0, eq: 1, sample: "快点收拾东西出门吧，早饭我都摆在桌上了，再磨蹭可就赶不上电车了。" },
-    { id: "F05_mature_oneesan", name: "成熟洒脱御姐", gender: "女", ageBand: "成年", tags: ["御姐", "成熟", "爽朗", "护短", "教师", "干练"], speed: 1.0, eq: 0, sample: "遇到拿不准的事别一个人硬扛，先把麻烦理清楚，搞不定就来找我商量。" },
-    { id: "F06_elegant_elder_sister", name: "从容神秘姐姐", gender: "女", ageBand: "青年", tags: ["大姐姐", "优雅", "神秘", "腹黑", "从容", "戏谑"], speed: 1.0, eq: 0, sample: "真巧呢，没想到会在这个地方遇见你。看你的表情，似乎刚经历了一件趣事吧。" },
-    { id: "F07_cool_husky_girl", name: "偏低酷飒少女", gender: "女", ageBand: "少女", tags: ["酷女孩", "飒爽", "直率", "外冷内热", "大姐头", "嘴硬"], speed: 1.0, eq: 0, sample: "别多管闲事，这点小活我一个人就能搞定。天色不早了，办完事就早点回去吧。" },
-    { id: "F08_gentle_healer", name: "温柔治愈少女", gender: "女", ageBand: "少女", tags: ["温柔", "文静", "治愈", "体贴", "知性", "柔软"], speed: 1.0, eq: 0, sample: "外面起风了，先坐下来喝杯温水暖暖手吧，有什么想说的话可以慢慢告诉我。" },
-    { id: "M01_dry_cynical_boy", name: "干脆吐槽少年", gender: "男", ageBand: "少年", tags: ["吐槽", "孤狼", "理性", "平淡", "死鱼眼", "男主"], speed: 0.94, eq: 0, sample: "与其费尽心思去讨好周围的气氛，不如把自己的本分做好，免得惹出无谓的麻烦。" },
-    { id: "M02_sunny_youth", name: "爽朗阳光少年", gender: "男", ageBand: "少年", tags: ["阳光", "爽朗", "现充", "友善", "开朗", "运动系"], speed: 1.0, eq: 0, sample: "早上好！今天的天气特别适合出去走走，下午有空的话大家一起去热热身吧。" },
-    { id: "M03_cool_elegant_boy", name: "清冷优雅少年", gender: "男", ageBand: "青年", tags: ["清冷", "优雅", "克制", "贵公子", "冷静", "腹黑"], speed: 1.0, eq: 0, sample: "这个方案的逻辑确实很严密，不过在真正动身之前，我建议再核对一遍细节。" },
-    { id: "M04_energetic_hotblood", name: "热血直率少年", gender: "男", ageBand: "少年", tags: ["热血", "直率", "中二", "活泼", "干劲", "冒险"], speed: 1.0, eq: 0, sample: "放心交给我吧！不管前面有多难的关卡，只要大家齐心协力肯定能冲过去！" },
-    { id: "M05_steady_mentor", name: "沉稳成熟大叔", gender: "男", ageBand: "成年", tags: ["大叔", "沉稳", "醇厚", "长辈", "导师", "可靠"], speed: 1.0, eq: 0, sample: "年轻人别急着下结论，很多事情要等风头过了，才能看清楚背后真正的门道。" },
-    { id: "M06_gentle_senior", name: "温和斯文学长", gender: "男", ageBand: "青年", tags: ["温和", "斯文", "学长", "治愈", "礼貌", "暖男"], speed: 1.0, eq: 0, sample: "辛苦你忙了一下午，剩下的收尾交给我来整理吧，你先去旁边歇一会儿。" }
+    { id: "F01_cool_girl", name: "清冷理性少女", gender: "女", ageBand: "少女", pack: "universal-zh", language: "Chinese", tags: ["高冷", "清冷", "克制", "理性", "毒舌", "优等生"], speed: 1.0, eq: 0, sample: "事情的轻重缓急我心里有数，请把资料放在桌上，我自己会处理妥当。" },
+    { id: "F02_natural_warm_girl", name: "松弛开朗少女", gender: "女", ageBand: "少女", pack: "universal-zh", language: "Chinese", tags: ["元气", "开朗", "随和", "真诚", "自然", "邻家"], speed: 0.96, eq: 0, sample: "今天天气还不错，待会儿忙完要是顺路的话，我们一起去喝杯东西吧。" },
+    { id: "F03_playful_junior", name: "灵动狡黠学妹", gender: "女", ageBand: "少女", pack: "universal-zh", language: "Chinese", tags: ["小恶魔", "俏皮", "灵动", "撒娇", "机灵", "学妹"], speed: 1.0, eq: 0, sample: "前辈今天看起来心情不错嘛，顺手帮我拿一下这份企划书也没关系吧？" },
+    { id: "F04_crisp_sister", name: "清脆元气妹妹", gender: "女", ageBand: "少女", pack: "universal-zh", language: "Chinese", tags: ["妹妹", "清脆", "活泼", "机智", "元气", "亲昵"], speed: 1.0, eq: 1, sample: "快点收拾东西出门吧，早饭我都摆在桌上了，再磨蹭可就赶不上电车了。" },
+    { id: "F05_mature_oneesan", name: "成熟洒脱御姐", gender: "女", ageBand: "成年", pack: "universal-zh", language: "Chinese", tags: ["御姐", "成熟", "爽朗", "护短", "教师", "干练"], speed: 1.0, eq: 0, sample: "遇到拿不准的事别一个人硬扛，先把麻烦理清楚，搞不定就来找我商量。" },
+    { id: "F06_elegant_elder_sister", name: "从容神秘姐姐", gender: "女", ageBand: "青年", pack: "universal-zh", language: "Chinese", tags: ["大姐姐", "优雅", "神秘", "腹黑", "从容", "戏谑"], speed: 1.0, eq: 0, sample: "真巧呢，没想到会在这个地方遇见你。看你的表情，似乎刚经历了一件趣事吧。" },
+    { id: "F07_cool_husky_girl", name: "偏低酷飒少女", gender: "女", ageBand: "少女", pack: "universal-zh", language: "Chinese", tags: ["酷女孩", "飒爽", "直率", "外冷内热", "大姐头", "嘴硬"], speed: 1.0, eq: 0, sample: "别多管闲事，这点小活我一个人就能搞定。天色不早了，办完事就早点回去吧。" },
+    { id: "F08_gentle_healer", name: "温柔治愈少女", gender: "女", ageBand: "少女", pack: "universal-zh", language: "Chinese", tags: ["温柔", "文静", "治愈", "体贴", "知性", "柔软"], speed: 1.0, eq: 0, sample: "外面起风了，先坐下来喝杯温水暖暖手吧，有什么想说的话可以慢慢告诉我。" },
+    { id: "F09_kind_grandma", name: "慈祥温和奶奶", gender: "女", ageBand: "老年", pack: "universal-zh", language: "Chinese", tags: ["奶奶", "老奶奶", "婆婆", "祖母", "外婆", "老太太", "老妇", "慈祥", "和蔼", "长辈"], speed: 0.95, eq: 0, sample: "孩子们快进屋坐吧，海风吹久了凉，灶上还温着热茶，歇会儿慢慢说也不迟。" },
+    { id: "F10_sweet_child_girl", name: "软萌天真小女孩", gender: "女", ageBand: "幼童", pack: "universal-zh", language: "Chinese", tags: ["小孩", "小女孩", "女童", "幼女", "萝莉", "童声", "天真", "软萌", "小学生", "小朋友"], speed: 1.0, eq: 0, sample: "哇，快看窗外飞过去一只好大的海鸥！我们等会儿也去海边捡贝壳好不好呀？" },
+    { id: "F11_warm_mother", name: "温柔温婉妈妈", gender: "女", ageBand: "中年", pack: "universal-zh", language: "Chinese", tags: ["妈妈", "母亲", "太太", "阿姨", "夫人", "温婉", "贤惠", "中年", "长辈"], speed: 0.98, eq: 0, sample: "回来得正好，晚饭刚端上桌还热着呢，快去洗把手坐下吃，今天在外面累坏了吧？" },
+    { id: "M01_dry_cynical_boy", name: "干脆吐槽少年", gender: "男", ageBand: "少年", pack: "universal-zh", language: "Chinese", tags: ["吐槽", "孤狼", "理性", "平淡", "死鱼眼", "男主"], speed: 0.94, eq: 0, sample: "与其费尽心思去讨好周围的气氛，不如把自己的本分做好，免得惹出无谓的麻烦。" },
+    { id: "M02_sunny_youth", name: "爽朗阳光少年", gender: "男", ageBand: "少年", pack: "universal-zh", language: "Chinese", tags: ["阳光", "爽朗", "现充", "友善", "开朗", "运动系"], speed: 1.0, eq: 0, sample: "早上好！今天的天气特别适合出去走走，下午有空的话大家一起去热热身吧。" },
+    { id: "M03_cool_elegant_boy", name: "清冷优雅少年", gender: "男", ageBand: "青年", pack: "universal-zh", language: "Chinese", tags: ["清冷", "优雅", "克制", "贵公子", "冷静", "腹黑"], speed: 1.0, eq: 0, sample: "这个方案的逻辑确实很严密，不过在真正动身之前，我建议再核对一遍细节。" },
+    { id: "M04_energetic_hotblood", name: "热血直率少年", gender: "男", ageBand: "少年", pack: "universal-zh", language: "Chinese", tags: ["热血", "直率", "中二", "活泼", "干劲", "冒险"], speed: 1.0, eq: 0, sample: "放心交给我吧！不管前面有多难的关卡，只要大家齐心协力肯定能冲过去！" },
+    { id: "M05_steady_mentor", name: "沉稳成熟大叔", gender: "男", ageBand: "成年", pack: "universal-zh", language: "Chinese", tags: ["大叔", "沉稳", "醇厚", "长辈", "导师", "可靠"], speed: 1.0, eq: 0, sample: "年轻人别急着下结论，很多事情要等风头过了，才能看清楚背后真正的门道。" },
+    { id: "M06_gentle_senior", name: "温和斯文学长", gender: "男", ageBand: "青年", pack: "universal-zh", language: "Chinese", tags: ["温和", "斯文", "学长", "治愈", "礼貌", "暖男"], speed: 1.0, eq: 0, sample: "辛苦你忙了一下午，剩下的收尾交给我来整理吧，你先去旁边歇一会儿。" },
+    { id: "M07_wise_elder", name: "苍老和蔼爷爷", gender: "男", ageBand: "老年", pack: "universal-zh", language: "Chinese", tags: ["爷爷", "老爷爷", "外公", "老者", "长老", "老先生", "苍老", "慈祥", "宗师", "老伯"], speed: 0.95, eq: 0, sample: "年轻人莫着急，慢慢来，这台老物件陪了镇子几十年，静下心细听才能听出里头的门道。" },
+    { id: "M08_lively_child_boy", name: "机灵活泼小男孩", gender: "男", ageBand: "幼童", pack: "universal-zh", language: "Chinese", tags: ["小孩", "小男孩", "男童", "童声", "正太", "顽皮", "小学生", "弟弟", "小朋友"], speed: 1.0, eq: 0, sample: "喂，你们快过来看看！我在礁石缝里发现一只跑得超快的小螃蟹，差一点就抓到它啦！" },
+    { id: "M09_stern_authority", name: "威严低沉中年男", gender: "男", ageBand: "中年", pack: "universal-zh", language: "Chinese", tags: ["威严", "校长", "父亲", "爸爸", "严厉", "沉稳", "低沉", "中年", "掌门", "上位者", "霸总"], speed: 0.98, eq: 0, sample: "规矩就是规矩，三天后的闭幕式是最后一次机会，做好了留下，做不好就按原方案执行。" },
+    { id: "F12_soft_sweet_girl", name: "细嫩柔甜少女", gender: "女", ageBand: "少女", pack: "universal-zh", language: "Chinese", tags: ["柔甜", "细嫩", "乖巧", "治愈", "妹妹", "学妹"], speed: 1.0, eq: 0, sample: "那个，午后的阳光照在窗台上暖洋洋的，要不要先坐下来休息一会儿呀？" },
+    { id: "F13_bright_clear_girl", name: "清透元气少女", gender: "女", ageBand: "少女", pack: "universal-zh", language: "Chinese", tags: ["清透", "元气", "开朗", "暖甜", "自然", "同桌"], speed: 1.0, eq: 0, sample: "今天的风好舒服呀！等下放学别急着走，我们顺路去商店街逛逛吧！" },
+    { id: "F14_warm_lilt_girl", name: "暖甜微翘少女", gender: "女", ageBand: "少女", pack: "universal-zh", language: "Chinese", tags: ["元气", "暖甜", "尾音微翘", "自然", "开朗", "中日同人"], speed: 1.0, eq: 0, sample: "呀，太好了！我还担心赶不上呢，大家都在一起的话果然最开心啦！" },
+    { id: "F15_crisp_cool_girl", name: "果断清冷少女", gender: "女", ageBand: "少女", pack: "universal-zh", language: "Chinese", tags: ["高冷", "果断", "零拖音", "理性", "优等生", "干脆"], speed: 1.0, eq: 0, sample: "多余的寒暄就省去吧，把重点按顺序列出来，我们现在就开始核对。" },
+    { id: "M10_deep_cynical_boy", name: "偏低沉吐槽少年", gender: "男", ageBand: "少年", pack: "universal-zh", language: "Chinese", tags: ["偏低沉", "死鱼眼", "吐槽", "孤狼", "冷静", "干燥"], speed: 0.96, eq: 0, sample: "别把麻烦事扯到我头上，这种事情怎么看都是多此一举吧。" },
+    { id: "M11_clear_child_boy", name: "清脆细嫩小男孩", gender: "男", ageBand: "幼童", pack: "universal-zh", language: "Chinese", tags: ["小男孩", "男童", "清脆", "细嫩", "小学生", "正太"], speed: 1.0, eq: 0, sample: "哥哥快看那边！河边有好多亮晶晶的小石子，我们一起去捡吧！" },
+    { id: "JA_F01_cool_rational", name: "清冷果断少女（日配真人）", gender: "女", ageBand: "少女", pack: "ja-free", language: "Japanese", credit: "JVS Corpus / 高道慎之介研究室", license: "Apache-2.0 (HF) / 个人与学术研究免费（商用以 JVS 条款为准）", tags: ["日配", "清冷", "果断", "理性", "优等生"], speed: 1.0, eq: 0, sample: "事情的轻重缓急我心里有数，请把资料放在桌上吧。" },
+    { id: "JA_F02_bright_cheerful", name: "明亮元气少女（日配真人）", gender: "女", ageBand: "少女", pack: "ja-free", language: "Japanese", credit: "あみたろの声素材工房 (amitaro.net)", license: "免费・可商用・允许 AI 合成（公开使用需署名）", tags: ["日配", "元气", "开朗", "甜暖", "邻家"], speed: 1.0, eq: 0, sample: "今天天气真好呀，放学后我们一起去街角喝杯东西吧！" },
+    { id: "JA_F03_cute_playful", name: "灵动可爱学妹（日配真人）", gender: "女", ageBand: "少女", pack: "ja-free", language: "Japanese", credit: "あみたろの声素材工房 (amitaro.net)", license: "免费・可商用・允许 AI 合成（公开使用需署名）", tags: ["日配", "可爱", "灵动", "活泼", "学妹"], speed: 1.0, eq: 0, sample: "前辈今天看起来心情不错嘛，顺手帮我拿一下这份资料也没关系吧？" },
+    { id: "JA_F04_pure_gentle", name: "纯真清甜少女（日配真人）", gender: "女", ageBand: "少女", pack: "ja-free", language: "Japanese", credit: "つくよみちゃんコーパス / CV. 夢前黎", license: "免费・可商用・允许 AI 克隆参考（公开使用需署名）", tags: ["日配", "纯真", "清甜", "透明感", "治愈"], speed: 1.0, eq: 0, sample: "能在这里遇见你真是太好了，有什么想说的都可以慢慢告诉我哦。" },
+    { id: "JA_F05_soft_whisper", name: "温柔轻声少女（日配真人）", gender: "女", ageBand: "少女", pack: "ja-free", language: "Japanese", credit: "あみたろの声素材工房 (amitaro.net)", license: "免费・可商用・允许 AI 合成（公开使用需署名）", tags: ["日配", "温柔", "文静", "轻声", "治愈"], speed: 1.0, eq: 0, sample: "夜风有些凉了，先喝杯热茶暖暖手吧。" },
+    { id: "JA_F06_mature_oneesan", name: "成熟从容御姐（日配真人）", gender: "女", ageBand: "成年", pack: "ja-free", language: "Japanese", credit: "JVS Corpus / 高道慎之介研究室", license: "Apache-2.0 (HF) / 个人与学术研究免费（商用以 JVS 条款为准）", tags: ["日配", "御姐", "成熟", "从容", "知性"], speed: 1.0, eq: 0, sample: "遇到拿不准的事别一个人硬扛，搞不定随时来找我商量。" },
+    { id: "JA_M01_low_cynical_youth", name: "偏低沉冷静少年（日配真人）", gender: "男", ageBand: "少年", pack: "ja-free", language: "Japanese", credit: "JVS Corpus / 高道慎之介研究室", license: "Apache-2.0 (HF) / 个人与学术研究免费（商用以 JVS 条款为准）", tags: ["日配", "低沉", "冷静", "吐槽", "孤狼"], speed: 1.0, eq: 0, sample: "与其费尽心思迎合气氛，不如老老实实把自己的事做完。" },
+    { id: "JA_M02_natural_youth", name: "自然清朗少年（日配真人）", gender: "男", ageBand: "少年", pack: "ja-free", language: "Japanese", credit: "JVS Corpus / 高道慎之介研究室", license: "Apache-2.0 (HF) / 个人与学术研究免费（商用以 JVS 条款为准）", tags: ["日配", "自然", "清朗", "日常", "少年"], speed: 1.0, eq: 0, sample: "早上好！今天的天气真不错，下午一起出去走走吧。" },
+    { id: "JA_M03_clear_senior", name: "清爽稳重学长（日配真人）", gender: "男", ageBand: "青年", pack: "ja-free", language: "Japanese", credit: "JVS Corpus / 高道慎之介研究室", license: "Apache-2.0 (HF) / 个人与学术研究免费（商用以 JVS 条款为准）", tags: ["日配", "清爽", "稳重", "学长", "斯文"], speed: 1.0, eq: 0, sample: "辛苦你忙了一下午，剩下的收尾交给我来整理吧。" },
+    { id: "JA_M04_deep_mentor", name: "低沉醇厚成熟男（日配真人）", gender: "男", ageBand: "成年", pack: "ja-free", language: "Japanese", credit: "JVS Corpus / 高道慎之介研究室", license: "Apache-2.0 (HF) / 个人与学术研究免费（商用以 JVS 条款为准）", tags: ["日配", "低沉", "醇厚", "大叔", "导师"], speed: 1.0, eq: 0, sample: "年轻人别急着下结论，静下心才能看清背后的门道。" }
   ];
   var 平台默认地址表 = {
     qwen_local: "http://127.0.0.1:8088",
@@ -15227,26 +15526,47 @@ function 挂Galgame() {
     if (/(?:性别\s*[:：=]\s*男|^[（(【\[]?\s*男\s*[）)】\]]|\b(?:male)\b)/i.test(文)) return "男";
     var 女分 = 0, 男分 = 0;
     var 首句 = (简 || 名串).split(/[，。；,.;！!？?\n]/)[0] || "";
-    if (/(?:女主|少女|女学生|学妹|学姐|御姐|太太|大小姐|千金|女仆|女皇|巫女|修女|圣女|女教师|女侠|女性)/.test(首句)) 女分 += 16;
-    if (/(?:男主|少年|男学生|学弟|学长|大叔|少爷|公子|世子|老爹|壮汉|青年男|男性)/.test(首句)) 男分 += 16;
+    if (/(?:女主|少女|女学生|学妹|学姐|御姐|太太|奶奶|老奶奶|婆婆|祖母|外婆|老太太|老妇|小女孩|女童|幼女|萝莉|阿姨|妈妈|母亲|夫人|大小姐|千金|女仆|女皇|巫女|修女|圣女|女教师|女侠|女性)/.test(首句)) 女分 += 16;
+    if (/(?:男主|少年|男学生|学弟|学长|大叔|爷爷|老爷爷|外公|老者|长老|老先生|宗师|老伯|小男孩|男童|正太|校长|父亲|爸爸|少爷|公子|世子|老爹|壮汉|青年男|男性)/.test(首句)) 男分 += 16;
     var 去亲属 = 文.replace(/(?:有|有个|照顾|疼爱|保护|带着|陪着|和|与|跟|的)[一二两三四五六七八九十\d位个名]*(?:弟弟|妹妹|哥哥|姐姐|父亲|母亲|爸爸|妈妈|女儿|儿子|女主|男主)/g, " ");
-    女分 += ((去亲属.match(/女主|少女|女学生|学妹|学姐|御姐|太太|母亲|妈妈|姐姐|妹妹|大小姐|千金|女仆|巫女|修女|圣女|女教师|女侠/g) || []).length) * 5;
-    男分 += ((去亲属.match(/男主|少年|男学生|学弟|学长|大叔|父亲|爸爸|哥哥|弟弟|少爷|公子|世子|老爹|壮汉|青年男/g) || []).length) * 5;
+    女分 += ((去亲属.match(/女主|少女|女学生|学妹|学姐|御姐|太太|奶奶|婆婆|祖母|外婆|老太太|小女孩|女童|幼女|萝莉|阿姨|母亲|妈妈|姐姐|妹妹|大小姐|千金|女仆|巫女|修女|圣女|女教师|女侠/g) || []).length) * 5;
+    男分 += ((去亲属.match(/男主|少年|男学生|学弟|学长|大叔|爷爷|老爷爷|老者|长老|老先生|宗师|小男孩|男童|正太|校长|父亲|爸爸|哥哥|弟弟|少爷|公子|世子|老爹|壮汉|青年男/g) || []).length) * 5;
     女分 += ((文.match(/她/g) || []).length) * 3;
     男分 += ((文.match(/他/g) || []).length) * 3;
     var 净名 = 名串.replace(/[（(].*?[)）]/g, "").trim();
     var 末字 = 净名.slice(-1);
-    if (末字 && /[娟婷娜莉媛嫣婉柔瑶萱琳珊菲芸蕾薇倩妍娴姬妃娘妹姐婆婶嫂妈姨姑樱奈香织凛琴美纱绫惠璃]/.test(末字)) 女分 += 6;
+    if (末字 && /[娟婷娜莉媛嫣婉柔瑶萱琳珊菲芸蕾薇倩妍娴姬妃娘妹姐婆婶嫂妈姨姑奶樱奈香织凛琴美纱绫惠璃]/.test(末字)) 女分 += 6;
     if (末字 && /[刚强勇军伟杰涛超鹏浩博轩辰峰磊彪虎龙雄霸豪震坤乾伯叔爷爹爸哥弟兄郎夫汉武辉太郎健司哲也凡柱]/.test(末字)) 男分 += 6;
     return 男分 > 女分 ? "男" : "女";
   }
+  function 猜角色年龄段(名, 简述) {
+    var 全文 = String(名 || "") + " " + String(简述 || "");
+    if (/(?:奶奶|老奶奶|婆婆|祖母|外婆|老太太|老妇|爷爷|老爷爷|外公|老者|长老|老先生|高龄|古稀|花甲|白发老|老宗师|老伯)/.test(全文)) return "老年";
+    if (/(?:小女孩|小男孩|女童|男童|幼女|幼童|小学生|萝莉|正太|小朋友|孩童|娃娃|稚童|[五六七八九十]岁小)/.test(全文)) return "幼童";
+    if (/(?:妈妈|母亲|太太|阿姨|夫人|婶婶|大嫂|大叔|父亲|爸爸|校长|中年|掌门|教官|老爹|家主)/.test(全文)) return "中年";
+    return "";
+  }
+  function 是日配参考声(v) {
+    return !!(v && (v.pack === "ja-free" || /^JA_/.test(String(v.id || ""))));
+  }
   function 前端配声型(名, gender, 简述, 已占) {
-    var 池 = 可用音色池.filter(function (v) { return v.gender === gender; });
-    if (!池.length) 池 = 内置14声型.filter(function (v) { return v.gender === gender; });
-    var 文 = String(简述 || "");
+    var 池 = 可用音色池.filter(function (v) { return v.gender === gender && !是日配参考声(v); });
+    if (!池.length) 池 = 可用音色池.filter(function (v) { return v.gender === gender; });
+    if (!池.length) 池 = 内置14声型.filter(function (v) { return v.gender === gender && !是日配参考声(v); });
+    var 全文 = String(名 || "") + " " + String(简述 || "");
+    var 目标龄 = 猜角色年龄段(名, 简述);
     var 排 = 池.map(function (v, idx) {
       var 分 = 0;
-      (v.tags || []).forEach(function (t) { if (文.indexOf(t) >= 0) 分 += 5; });
+      var 龄 = String(v.ageBand || "");
+      if (目标龄) {
+        if (龄 === 目标龄 || (目标龄 === "中年" && 龄 === "成年")) 分 += 40;
+        else if (龄 === "老年" || 龄 === "幼童") 分 -= 25;
+        else 分 -= 10;
+      } else {
+        /* 普通少年/少女角色避免被哈希误分给老年或幼童声线 */
+        if (龄 === "老年" || 龄 === "幼童") 分 -= 30;
+      }
+      (v.tags || []).forEach(function (t) { if (全文.indexOf(t) >= 0) 分 += 5; });
       var h = 0;
       for (var i = 0; i < 名.length; i++) h = ((h * 31) + 名.charCodeAt(i)) >>> 0;
       分 += ((h + idx * 7) % 7) * 0.1;
@@ -15271,7 +15591,9 @@ function 挂Galgame() {
         brief: String(预.brief || "").trim(),
         archetype: String(预.archetype || ""),
         speed: Number(预.playback_speed) || 1.0,
-        eq: Number.isFinite(Number(预.clarity_eq)) ? Number(预.clarity_eq) : 0
+        hasSpeed: Number.isFinite(Number(预.playback_speed)) && Number(预.playback_speed) > 0,
+        eq: Number.isFinite(Number(预.clarity_eq)) ? Number(预.clarity_eq) : 0,
+        hasEq: 预.clarity_eq !== undefined && 预.clarity_eq !== null && Number.isFinite(Number(预.clarity_eq))
       });
     }
     Object.keys(vc).forEach(加);
@@ -15280,16 +15602,39 @@ function 挂Galgame() {
     Object.keys(语音配置.bindings || {}).forEach(加);
     return 表;
   }
+  function 声型池查ID(vid) {
+    if (!vid) return null;
+    return 可用音色池.find(function (v) { return v.id === vid; }) || 内置14声型.find(function (v) { return v.id === vid; }) || null;
+  }
+  function 需自动升级旧声绑(现, c) {
+    if (!现 || !现.voiceId) return true;
+    if (现.locked || 现.manual) return false;
+    var 现音 = 声型池查ID(现.voiceId);
+    if (!现音) return true;
+    if (c && c.archetype && 声型池查ID(c.archetype) && 现.voiceId !== c.archetype) return true;
+    var 龄 = 猜角色年龄段(c && c.name, (c && c.brief) || (现 && 现.brief) || "");
+    if ((龄 === "老年" || 龄 === "幼童") && String(现音.ageBand || "") !== 龄) return true;
+    return false;
+  }
   function 一键自动配音色(覆盖未锁) {
     var 角色们 = 收集本卡角色表();
     var 已占 = new Set();
+    /* 先预留已锁定、玩家手选以及卡内显式绑定的声型，避免后续自动分配抢号 */
+    角色们.forEach(function (c) {
+      var 现 = 语音配置.bindings[c.name];
+      if (现 && (现.locked || (!覆盖未锁 && 现.manual && 现.voiceId && 声型池查ID(现.voiceId)))) {
+        已占.add(现.voiceId);
+      } else if (c.archetype && 声型池查ID(c.archetype)) {
+        已占.add(c.archetype);
+      }
+    });
     角色们.forEach(function (c) {
       var 现 = 语音配置.bindings[c.name];
       if (现 && 现.locked) { 已占.add(现.voiceId); return; }
-      if (现 && !覆盖未锁 && 现.voiceId) { 已占.add(现.voiceId); return; }
+      if (现 && !覆盖未锁 && !需自动升级旧声绑(现, c)) { 已占.add(现.voiceId); return; }
       var 选 = null;
-      if (c.archetype && 可用音色池.some(function (v) { return v.id === c.archetype; }) && !已占.has(c.archetype)) {
-        选 = 可用音色池.find(function (v) { return v.id === c.archetype; });
+      if (c.archetype && 声型池查ID(c.archetype)) {
+        选 = 声型池查ID(c.archetype);
         if (选) 已占.add(选.id);
       }
       if (!选) 选 = 前端配声型(c.name, c.gender, c.brief, 已占);
@@ -15297,9 +15642,10 @@ function 挂Galgame() {
         voiceId: 选.id,
         gender: c.gender,
         brief: c.brief,
-        speed: (现 && Number(现.speed)) || Number(选.speed || selectedSpeed(选)) || c.speed || 1.0,
-        eq: (现 && Number.isFinite(Number(现.eq))) ? Number(现.eq) : (Number.isFinite(Number(选.eq)) ? Number(选.eq) : c.eq),
-        locked: false
+        speed: (现 && 现.locked && Number(现.speed)) || (c.hasSpeed ? c.speed : (Number(选.speed || selectedSpeed(选)) || 1.0)),
+        eq: (现 && 现.locked && Number.isFinite(Number(现.eq))) ? Number(现.eq) : (c.hasEq ? c.eq : (Number.isFinite(Number(选.eq)) ? Number(选.eq) : 0)),
+        locked: false,
+        manual: false
       };
     });
     保存TTS设置();
@@ -15332,18 +15678,22 @@ function 挂Galgame() {
 
   function 确保人物声线绑定(名) {
     if (名 === "__narrator__") return 取旁白声线绑定();
-    if (语音配置.bindings[名] && 语音配置.bindings[名].voiceId) return 语音配置.bindings[名];
     var vc = ((清单 && 清单.voiceCards) || {})[名] || {};
+    var 现 = 语音配置.bindings[名];
+    if (现 && 现.voiceId && !需自动升级旧声绑(现, { name: 名, brief: vc.brief || "", archetype: vc.archetype || "" })) {
+      return 现;
+    }
     var g = (vc.gender === "男" || vc.gender === "女") ? vc.gender : 前端猜性别(名, vc.brief || "");
     var 已占 = new Set(Object.values(语音配置.bindings).map(function (b) { return b && b.voiceId; }).filter(Boolean));
-    var 选 = (vc.archetype && 可用音色池.find(function (v) { return v.id === vc.archetype; })) || 前端配声型(名, g, vc.brief || "", 已占);
+    var 选 = (vc.archetype && 声型池查ID(vc.archetype)) || 前端配声型(名, g, vc.brief || "", 已占);
     语音配置.bindings[名] = {
       voiceId: 选.id,
       gender: g,
       brief: vc.brief || "",
       speed: Number(vc.playback_speed) || selectedSpeed(选) || 1.0,
       eq: Number.isFinite(Number(vc.clarity_eq)) ? Number(vc.clarity_eq) : (Number(选.eq) || 0),
-      locked: false
+      locked: false,
+      manual: false
     };
     return 语音配置.bindings[名];
   }
@@ -15556,51 +15906,116 @@ function 挂Galgame() {
     }
     return m;
   }
-  /* 与 lib-tts-gateway.mjs PRESET_VOICE_MAP 1:1 对齐，确保 PC 网关与安卓/独立端直连音色完全一致 */
+  /* 与 lib-tts-gateway.mjs PRESET_VOICE_MAP 1:1 对齐（36 声型：26 通用全年龄 + 10 日配真人参考），确保 PC 网关与独立端直连音色一致 */
   var 直连预设音色表 = {
     siliconflow: {
       F01: "FunAudioLLM/CosyVoice2-0.5B:claire", F02: "FunAudioLLM/CosyVoice2-0.5B:anna",
       F03: "FunAudioLLM/CosyVoice2-0.5B:bella", F04: "FunAudioLLM/CosyVoice2-0.5B:bella",
       F05: "FunAudioLLM/CosyVoice2-0.5B:diana", F06: "FunAudioLLM/CosyVoice2-0.5B:claire",
       F07: "FunAudioLLM/CosyVoice2-0.5B:diana", F08: "FunAudioLLM/CosyVoice2-0.5B:anna",
+      F09: "FunAudioLLM/CosyVoice2-0.5B:diana", F10: "FunAudioLLM/CosyVoice2-0.5B:bella",
+      F11: "FunAudioLLM/CosyVoice2-0.5B:anna", F12: "FunAudioLLM/CosyVoice2-0.5B:anna",
+      F13: "FunAudioLLM/CosyVoice2-0.5B:bella", F14: "FunAudioLLM/CosyVoice2-0.5B:anna",
+      F15: "FunAudioLLM/CosyVoice2-0.5B:claire",
+      JA_F01: "FunAudioLLM/CosyVoice2-0.5B:claire", JA_F02: "FunAudioLLM/CosyVoice2-0.5B:anna",
+      JA_F03: "FunAudioLLM/CosyVoice2-0.5B:bella", JA_F04: "FunAudioLLM/CosyVoice2-0.5B:anna",
+      JA_F05: "FunAudioLLM/CosyVoice2-0.5B:anna", JA_F06: "FunAudioLLM/CosyVoice2-0.5B:diana",
       M01: "FunAudioLLM/CosyVoice2-0.5B:alex", M02: "FunAudioLLM/CosyVoice2-0.5B:david",
       M03: "FunAudioLLM/CosyVoice2-0.5B:charles", M04: "FunAudioLLM/CosyVoice2-0.5B:david",
-      M05: "FunAudioLLM/CosyVoice2-0.5B:benjamin", M06: "FunAudioLLM/CosyVoice2-0.5B:charles"
+      M05: "FunAudioLLM/CosyVoice2-0.5B:benjamin", M06: "FunAudioLLM/CosyVoice2-0.5B:charles",
+      M07: "FunAudioLLM/CosyVoice2-0.5B:benjamin", M08: "FunAudioLLM/CosyVoice2-0.5B:alex",
+      M09: "FunAudioLLM/CosyVoice2-0.5B:benjamin", M10: "FunAudioLLM/CosyVoice2-0.5B:alex",
+      M11: "FunAudioLLM/CosyVoice2-0.5B:alex",
+      JA_M01: "FunAudioLLM/CosyVoice2-0.5B:alex", JA_M02: "FunAudioLLM/CosyVoice2-0.5B:david",
+      JA_M03: "FunAudioLLM/CosyVoice2-0.5B:charles", JA_M04: "FunAudioLLM/CosyVoice2-0.5B:benjamin"
     },
     openai_compat: {
       F01: "sage", F02: "nova", F03: "coral", F04: "shimmer", F05: "alloy", F06: "shimmer", F07: "alloy", F08: "ballad",
-      M01: "ash", M02: "echo", M03: "verse", M04: "fable", M05: "onyx", M06: "echo"
+      F09: "sage", F10: "coral", F11: "ballad", F12: "ballad", F13: "nova", F14: "coral", F15: "sage",
+      JA_F01: "sage", JA_F02: "nova", JA_F03: "coral", JA_F04: "shimmer", JA_F05: "ballad", JA_F06: "alloy",
+      M01: "ash", M02: "echo", M03: "verse", M04: "fable", M05: "onyx", M06: "echo",
+      M07: "onyx", M08: "fable", M09: "onyx", M10: "ash", M11: "fable",
+      JA_M01: "ash", JA_M02: "echo", JA_M03: "verse", JA_M04: "onyx"
     },
     bailian: {
       F01: "Vivian", F02: "Cherry", F03: "Momo", F04: "Chelsie", F05: "Maia", F06: "Serena", F07: "Vivian", F08: "Serena",
-      M01: "Nofish", M02: "Ethan", M03: "Moon", M04: "Ethan", M05: "Aiden", M06: "Kai"
+      F09: "Maia", F10: "Momo", F11: "Serena", F12: "Cherry", F13: "Cherry", F14: "Momo", F15: "Vivian",
+      JA_F01: "Vivian", JA_F02: "Cherry", JA_F03: "Momo", JA_F04: "Cherry", JA_F05: "Serena", JA_F06: "Maia",
+      M01: "Nofish", M02: "Ethan", M03: "Moon", M04: "Ethan", M05: "Aiden", M06: "Kai",
+      M07: "Aiden", M08: "Ethan", M09: "Aiden", M10: "Nofish", M11: "Ethan",
+      JA_M01: "Nofish", JA_M02: "Ethan", JA_M03: "Kai", JA_M04: "Aiden"
     },
     minimax: {
       F01: "female-yujie", F02: "female-shaonv", F03: "female-tianmei", F04: "female-shaonv",
       F05: "female-chengshu", F06: "female-yujie", F07: "female-chengshu", F08: "female-tianmei-jingpin",
+      F09: "female-chengshu", F10: "cute_girl", F11: "female-chengshu", F12: "female-tianmei-jingpin",
+      F13: "female-shaonv", F14: "female-tianmei", F15: "female-yujie",
+      JA_F01: "female-yujie", JA_F02: "female-shaonv", JA_F03: "female-tianmei",
+      JA_F04: "female-tianmei-jingpin", JA_F05: "female-tianmei-jingpin", JA_F06: "female-chengshu",
       M01: "male-qn-qingse", M02: "male-qn-daxuesheng", M03: "male-qn-jingying", M04: "male-qn-daxuesheng",
-      M05: "male-qn-badao", M06: "male-qn-jingying"
+      M05: "male-qn-badao", M06: "male-qn-jingying",
+      M07: "male-qn-badao", M08: "clever_boy", M09: "male-qn-badao", M10: "male-qn-qingse", M11: "clever_boy",
+      JA_M01: "male-qn-qingse", JA_M02: "male-qn-daxuesheng", JA_M03: "male-qn-jingying", JA_M04: "male-qn-badao"
     },
     volcengine: {
       F01: "BV001_streaming", F02: "BV406_streaming", F03: "BV421_streaming", F04: "BV051_streaming",
       F05: "BV034_streaming", F06: "BV001_streaming", F07: "BV034_streaming", F08: "BV406_streaming",
+      F09: "BV034_streaming", F10: "BV051_streaming", F11: "BV034_streaming", F12: "BV406_streaming",
+      F13: "BV406_streaming", F14: "BV421_streaming", F15: "BV001_streaming",
+      JA_F01: "BV001_streaming", JA_F02: "BV406_streaming", JA_F03: "BV421_streaming",
+      JA_F04: "BV406_streaming", JA_F05: "BV406_streaming", JA_F06: "BV034_streaming",
       M01: "BV002_streaming", M02: "BV419_streaming", M03: "BV119_streaming", M04: "BV419_streaming",
-      M05: "BV102_streaming", M06: "BV119_streaming"
+      M05: "BV102_streaming", M06: "BV119_streaming",
+      M07: "BV102_streaming", M08: "BV051_streaming", M09: "BV102_streaming", M10: "BV002_streaming", M11: "BV051_streaming",
+      JA_M01: "BV002_streaming", JA_M02: "BV419_streaming", JA_M03: "BV119_streaming", JA_M04: "BV102_streaming"
     },
     elevenlabs: {
       F01: "EXAVITQu4vr4xnSDxMaL", F02: "Xb7hH8MSUJpSbSDYk0k2", F03: "cgSgspJ2msm6clMCkdW9", F04: "cgSgspJ2msm6clMCkdW9",
       F05: "21m00Tcm4TlvDq8ikWAM", F06: "FGY2WhTYpPnrIDTdsKH5", F07: "21m00Tcm4TlvDq8ikWAM", F08: "Xb7hH8MSUJpSbSDYk0k2",
+      F09: "21m00Tcm4TlvDq8ikWAM", F10: "cgSgspJ2msm6clMCkdW9", F11: "FGY2WhTYpPnrIDTdsKH5", F12: "Xb7hH8MSUJpSbSDYk0k2",
+      F13: "Xb7hH8MSUJpSbSDYk0k2", F14: "cgSgspJ2msm6clMCkdW9", F15: "EXAVITQu4vr4xnSDxMaL",
+      JA_F01: "EXAVITQu4vr4xnSDxMaL", JA_F02: "Xb7hH8MSUJpSbSDYk0k2", JA_F03: "cgSgspJ2msm6clMCkdW9",
+      JA_F04: "Xb7hH8MSUJpSbSDYk0k2", JA_F05: "Xb7hH8MSUJpSbSDYk0k2", JA_F06: "21m00Tcm4TlvDq8ikWAM",
       M01: "TX3LPaxmHKxFdv7VOQHJ", M02: "IKne3meq5aSn9XLyUdCD", M03: "JBFqnCBsd6RMkjVDRZzb", M04: "N2lVS1w4EtoT3dr4eOWO",
-      M05: "pqHfZKP75CvOlQylNhV4", M06: "cjVigY5qzO86Huf0OWal"
+      M05: "pqHfZKP75CvOlQylNhV4", M06: "cjVigY5qzO86Huf0OWal",
+      M07: "pqHfZKP75CvOlQylNhV4", M08: "IKne3meq5aSn9XLyUdCD", M09: "pqHfZKP75CvOlQylNhV4", M10: "TX3LPaxmHKxFdv7VOQHJ", M11: "IKne3meq5aSn9XLyUdCD",
+      JA_M01: "TX3LPaxmHKxFdv7VOQHJ", JA_M02: "IKne3meq5aSn9XLyUdCD", JA_M03: "cjVigY5qzO86Huf0OWal", JA_M04: "pqHfZKP75CvOlQylNhV4"
     }
   };
+  var tts直连译缓存 = new Map();
+  async function 直连轻译台词(台词, 目标语, signal) {
+    if (!台词 || (目标语 !== "ja" && 目标语 !== "en")) return 台词;
+    var 含汉字 = /[\u4e00-\u9fff]/.test(台词), 含假名 = /[\u3040-\u30ff]/.test(台词);
+    if (目标语 === "ja" && (!含汉字 || 含假名)) return 台词;
+    if (目标语 === "en" && !含汉字) return 台词;
+    var 键 = 目标语 + "|" + 台词;
+    if (tts直连译缓存.has(键)) return tts直连译缓存.get(键);
+    try {
+      var u = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=" + 目标语 + "&dt=t&q=" + encodeURIComponent(台词);
+      var r = await fetch(u, { signal: signal || (AbortSignal.timeout ? AbortSignal.timeout(3500) : undefined) });
+      if (r && r.ok) {
+        var j = await r.json();
+        if (Array.isArray(j) && Array.isArray(j[0])) {
+          var out = j[0].map(function (s) { return (Array.isArray(s) && s[0]) ? s[0] : ""; }).join("").trim();
+          if (out) {
+            if (目标语 === "ja") out = out.replace(/([\u3040-\u30ff\u4e00-\u9fff])\s+(?=[\u3040-\u30ff\u4e00-\u9fff])/g, "$1");
+            if (tts直连译缓存.size > 400) tts直连译缓存.clear();
+            tts直连译缓存.set(键, out);
+            return out;
+          }
+        }
+      }
+    } catch (eTr) {}
+    return 台词;
+  }
   function 解析直连音色(prov, voiceId, gender) {
     var s = String(voiceId || "");
     var 表 = 直连预设音色表[prov];
     if (!表) return s;
-    var 槽 = /^[FM]0[1-8]/.test(s) ? s.slice(0, 3) : "";
+    var m槽 = /^(JA_[FM]\d{2}|[FM]\d{2})/.exec(s);
+    var 槽 = m槽 ? m槽[1] : "";
     if (槽 && 表[槽]) return 表[槽];
-    if (s && !/^[FM]0[1-8]_/.test(s)) return s;
+    if (s && !/^(?:JA_)?[FM]\d{2}_/.test(s)) return s;
     return 表[gender === "男" ? "M01" : "F02"];
   }
   function 计算语音缓存键(名, 净, mood) {
@@ -15692,6 +16107,8 @@ function 挂Galgame() {
         var prov = 语音配置.provider || "qwen_local";
         var 基 = String(语音配置.baseUrl || 平台默认地址表[prov] || "http://127.0.0.1:8088").replace(/\/+$/, "");
         var spk = 解析直连音色(prov, bind.voiceId, bind.gender);
+        var 读文 = (prov !== "qwen_local" && (语音配置.lang === "ja" || 语音配置.lang === "en"))
+          ? await 直连轻译台词(净, 语音配置.lang, ac.signal) : 净;
         var 头 = { "content-type": "application/json" };
         if (是本地语音引擎()) 头["x-tts-priority"] = 优先级;
         if (prov === "minimax") {
@@ -15703,7 +16120,7 @@ function 挂Galgame() {
             signal: ac.signal,
             body: JSON.stringify({
               model: "speech-02-turbo",
-              text: 净,
+              text: 读文,
               stream: false,
               voice_setting: { voice_id: spk, speed: spd, vol: 1, pitch: 0 },
               audio_setting: { sample_rate: 32000, bitrate: 128000, format: "mp3", channel: 1 }
@@ -15724,7 +16141,7 @@ function 挂Galgame() {
             method: "POST",
             headers: 头,
             signal: ac.signal,
-            body: JSON.stringify({ model: "qwen3-tts-flash", input: { text: 净, voice: spk } })
+            body: JSON.stringify({ model: "qwen3-tts-flash", input: { text: 读文, voice: spk } })
           });
           if (r && r.ok) {
             var blj = await r.json();
@@ -15759,7 +16176,7 @@ function 挂Galgame() {
                 app: { appid: vAppid || "default", token: vToken, cluster: "volcano_tts" },
                 user: { uid: "eleckoi-galgame-player" },
                 audio: { voice_type: spk, encoding: "mp3", speed_ratio: spd },
-                request: { reqid: Date.now() + "-" + Math.random().toString(36).slice(2, 8), text: 净, operation: "query" }
+                request: { reqid: Date.now() + "-" + Math.random().toString(36).slice(2, 8), text: 读文, operation: "query" }
               })
             });
           } catch (eVolc) {
@@ -15781,15 +16198,15 @@ function 挂Galgame() {
             headers: 头,
             signal: ac.signal,
             body: JSON.stringify({
-              text: 净,
+              text: 读文,
               model_id: "eleven_flash_v2_5",
               voice_settings: { stability: 0.52, similarity_boost: 0.78, speed: spd }
             })
           });
         } else if (prov === "fish_cloud" || prov === "fish_local") {
           if (语音配置.apiKey) 头.authorization = "Bearer " + 语音配置.apiKey;
-          var fishBody = { text: 净, format: "mp3", prosody: { speed: spd } };
-          if (spk && !/^[FM]0[1-8]_/.test(spk)) fishBody.reference_id = spk;
+          var fishBody = { text: 读文, format: "mp3", prosody: { speed: spd } };
+          if (spk && !/^(?:JA_)?[FM]\d{2}_/.test(spk)) fishBody.reference_id = spk;
           r = await fetch(基.endsWith("/tts") ? 基 : (基.indexOf("/v1") >= 0 ? (基 + "/tts") : (基 + "/v1/tts")), {
             method: "POST",
             headers: 头,
@@ -15805,7 +16222,7 @@ function 挂Galgame() {
             method: "POST",
             headers: 头,
             signal: ac.signal,
-            body: JSON.stringify({ input: 净, model: 模型名, voice: spk, language: 语言名, mood: mood || "平静", speed: spd, response_format: "mp3" })
+            body: JSON.stringify({ input: 读文, model: 模型名, voice: spk, language: 语言名, mood: mood || "平静", speed: spd, response_format: "mp3" })
           });
         }
       }
@@ -15901,11 +16318,10 @@ function 挂Galgame() {
     }
     var 批任务 = (async function () {
       try {
-        var 需轻译 = (语音配置.lang === "ja" || 语音配置.lang === "en");
-        /* 1) 本机 Qwen3-TTS 优先直连 /v1/audio/speech_batch_stream 错峰流式出锅（短句先出、按 index 严丝合缝入槽） */
-        if (语音配置.provider === "qwen_local" && !tts批量接口不支持 && !tts流式批量不支持 && !需轻译) {
+        /* 1) 本机 Qwen3-TTS 优先直连 /v1/audio/speech_batch_stream 错峰流式出锅（v1.8+ 内置中日/中英并行轻译与跨语种克隆，短句先出、按 index 严丝合缝入槽） */
+        if (语音配置.provider === "qwen_local" && !tts批量接口不支持 && !tts流式批量不支持) {
           var 基0 = String(语音配置.baseUrl || "http://127.0.0.1:8088").replace(/\/+$/, "");
-          var 语言0 = 语音配置.lang === "zh" ? "Chinese" : "Auto";
+          var 语言0 = 语音配置.lang === "ja" ? "Japanese" : (语音配置.lang === "en" ? "English" : (语音配置.lang === "zh" ? "Chinese" : "Auto"));
           var rs = await fetch(基0 + "/v1/audio/speech_batch_stream", {
             method: "POST",
             headers: { "content-type": "application/json", "x-tts-priority": 批优先级 },
@@ -16685,18 +17101,59 @@ function 挂Galgame() {
       选行.className = "f-tts-inline";
       var 下拉 = document.createElement("select");
       下拉.disabled = !!bind.locked;
-      var 同性池 = 可用音色池.filter(function (v) { return v.gender === bind.gender; });
-      var 异性池 = 可用音色池.filter(function (v) { return v.gender !== bind.gender; });
-      同性池.concat(异性池).forEach(function (v) {
-        var opt = document.createElement("option");
-        opt.value = v.id;
-        opt.textContent = (v.gender === bind.gender ? "★ " : "") + v.name + (v.tags && v.tags.length ? (" · " + v.tags.slice(0, 3).join("/")) : "");
-        if (v.id === bind.voiceId) opt.selected = true;
-        下拉.appendChild(opt);
-      });
-      下拉.onchange = function () {
-        bind.voiceId = 下拉.value;
+      var 同性通用 = 可用音色池.filter(function (v) { return v.gender === bind.gender && !是日配参考声(v); });
+      var 同性日配 = 可用音色池.filter(function (v) { return v.gender === bind.gender && 是日配参考声(v); });
+      var 异性通用 = 可用音色池.filter(function (v) { return v.gender !== bind.gender && !是日配参考声(v); });
+      var 异性日配 = 可用音色池.filter(function (v) { return v.gender !== bind.gender && 是日配参考声(v); });
+      var 同性池 = 同性通用.concat(同性日配);
+      function 填分组(组名, 项们, 标星) {
+        if (!项们.length) return;
+        var og = document.createElement("optgroup");
+        og.label = 组名;
+        项们.forEach(function (v) {
+          var opt = document.createElement("option");
+          opt.value = v.id;
+          opt.textContent = (标星 ? "★ " : "") + v.name + (v.tags && v.tags.length ? (" · " + v.tags.slice(0, 3).join("/")) : "");
+          if (v.id === bind.voiceId) opt.selected = true;
+          og.appendChild(opt);
+        });
+        下拉.appendChild(og);
+      }
+      填分组("★ 通用全年龄声型（26声型 · Apache-2.0 · 中日英）", 同性通用, true);
+      填分组("🎙 日配真人棚录参考（10声型 · 同语种ICL · 免费署名）", 同性日配, false);
+      填分组("其他声型（异性 / 跨年龄段）", 异性通用.concat(异性日配), false);
+      var 署名条 = document.createElement("div");
+      署名条.className = "f-tts-credit";
+      function 刷新署名条() {
+        var 选音 = 声型池查ID(bind.voiceId);
+        if (选音 && (选音.credit || 是日配参考声(选音))) {
+          署名条.style.display = "block";
+          署名条.textContent = "🎙 日配真人干声参考 · 署名：" + (选音.credit || "开源日配语料") + (选音.license ? (" ｜ " + 选音.license) : "");
+        } else {
+          署名条.style.display = "none";
+          署名条.textContent = "";
+        }
+      }
+      var 同步本卡调音滑块 = null;
+      function 应用手动换声(新id) {
+        bind.voiceId = 新id;
+        bind.manual = true;
+        var 选音 = 声型池查ID(新id);
+        if (选音 && !bind.locked) {
+          var 默速 = Number(选音.speed || 选音.playback_speed);
+          if (Number.isFinite(默速) && 默速 > 0) bind.speed = 默速;
+          var 默eq = 选音.eq != null ? Number(选音.eq) : Number(选音.clarity_eq);
+          if (Number.isFinite(默eq)) bind.eq = 默eq;
+          if (typeof 同步本卡调音滑块 === "function") 同步本卡调音滑块();
+        }
+        刷新署名条();
+        停止当前台词语音();
+        取消后台预取("");
+        tts本轮已流式预热.clear();
         保存TTS设置();
+      }
+      下拉.onchange = function () {
+        应用手动换声(下拉.value);
       };
 
       var 换钮 = document.createElement("button");
@@ -16708,9 +17165,8 @@ function 挂Galgame() {
         if (!同性池.length) return;
         var curIdx = 同性池.findIndex(function (v) { return v.id === bind.voiceId; });
         var next = 同性池[(curIdx + 1) % 同性池.length];
-        bind.voiceId = next.id;
         下拉.value = next.id;
-        保存TTS设置();
+        应用手动换声(next.id);
       };
 
       var 试钮 = document.createElement("button");
@@ -16718,7 +17174,7 @@ function 挂Galgame() {
       试钮.className = "f-tts-btn";
       试钮.textContent = "▶ 试听";
       试钮.onclick = async function () {
-        var 样 = (内置14声型.find(function (v) { return v.id === bind.voiceId; }) || {}).sample || ("你好，我是" + c.name + "，请多指教。");
+        var 样 = (声型池查ID(bind.voiceId) || {}).sample || ("你好，我是" + c.name + "，请多指教。");
         var 状 = $("f-tts-status");
         if (状) 状.textContent = "正在试听「" + c.name + "」…";
         try {
@@ -16726,7 +17182,7 @@ function 挂Galgame() {
           if (状) 状.textContent = "✓ 「" + c.name + "」试听成功";
         } catch (e) {
           /* 若尚未启动 TTS 后端，优先尝试卡内可选内嵌的 assets/voice_pack.json 或插件网关种子预览 */
-          if (/^[FM]0[1-8]_/.test(bind.voiceId)) {
+          if (/^(?:JA_)?[FM]\d{2}_/.test(bind.voiceId)) {
             try {
               var 内包r = await fetch("assets/voice_pack.json");
               if (内包r && 内包r.ok) {
@@ -16746,7 +17202,7 @@ function 挂Galgame() {
             } catch (eLocalPack) {}
           }
           var 网关 = await 探测TTS网关(true);
-          if (网关 && /^[FM]0[1-8]_/.test(bind.voiceId)) {
+          if (网关 && /^(?:JA_)?[FM]\d{2}_/.test(bind.voiceId)) {
             try {
               var 音 = 确保TTS音频图(true, Math.abs(Number(bind && bind.eq) || 0) > 0.01);
               应用实时声线滤波(bind, 音);
@@ -16766,6 +17222,7 @@ function 挂Galgame() {
       锁钮.textContent = bind.locked ? "🔒 已锁声优" : "🔓 锁定声优";
       锁钮.onclick = function () {
         bind.locked = !bind.locked;
+        if (bind.locked) bind.manual = true;
         保存TTS设置();
         渲染角色声线列表();
       };
@@ -16775,6 +17232,8 @@ function 挂Galgame() {
       选行.appendChild(试钮);
       选行.appendChild(锁钮);
       卡.appendChild(选行);
+      刷新署名条();
+      卡.appendChild(署名条);
 
       /* 第二区：锁定后实时 WebAudio 调音滑块（不换声优！） */
       var 滑区 = document.createElement("div");
@@ -16810,6 +17269,12 @@ function 挂Galgame() {
         保存TTS设置();
       };
       清行.appendChild(清字); 清行.appendChild(清滑);
+      同步本卡调音滑块 = function () {
+        速滑.value = String(Number(bind.speed || 1));
+        速字.textContent = "语速 " + Number(bind.speed || 1).toFixed(2) + "x";
+        清滑.value = String(Number(bind.eq || 0));
+        清字.textContent = 格式化EQ(Number(bind.eq || 0));
+      };
 
       滑区.appendChild(速行);
       滑区.appendChild(清行);
@@ -16818,6 +17283,10 @@ function 挂Galgame() {
     });
   }
 
+  function 打开TTS弹窗() {
+    初始化语音配置面板(true);
+    if ($("ttsmodal")) $("ttsmodal").className = "";
+  }
   function 关闭TTS弹窗() {
     if ($("ttsmodal")) $("ttsmodal").className = "hide";
     if ($("f-tts-panel") && $("f-tts-box") && $("f-tts-panel").parentNode !== $("f-tts-box")) {
@@ -16880,10 +17349,7 @@ function 挂Galgame() {
       });
     }
     if ($("set-tts-open")) {
-      $("set-tts-open").addEventListener("click", function () {
-        初始化语音配置面板(true);
-        if ($("ttsmodal")) $("ttsmodal").className = "";
-      });
+      $("set-tts-open").addEventListener("click", 打开TTS弹窗);
     }
     if ($("ttsmodal-close")) {
       $("ttsmodal-close").addEventListener("click", 关闭TTS弹窗);
@@ -16918,7 +17384,13 @@ function 挂Galgame() {
       $("f-tts-key").onchange = function () { 语音配置.apiKey = this.value.trim(); 保存TTS设置(); };
     }
     if ($("f-tts-lang")) {
-      $("f-tts-lang").onchange = function () { 语音配置.lang = this.value; 保存TTS设置(); };
+      $("f-tts-lang").onchange = function () {
+        语音配置.lang = this.value;
+        停止当前台词语音();
+        取消后台预取("");
+        tts本轮已流式预热.clear();
+        保存TTS设置();
+      };
     }
     if ($("f-tts-batch")) {
       $("f-tts-batch").onchange = function () { 语音配置.batchSize = this.value || "auto"; 同步并行档位UI(); 保存TTS设置(); };
@@ -16944,9 +17416,13 @@ function 挂Galgame() {
     }
     if ($("f-tts-auto-cast")) {
       $("f-tts-auto-cast").onclick = function () {
+        Object.values(语音配置.bindings || {}).forEach(function (b) { if (b && !b.locked) b.manual = false; });
+        停止当前台词语音();
+        取消后台预取("");
+        tts本轮已流式预热.clear();
         一键自动配音色(true);
         渲染角色声线列表();
-        if ($("f-tts-status")) $("f-tts-status").textContent = "✓ 已按角色性别与人设标签完成防撞车音色分配（已锁定角色保持不变）";
+        if ($("f-tts-status")) $("f-tts-status").textContent = "✓ 已按角色性别、年龄段与人设标签完成通用声型防撞车分配（已锁定角色保持不变，亦可手选 10 条日配真人参考）";
       };
     }
     if ($("f-tts-scan")) {
@@ -16990,7 +17466,14 @@ function 挂Galgame() {
             if ($("f-tts-url")) $("f-tts-url").value = "http://127.0.0.1:8088";
             同步并行档位UI();
             保存TTS设置();
-            if (状) 状.textContent = "✓ 已直连本机 Qwen3-TTS (8088) 并开启配音！";
+            var 声数 = Number(hj && hj.seed_voices) || 0;
+            var 旧版警 = (声数 > 0 && 声数 < 20) || (hj && hj.version && String(hj.version) < "1.8.0");
+            var 可升36 = !旧版警 && 声数 > 0 && 声数 < 36;
+            if (状) 状.textContent = 旧版警
+              ? ("⚠ 已连上旧版 8088（v" + (hj.version || "?") + " / 仅 " + (声数 || "?") + " 声型），请关闭并重启本机 Qwen3-TTS 窗口以启用 36 声型与中日英翻译配音！")
+              : (可升36
+                ? ("✓ 已直连本机 Qwen3-TTS (8088 · v" + (hj.version || "1.8.0") + " · " + 声数 + " 声型) 并开启配音！（升级至 v1.8.1 可解锁全部 36 声型与日配原声 ICL）")
+                : ("✓ 已直连本机 Qwen3-TTS (8088 · v" + (hj.version || "1.8.1") + " · " + (声数 || 36) + " 声型" + (hj && hj.same_lang_icl ? " · 同语种ICL" : "") + ") 并开启配音！"));
             return;
           }
         } catch (e2) {}
@@ -17023,7 +17506,7 @@ function 挂Galgame() {
         }
         可用音色池 = 内置14声型.slice();
         渲染角色声线列表();
-        if (状) 状.textContent = "已加载内置 14 种二次元通用声型";
+        if (状) 状.textContent = "已加载内置 36 种参考声型（26 通用全年龄 + 10 日配真人棚录）";
       };
     }
     if ($("f-tts-test")) {
@@ -17036,11 +17519,27 @@ function 挂Galgame() {
         if (状) 状.textContent = "正在测试语音合成连接…";
         var 首角 = 收集本卡角色表()[0] || { name: "试音角色" };
         try {
+          var 旧服提醒 = "";
+          if (语音配置.provider === "qwen_local") {
+            try {
+              var 基检 = String(语音配置.baseUrl || "http://127.0.0.1:8088").replace(/\/+$/, "");
+              var hr = await fetch(基检 + "/health", { signal: AbortSignal.timeout ? AbortSignal.timeout(1200) : undefined });
+              if (hr && hr.ok) {
+                var hj = await hr.json().catch(function () { return {}; });
+                var sCnt = Number(hj && hj.seed_voices) || 0;
+                if ((sCnt > 0 && sCnt < 20) || (hj && hj.version && String(hj.version) < "1.8.0")) {
+                  旧服提醒 = "（⚠ 当前 8088 为旧版 v" + (hj.version || "?") + " / 仅 " + (sCnt || "?") + " 声型，请重启本地 8088 窗口启用 36 声型与外语翻译）";
+                } else if (sCnt >= 36 && hj && hj.same_lang_icl) {
+                  旧服提醒 = "（v" + (hj.version || "1.8.1") + " · 36 声型 + 同语种 ICL 已就绪）";
+                }
+              }
+            } catch (eH) {}
+          }
           await 播放合成语音(首角.name, "你好，角色语音连接测试成功，祝你旅途愉快。", "微笑", false);
           语音配置.enabled = true;
           if ($("f-tts-enable")) $("f-tts-enable").checked = true;
           保存TTS设置();
-          if (状) 状.textContent = "✓ 语音合成发声正常，已自动开启角色配音！";
+          if (状) 状.textContent = "✓ 语音合成发声正常，已自动开启角色配音！" + 旧服提醒;
         } catch (e) {
           if (状) 状.textContent = "✗ 连接失败：" + 美化TTS错误(e);
         }
@@ -19839,6 +20338,7 @@ function 挂Galgame() {
     if (a === "qload") 读并恢复("快速");
     if (a === "next-scene") 换窗();
     if (a === "collect") 打开收集();
+    if (a === "voice") { 打开TTS弹窗(); }
     if (a === "settings") { 打开设置面板(); }
   });
   /* ---------- 标题菜单 / 存档面板 / 关于（P0） ---------- */
@@ -19846,6 +20346,7 @@ function 挂Galgame() {
   $("t-continue").addEventListener("click", 继续游戏);
   $("t-load").addEventListener("click", function () { 打开存档("读取"); });
   $("t-collect").addEventListener("click", function () { 打开收集(); });
+  if ($("t-voice")) $("t-voice").addEventListener("click", function () { 打开TTS弹窗(); });
   $("t-settings").addEventListener("click", function () { 打开设置面板(); });
   $("t-about").addEventListener("click", 打开关于);
   $("saveclose").addEventListener("click", 关闭存档);

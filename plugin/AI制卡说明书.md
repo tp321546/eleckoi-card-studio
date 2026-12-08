@@ -1,11 +1,12 @@
 # AI 制卡说明书 · ElecKoi 卡制作器（AI 专用）
 
-> **⚡ 一眼速查 · 一键制卡与无损诊断改卡入口（v2.01.00293 · PC & 手机通用）**
-> - **页面入口**：`http://127.0.0.1:7317/?mobile=1`（PC 完整工作台顶栏常驻 **`✨ 一键制卡 / 诊断改卡`** 按钮，手机端默认直入）。
-> - **6 步一键制卡 API**：`POST /api/mobile/world-job/start`（策略判定 → 世界总架构师 → 战斗数值师[40种引擎效果原子] → 叙事活人编剧 → 四角色世界评审会 → 写入工程；支持 `/retry` 断点续跑与 `/reset` 重来）。
-> - **无损读卡诊断与对话改卡 API（绝不覆盖原卡）**：`GET /api/mobile/characters` → `POST /load` → `POST /diagnose` → `POST /chat-edit` → `POST /undo` → `POST /import-new`。
+> **⚡ 一眼速查 · 精简一键制卡、双层零重复诊断、传统日式 Galgame 审美与 36 声型/85-Token 演法（v2.01.00320 · PC & 手机通用）**
+> - **页面入口**：`http://127.0.0.1:7317/?mobile=1`（PC 完整工作台顶栏常驻 **`✨ 一键制卡 / 诊断改卡`** 按钮，手机端默认直入；长篇 1万～6万字原文走桌面「故事制卡」全量分批流水线）。
+> - **精简一键制卡 API**：`POST /api/mobile/world-job/start`（策略与题材演法定调 → 架构师[非战斗走精简舞台骨架] → 战斗数值师[非通用/修仙卡 **0-Token 自动跳过**] → 活人编剧[必填性别/年龄段] → 交叉终审 → 写入工程[自动注入对应题材 ~85 Token 极简演法 + 36 声型统一库（26 通用自动配声 + 10 日配可选）]；支持 `/retry` 断点续跑与 `/reset` 重来）。
+> - **无损双层零重复诊断与对话改卡（绝不覆盖原卡）**：`GET /api/mobile/characters` → `POST /load` → `POST /diagnose`（先毫秒级跑完 **0-Token 全量硬检**：40 原子契约/`A27~A33`/`B47` WAV/违常识雪景/36 声型年龄错配/演法胖瘦/Token 预算 → 再由 **1 位同级深度诊断官**专查剧情/OOC/AI 味/节奏，不复述已知硬伤）→ `POST /chat-edit` → `POST /undo` → `POST /import-new`。
+> - **按体量最优 Agent 数（文学与架构严守同级 `Model: "inherit"`）**：轻快单线=2 步；标准 Gal=2 专职+1 终审；标准战斗=3 专职+1 终审；长篇开放世界=1 主控+2~4 路同级并行+1 数值+终审；已有卡诊断=0-Token 硬检+1 诊断官+定点改卡。
 > - **DSH 原生模型与真实思考等级**：`GET /api/mobile/models` · `POST /api/mobile/models/select`。
-> - **创世技能书与全部 39 份分卡型流程**：`GET /api/ai/workflow-guide?format=md`（`?doc=SKILL.md` / `?doc=世界构筑与多AI协作制卡流程.md` / `?doc=分卡型制卡流程.md` / `?doc=开放世界制卡流程.md`）。
+> - **创世技能书与全部流程**：`GET /api/ai/workflow-guide?format=md`（`?doc=SKILL.md` / `?doc=galgame-skill` / `?doc=pokemon-skill` / `?doc=living-narrative` / `?doc=世界构筑与多AI协作制卡流程.md` / `?doc=分卡型制卡流程.md` / `?doc=开放世界制卡流程.md`）。
 
 > 作者：**tp321546**（GitHub · 与 LICENSE / README 署名一致）
 > 你（AI）要用这本说明把「一段故事 / 一张旧卡」变成一张符合 ElecKoi 契约的卡。

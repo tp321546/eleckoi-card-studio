@@ -10,9 +10,9 @@
    绝不暴露 /native-update-*，绝不覆盖原角色卡！
    ============================================================ */
 
-import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 
 function sha256File(filePath) {
@@ -34,9 +34,12 @@ import {
   提取JSON,
   构造效果原子速查文本,
   构造步骤提示词,
+  判定题材演法,
+  是否需要战斗数值设计,
 } from './lib-world-council.mjs'
 import { 评估注意力与Token体检, 手机端无损瘦身 } from './lib-token-budget.mjs'
 import { buildMobileCombatPatch, buildMobileGeneratedCombat } from './lib-mobile-combat.mjs'
+import { 读内置语音包, 匹配角色声型, 校验配声卡年龄性别 } from './lib-tts-gateway.mjs'
 
 const 改卡文件 = ['card.json', 'openings.json', 'variables.json', '世界定义.json', 'world-council-pack.json']
 
@@ -676,14 +679,50 @@ export function 创建手机工作台路由(deps) {
     }
 
     const workName = String(决策.workName || 架构.世界定义?.名 || '新建世界卡').replace(/[\\/:*?"<>|]/g, '_').trim().slice(0, 40) || '新建世界卡'
+    const 演法 = 判定题材演法({
+      cardType: 决策.cardType || 'generic',
+      baseArchetype: 决策.baseArchetype,
+      coreThemes: 决策.coreThemes,
+      input: 架构.summary || 叙事.简介 || '',
+      styleGenre: 决策.styleGenre,
+    })
+    /* 0-Token 自动为生成人物按性别×年龄段匹配 36 声型统一全年龄配声卡（默认走 26 通用池，写入 card.角色语音，绝不占常驻 Token） */
+    const 角色语音映射 = {}
+    try {
+      const 内置包 = 读内置语音包(HERE)
+      const 声线表 = Array.isArray(内置包?.voices) ? 内置包.voices : []
+      const 已占声 = new Set()
+      for (const ch of (Array.isArray(叙事.人物们) ? 叙事.人物们 : [])) {
+        const nm = String(ch?.名 || '').trim()
+        if (!nm) continue
+        const 简 = [ch.定位, ch.性格与顾虑, ch.正文].filter(Boolean).join(' ').slice(0, 90)
+        const 配 = 匹配角色声型({
+          name: nm,
+          gender: ch.性别 || '',
+          ageBand: ch.年龄段 || '',
+          brief: 简,
+        }, 已占声, 声线表)
+        角色语音映射[nm] = {
+          gender: 配.gender,
+          ageBand: 配.ageBand,
+          archetype: 配.archetype,
+          archetypeName: 配.archetypeName || '',
+          brief: 简.slice(0, 72),
+          playback_speed: 配.playback_speed || 1.0,
+          clarity_eq: 配.clarity_eq || 0,
+        }
+      }
+    } catch {}
     const 卡片 = {
       cardType: 决策.cardType || 'generic',
+      styleGenre: 演法.id,
       name: workName,
       description: 叙事.简介 || 决策.tagline || 架构.summary || '',
       tagline: 决策.tagline || '',
       worldMode: 决策.mode || 'create_new_world',
       baseArchetype: 决策.baseArchetype || '',
       每轮剧情候选: 决策.cardType !== 'pokemon',
+      ...(Object.keys(角色语音映射).length ? { 角色语音: { version: 2, characters: 角色语音映射 } } : {}),
     }
     const data = { card: 卡片 }
 
@@ -734,11 +773,14 @@ export function 创建手机工作台路由(deps) {
         '',
         '【地点连通总览】',
         (Array.isArray(架构.地点们) ? 架构.地点们 : []).map(l => `- ${l.名}：${l.简介 || ''}（连通：${(l.连通 || []).join('、') || '自由通行'}）`).join('\n'),
+        '',
+        演法.正文,
       ].join('\n').trim(),
     })
 
     for (const [i, ch] of (Array.isArray(叙事.人物们) ? 叙事.人物们 : []).entries()) {
       const kws = Array.from(new Set([ch.名, ch.常驻地点, ...(Array.isArray(ch.关键词) ? ch.关键词 : [])].filter(Boolean)))
+      const 性别龄 = [ch.性别, ch.年龄段].filter(Boolean).join('·')
       entries.push({
         id: 'npc-' + (i + 1),
         title: `${ch.名 || '人物' + (i + 1)}（${ch.定位 || '角色'}）`,
@@ -746,7 +788,7 @@ export function 创建手机工作台路由(deps) {
         mode: 'ondemand',
         keywords: kws,
         content: [
-          `定位：${ch.定位 || '关键NPC'}｜常驻地点：${ch.常驻地点 || '待定'}`,
+          `定位：${ch.定位 || '关键NPC'}${性别龄 ? `（${性别龄}）` : ''}｜常驻地点：${ch.常驻地点 || '待定'}`,
           ch.性格与顾虑 ? `性格与顾虑：${ch.性格与顾虑}` : '',
           ch.代表台词 ? `说话风格例句：「${ch.代表台词}」` : '',
           ch.正文 || '',
@@ -970,14 +1012,29 @@ export function 创建手机工作台路由(deps) {
           continue
         }
 
+        if (s.id === 'combat_designer') {
+          const 实际卡型 = 前置.world_decision?.cardType || 卡型
+          if (!是否需要战斗数值设计(实际卡型)) {
+            const out = { 招式们: [], 功法们: [], 装备们: [], 道具们: [], skipped: true, reason: `非通用/修仙战斗卡（${实际卡型}）` }
+            前置[s.id] = out
+            jobStore.提交步骤(jobId, generation, s.id, {
+              status: 'done',
+              output: out,
+              councilNote: `非通用/修仙战斗卡（${实际卡型}），已 0 Token 自动跳过战斗数值生成`,
+            })
+            continue
+          }
+        }
+
         if (s.id === 'council_review' && !开启深度评审) {
+          const 要战斗 = 是否需要战斗数值设计(前置.world_decision?.cardType || 卡型)
           const 硬检 = 校验世界与招式契约({
-            模式: 前置.world_decision?.mode,
-            世界定义: 前置.world_architect?.世界定义,
-            招式们: 前置.combat_designer?.招式们,
-            功法们: 前置.combat_designer?.功法们,
-            装备们: 前置.combat_designer?.装备们,
-            道具们: 前置.combat_designer?.道具们,
+            模式: 要战斗 ? 前置.world_decision?.mode : undefined,
+            世界定义: 要战斗 ? 前置.world_architect?.世界定义 : {},
+            招式们: 要战斗 ? 前置.combat_designer?.招式们 : [],
+            功法们: 要战斗 ? 前置.combat_designer?.功法们 : [],
+            装备们: 要战斗 ? 前置.combat_designer?.装备们 : [],
+            道具们: 要战斗 ? 前置.combat_designer?.道具们 : [],
             人物们: 前置.narrative_writer?.人物们,
             地点们: 前置.world_architect?.地点们,
             事件们: 前置.narrative_writer?.事件们,
@@ -1109,12 +1166,268 @@ export function 创建手机工作台路由(deps) {
       enhancements.push({ id: 'hard-add-world', title: '可为其扩展专属招式/装备/世界体系', detail: '当前卡未附带独立战斗世界定义，可按需一键扩充招式、功法、装备与特殊规则机制。', fixPrompt: '请保持原角色设定不变，为其扩展一套贴合世界观的职业、12 个招式（含 3 个特殊规则类招式）、6 件装备与 6 种道具。' })
     }
 
+    /* === 0-Token 全量实战硬检（A27~A33 / B47 WAV / 违常识雪景 / 36声型年龄错配 / 去AI味演法精简） === */
+    const 启用条 = entries.filter(e => e && e.enabled !== false)
+    const 声明变量集 = new Set([
+      '*Gal关系结算', '_演出素材现场', '_事件信号运行', '_事件开场ID', '_支线运行', '_战斗现场',
+      '玩家名', '玩家称呼', '__玩家称呼', 'user', 'char', '当前节点',
+    ])
+    for (const v of varsArr) {
+      const vn = String(v?.title || v?.name || '').trim()
+      if (vn) 声明变量集.add(vn)
+    }
+
+    // 1) A28 五态性格锁状态空洞 + A30 EJS 未声明变量 + A31 agent_selection_hint 残句
+    const a28List = []
+    const a30List = []
+    const a31List = []
+    const 括号对 = [['（', '）'], ['(', ')'], ['【', '】'], ['「', '」']]
+    for (const e of 启用条) {
+      const title = String(e.title || e.id || '未命名条目')
+      const body = String(e.content || '')
+      if (body.includes('试探') && body.includes('裂隙') &&
+          (/(?:wall|墙|心墙\w*)\s*>\s*30\s*&&\s*(?:wall|墙|心墙\w*)\s*<=\s*50/i.test(body) ||
+           /30\s*<\s*(?:wall|墙|心墙\w*)\s*&&\s*(?:wall|墙|心墙\w*)\s*<=\s*50/i.test(body))) {
+        a28List.push(title)
+      }
+      if (varsArr.length > 0 && (e.content_mode === 'ejs' || /<%[\s\S]*?%>/.test(body))) {
+        const 代码串 = [...body.matchAll(/<%[\s\S]*?%>/g)].map(m => m[0]).join('\n')
+        for (const m of 代码串.matchAll(/\b(?:getvar|__ekGalGet)\(\s*(['"])([^'"\\]+)\1\s*\)/g)) {
+          const vn = String(m[2] || '').trim()
+          const 根名 = vn.split(/[.[\]]/)[0]
+          if (vn && !声明变量集.has(vn) && !声明变量集.has(根名)) a30List.push(`${title}→${vn}`)
+        }
+      }
+      const hint = String(e.agent_selection_hint || e.selection_hint || '').trim()
+      if (hint) {
+        const 括号失衡 = 括号对.some(([l, r]) => (hint.split(l).length - 1) > (hint.split(r).length - 1))
+        if (括号失衡 || /[\/｜|、，,：:（(【「]$/.test(hint)) a31List.push(`${title}「${hint.slice(-12)}」`)
+      }
+    }
+    if (a28List.length) {
+      critical.push({
+        id: 'hard-a28-lock-hole',
+        title: 'A28 五态性格锁存在状态空洞',
+        detail: `条目「${a28List.slice(0, 4).join('、')}」把「试探」写成了 wall > 30 && wall <= 50，导致心墙打低至 ≤30 时反而掉回强锁。`,
+        fixPrompt: `请修复条目 ${a28List.slice(0, 4).join('、')} 中的五态性格锁条件：把「试探」放在「裂隙」之后并改为 好感 >= 30 && 心墙 <= 50。`,
+      })
+    }
+    if (a30List.length) {
+      warnings.push({
+        id: 'hard-a30-undeclared-var',
+        title: 'A30 EJS 读取了未声明变量',
+        detail: `动态条目调用 getvar 读取了变量表中不存在的键（运行时恒返回 undefined）：${Array.from(new Set(a30List)).slice(0, 6).join('、')}。`,
+        fixPrompt: `请核对并修复 EJS 未声明变量引用（如改用已声明变量或 _演出素材现场.地点 / 当前节点）：${Array.from(new Set(a30List)).slice(0, 6).join('、')}。`,
+      })
+    }
+    if (a31List.length) {
+      warnings.push({
+        id: 'hard-a31-hint-truncated',
+        title: 'A31 按需检索提示存在截断残句',
+        detail: `以下条目的查阅提示括号未闭合或尾部截断：${a31List.slice(0, 5).join('、')}。`,
+        fixPrompt: `请将以下按需条目的查阅提示人工浓缩为括号闭合、语义完整的 15~30 字短句：${a31List.slice(0, 5).join('、')}。`,
+      })
+    }
+
+    // 2) A29 + A32 开场白 <say> 语音友好度与空标签/空【屏】检测
+    const a29Empty = []
+    const a29Long = []
+    const a32Blank = []
+    for (const [oi, op] of openings.entries()) {
+      const oname = String(op?.title || (oi === 0 ? '默认开场' : `开场${oi + 1}`))
+      const otxt = String(op?.content || '')
+      if (!otxt) continue
+      for (const m of otxt.matchAll(/<\s*(say|narrate)\b[^>]*>([\s\S]*?)<\s*\/\s*\1\s*>/gi)) {
+        const tag = m[1].toLowerCase()
+        const raw = String(m[2] || '').replace(/[\u200b-\u200f\u2028-\u202f\u2060-\u206f\ufeff]/g, '').trim()
+        if (!raw || /^["'“”‘’「」『』\s]+$/.test(raw)) {
+          a32Blank.push(`${oname}含空<${tag}>`)
+          continue
+        }
+        if (tag === 'say') {
+          const 净 = raw.replace(/<[^>]+>/g, '').trim()
+          if (!/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7afA-Za-z0-9]/.test(净)) a29Empty.push(`${oname}「${净.slice(0, 8)}」`)
+          else if (净.length > 75) a29Long.push(`${oname}(${净.length}字)`)
+        }
+      }
+      const 屏段 = otxt.split(/【\s*(?:屏|界面)\s*】[^\r\n]*/)
+      if (屏段.length > 1) {
+        屏段.forEach((段, idx) => {
+          const 段净 = String(段 || '').replace(/^\s*\{[\s\S]*?\}\s*/, '').trim()
+          if (!段净) return
+          const 有正文 = /<\s*(?:say|narrate)\b[^>]*>[\s\S]*?\S[\s\S]*?<\s*\/\s*(?:say|narrate)\s*>/i.test(段净) ||
+            段净.split(/\r?\n/).some(ln => {
+              const t = ln.trim()
+              return t && !/^【(?:场景|地点|在场|出场|服装)】/.test(t) && !/^@@/.test(t) && !/^\[\[?EV/.test(t)
+            })
+          if (!有正文) a32Blank.push(`${oname}第${idx + 1}屏仅元数据无台词`)
+        })
+      }
+    }
+    if (a32Blank.length) {
+      warnings.push({
+        id: 'hard-a32-blank-tag',
+        title: 'A32 开场白含空白标签或无台词空【屏】',
+        detail: `易在切屏时造成对话框空白停顿：${Array.from(new Set(a32Blank)).slice(0, 5).join('、')}。`,
+        fixPrompt: `请清理开场白中的空白 <say>/<narrate> 标签，并将【场景】/【在场】与首句台词合并同屏：${Array.from(new Set(a32Blank)).slice(0, 5).join('、')}。`,
+      })
+    }
+    if (a29Empty.length || a29Long.length) {
+      const 细 = [
+        a29Empty.length ? `纯标点空台词：${a29Empty.slice(0, 4).join('、')}` : '',
+        a29Long.length ? `>75字超长单句（影响本地语音首句速度）：${a29Long.slice(0, 4).join('、')}` : '',
+      ].filter(Boolean).join('；')
+      warnings.push({
+        id: 'hard-a29-tts-say',
+        title: 'A29 开场白 <say> 语音流畅度提醒',
+        detail: 细,
+        fixPrompt: `请优化开场白 <say>：把纯标点沉默描写改为 <narrate>，将超过 75 字的长独白在自然停顿处拆成 20~45 字呼吸句。`,
+      })
+    }
+
+    // 3) A27 导图关系闭环 / 孤儿次数 / 关系档名死锁（如「普通以上」vs「寻常」） + 春夏秋雪违背常识检测
+    const projDir = dirname(vaultDir)
+    const graphPath = [join(vaultDir, 'storymap.json'), join(projDir, 'storymap.json'), join(vaultDir, 'graph.json')].find(p => existsSync(p))
+    if (graphPath) {
+      try {
+        const g = JSON.parse(readFileSync(graphPath, 'utf8'))
+        const 关系们 = Array.isArray(g?.关系) ? g.关系 : []
+        const 节点们 = Array.isArray(g?.节点) ? g.节点 : []
+        const 连线们 = Array.isArray(g?.连线) ? g.连线 : []
+        const 是Gal图 = g?.模式 === 'galgame' || 关系们.some(r => /^好感度_/.test(String(r?.变量 || '')))
+        if (是Gal图 && 节点们.length >= 2) {
+          const 全部影响 = [
+            ...节点们.flatMap(n => [...(Array.isArray(n?.关系影响) ? n.关系影响 : []), ...(Array.isArray(n?.结算?.关系影响) ? n.结算.关系影响 : [])]),
+            ...连线们.flatMap(l => [...(Array.isArray(l?.关系影响) ? l.关系影响 : []), ...(Array.isArray(l?.结果?.关系影响) ? l.结果.关系影响 : [])]),
+          ].filter(e => e && typeof e === 'object')
+          const 有好感结算 = 全部影响.some(e => /^好感度_/.test(String(e.变量 || '')))
+            || 连线们.some(l => l?.结果?.变更 && Object.keys(l.结果.变更).some(k => /^好感度_/.test(k)))
+          if (!有好感结算) {
+            critical.push({
+              id: 'hard-a27-no-affection',
+              title: 'A27 Gal 导图缺少好感度结算（好感永不动）',
+              detail: `导图声明了角色好感度关系，但全图 ${节点们.length} 个节点与连线均未配置任何 好感度_* 关系影响。`,
+              fixPrompt: '请为关键与支线导图节点补齐合理的好感度_* 与 心墙_* 关系影响，并确认受影响角色已列入节点参与人物。',
+            })
+          }
+          const 档名集 = new Set(关系们.flatMap(r => (Array.isArray(r?.档) ? r.档 : []).map(d => String(d?.名 || '').trim())).filter(Boolean))
+          const 次数写集 = new Set(节点们.map(n => String(n?.次数变量 || '').trim()).filter(Boolean))
+          const 孤儿次数 = []
+          const 死关系档 = []
+          const 扫门槛项 = (c, 标题) => {
+            if (!c || typeof c !== 'object') return
+            if (Array.isArray(c)) { c.forEach(x => 扫门槛项(x, 标题)); return }
+            const vn = String(c.变量 || '').trim()
+            if (vn.startsWith('次数_') && 次数写集.size > 0 && !次数写集.has(vn)) 孤儿次数.push(`${标题}→${vn}`)
+            const relReq = String(c.关系 || '').trim()
+            if (relReq && !/^(?:且|或|and|or)$/i.test(relReq) && !Array.isArray(c.条件) && !Array.isArray(c.条件们) && 档名集.size > 0) {
+              const 净档 = relReq.replace(/(?:以上|以下|及以上|及以下|\+)$/, '').trim()
+              if (净档 && !档名集.has(净档)) 死关系档.push(`${标题}「${relReq}」`)
+            }
+            for (const sub of Object.values(c)) if (sub && typeof sub === 'object') 扫门槛项(sub, 标题)
+          }
+          for (const n of 节点们) 扫门槛项(n?.门槛, n?.标题 || n?.id || '?')
+          if (孤儿次数.length) {
+            critical.push({
+              id: 'hard-a27-orphan-count',
+              title: 'A27 导图存在孤儿次数门槛（事件死锁）',
+              detail: `门槛引用了从不被任何节点递增的次数变量：${Array.from(new Set(孤儿次数)).slice(0, 5).join('、')}。`,
+              fixPrompt: `请把以下孤儿次数门槛对齐到实际被节点递增的 次数_* 变量名：${Array.from(new Set(孤儿次数)).slice(0, 5).join('、')}。`,
+            })
+          }
+          if (死关系档.length) {
+            critical.push({
+              id: 'hard-a27-dead-rel-gate',
+              title: 'A27 节点关系门槛写错档名（永远无法触发）',
+              detail: `门槛要求的关系档不在当前关系阶段表（${[...档名集].join('/')}）内：${Array.from(new Set(死关系档)).slice(0, 5).join('、')}。`,
+              fixPrompt: `请把以下节点门槛的关系档位名改为当前关系表中的合法档名（${[...档名集].join('/')}）：${Array.from(new Set(死关系档)).slice(0, 5).join('、')}。`,
+            })
+          }
+        }
+        // 春/夏/秋·雪天违背常识场景检测
+        const 文本图 = JSON.stringify(g?.自动背景 || g?.场景与天气 || '')
+        if (/(?:春|夏|秋)[^"\n]{0,8}(?:雪|暴雪|初雪|飘雪)/.test(文本图)) {
+          warnings.push({
+            id: 'hard-absurd-snow',
+            title: '场景规则含违背常识的春/夏/秋雪天',
+            detail: '检测到自动换景规则中存在春季/夏季/秋季配雪天的不合理组合，白占包体且出戏。',
+            fixPrompt: '请清理自动换景中的春/夏/秋雪天规则与对应冗余背景，仅保留冬季雪景或切用精简场景包 campus_urban_compact。',
+          })
+        }
+      } catch {}
+    }
+
+    // 4) B47 工程未压缩大 WAV 音频检测
+    const 大WAV = []
+    const 扫目录WAV = (dir, depth = 0) => {
+      if (depth > 3 || !existsSync(dir)) return
+      try {
+        for (const ent of readdirSync(dir, { withFileTypes: true })) {
+          const fp = join(dir, ent.name)
+          if (ent.isDirectory()) 扫目录WAV(fp, depth + 1)
+          else if (/\.wav$/i.test(ent.name)) {
+            const sz = statSync(fp).size
+            if (sz > 2 * 1024 * 1024) 大WAV.push(`${ent.name}(${(sz / 1048576).toFixed(1)}MB)`)
+          }
+        }
+      } catch {}
+    }
+    扫目录WAV(join(projDir, 'assets'))
+    扫目录WAV(join(vaultDir, 'media'))
+    if (大WAV.length) {
+      warnings.push({
+        id: 'hard-b47-wav',
+        title: 'B47 含超 2MB 未压缩 WAV 音频',
+        detail: `发现 ${大WAV.length} 个未压缩 WAV（${大WAV.slice(0, 4).join('、')}），建议在工作台压为 128kbps MP3（可瘦身 ~90%）。`,
+        fixPrompt: '',
+      })
+    }
+
+    // 5) 36 声型全年龄配声卡年龄/性别错配检测
+    const 原始声 = data.card?.角色语音?.characters || data.card?.角色语音?.角色 || data.card?.voiceCards || null
+    if (原始声 && typeof 原始声 === 'object') {
+      const 人物简述 = {}
+      for (const e of 启用条) {
+        const nm = String(e.title || '').replace(/^(?:人物|角色)[·：\s]+/, '').split(/[（(·：\s]/)[0]
+        if (nm) 人物简述[nm] = String(e.content || '').slice(0, 120)
+      }
+      const 错配 = 校验配声卡年龄性别(原始声, 人物简述)
+      if (错配.length) {
+        warnings.push({
+          id: 'hard-voice-age-mismatch',
+          title: '角色语音声线年龄段/性别错配',
+          detail: 错配.slice(0, 4).map(x => `${x.原因}（${x.建议}）`).join('；'),
+          fixPrompt: '',
+        })
+      }
+    }
+
+    // 6) 常驻「去 AI 味」演法体检（防长篇说教烧 Token，也提醒无演法时补 1 套 ~110 字精简版）
+    const 常驻全文 = 启用条.filter(e => e.mode === 'constant' || e.trigger_mode === 'always').map(e => String(e.content || '')).join('\n')
+    const 演法段匹配 = 常驻全文.match(/(?:【演法】|去\s*AI\s*味|活人[声道演法]|写作规范|文风要求)[\s\S]{0,1200}/)
+    if (演法段匹配 && 演法段匹配[0].length > 360) {
+      enhancements.push({
+        id: 'hard-slop-prompt-fat',
+        title: '常驻「去 AI 味」演法偏冗长（可省数百常驻 Token）',
+        detail: `检测到常驻写作/去 AI 味说明约 ${演法段匹配[0].length} 字，建议压缩为对应题材的 110 字（~85 Token）极简演法（二次元/现代国内都市/修仙/西幻四选一）。`,
+        fixPrompt: '请把常驻词条中冗长的写作/去AI味规范精简压缩为贴合本题材的 110 字极简【演法】（约 85 Token），不改其他设定。',
+      })
+    } else if (!/【演法】|去\s*AI\s*味|活人|禁抖机灵|翻译腔/.test(常驻全文) && 启用条.length > 0) {
+      const 建议演法 = 判定题材演法({ cardType: arch, baseArchetype: data.card?.baseArchetype, input: String(data.card?.description || '') + '\n' + 常驻全文.slice(0, 600) })
+      enhancements.push({
+        id: 'hard-slop-prompt-add',
+        title: `可补 1 条「${建议演法.名}」极简去 AI 味演法（仅 ~85 Token）`,
+        detail: `当前常驻设定未含精简演法约束，补入对应题材的 110 字【演法】可显著减少 AI 腔且几乎不占常驻预算。`,
+        fixPrompt: `请在常驻核心总纲或输出格式规定的末尾补充以下 110 字极简演法（保留其余原文不动）：\n${建议演法.正文}`,
+      })
+    }
+
     return {
       cardName: name || '未命名角色',
       entryCount: entries.length,
       constChars,
       openingCount: openings.length,
-      variableCount: (Array.isArray(data.variables) ? data.variables : []).length,
+      variableCount: varsArr.length,
       critical,
       warnings,
       enhancements,
@@ -1191,7 +1504,7 @@ export function 创建手机工作台路由(deps) {
         const 卡型 = ['auto', 'generic', 'cultivation', 'galgame', 'pokemon', 'plain'].includes(body?.cardType) ? body.cardType : 'auto'
         const 档位 = ['starter', 'standard', 'rich'].includes(body?.tier) ? body.tier : 'standard'
         const 开启深度评审 = body?.enableCouncil !== false
-        const 内置场景包 = ['campus_town_seasons', 'campus', 'town', 'nature_seasons', 'none', ''].includes(String(body?.builtinScenePack || ''))
+        const 内置场景包 = ['campus_urban_compact', 'campus_town_seasons', 'campus', 'town', 'nature_seasons', 'none', ''].includes(String(body?.builtinScenePack || ''))
           ? String(body?.builtinScenePack || '')
           : ''
         const run = { controller: new AbortController() }
@@ -1396,11 +1709,12 @@ export function 创建手机工作台路由(deps) {
             const { parsed: diagParsed, res: resp } = await 调用并提取JSON({
               system: [
                 '你是【ElecKoi 角色卡资深诊断官】。结合程序硬体检与卡内容，输出简洁、可执行、直击痛点的诊断报告 JSON。严格只输出一个以 { 开头、以 } 结尾的 JSON 对象。',
-                '【诊断铁律——严禁误报】：',
-                '1. 下面提供给你的所有 excerpt 字段仅为诊断工具为节省上下文自动截取的前 180~260 字片段（真实完整长度见 fullLength），原卡正文并没有被截断！严禁以「excerpt/preview 被截断或结尾不完整」作为问题报错！',
-                '2. 通读全部开场白总览与作者变量总览，区分默认开场、变量版本与每个开场的初值。initialOverview 只展示摘选的初值，未展示某项不能据此判定变量缺失。若作者禁用独立开场，请尊重设置。',
-                '3. 若是校园恋爱 Galgame 或纯剧情卡，不要强行建议添加战斗招式、功法、装备数值系统。',
-                '4. 若卡片本身结构严谨、无真实致命冲突，critical 数组可以为空 []，绝不为凑数而编造严重缺陷！',
+                '【诊断铁律——严禁误报与重复】：',
+                '1. 程序硬体检（hardCheck）已全自动扫描结构、变量、引擎契约、A27~A32、WAV体积、声线年龄错配与常驻Token；**严禁把 hardCheck 里已列出的条目换个说法重复报一遍**！你只专注深挖程序查不出来的【人物活人度与OOC风险、对白AI味/翻译腔、开场白抓力、分支节奏与玩法闭环、跨卡串味】。',
+                '2. 下面提供给你的所有 excerpt 字段仅为诊断工具为节省上下文自动截取的前 180~260 字片段（真实完整长度见 fullLength），原卡正文并没有被截断！严禁以「excerpt/preview 被截断或结尾不完整」作为问题报错！',
+                '3. 通读全部开场白总览与作者变量总览，区分默认开场、变量版本与每个开场的初值。initialOverview 只展示摘选的初值，未展示某项不能据此判定变量缺失。若作者禁用独立开场，请尊重设置。',
+                '4. 若是校园恋爱 Galgame 或纯剧情卡，不要强行建议添加战斗招式、功法、装备数值系统。',
+                '5. 若卡片本身结构严谨、无真实致命冲突，critical 数组可以为空 []，绝不为凑数而编造严重缺陷！每组最多输出 3 条高含金量建议。',
               ].join('\n'),
               prompt: [
                 `角色名：${data.card?.name || '未命名'}`,

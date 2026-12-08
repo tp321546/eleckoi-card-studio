@@ -299,7 +299,11 @@ for (const f of ['AI制卡说明书.md', '制卡问题详录.md', 'galgame一句
    所以显式列进 要带（**不**把 mjs 加进 原型后缀：那会把 prototype/ 下
    所有 .mjs 都收进来，包括只在开发时用的那种）。
    ============================================================ */
-const 原型运行期件 = ['prototype/数值设置.mjs', 'prototype/galgame提示词.txt']
+const 原型运行期件 = [
+  'prototype/数值设置.mjs',
+  'prototype/galgame提示词.txt',
+  'prototype/内置语音包/本地服务/galgame_api_server.py',
+]
 for (const f of 原型运行期件) 要带.push(f)
 
 /* ============================================================

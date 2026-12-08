@@ -3015,14 +3015,18 @@ export function 编译(工程目录, 选项) {
     try {
       const 内置包 = 读内置语音包(STUDIO_ROOT)
       const 声线表 = Array.isArray(内置包?.voices) ? 内置包.voices : []
-      const 原始声配 = Object.assign({}, (故事图 || 图)?.角色语音 || {}, 图?.角色语音 || {})
-      const 保留顶层键 = new Set(['enabled', '默认开启', 'provider', 'baseUrl', 'apiKey', 'lang', 'speakProtagonist', '主角配音', 'characters', '角色', 'bindings', 'version'])
+      const 声配源列表 = [卡信息?.角色语音, (故事图 || 图)?.角色语音, 图?.角色语音]
+        .filter((x) => x && typeof x === 'object' && !Array.isArray(x))
+      const 原始声配 = Object.assign({}, ...声配源列表)
+      const 保留顶层键 = new Set(['enabled', '默认开启', 'provider', 'baseUrl', 'apiKey', 'lang', 'speakProtagonist', '主角配音', 'speakNarrator', '旁白配音', 'narratorVoice', 'characters', '角色', 'bindings', 'version'])
       const 作者声设 = Object.assign({}, 素材清单?.voiceCards || {})
-      for (const 容器 of [原始声配.characters, 原始声配.角色, 原始声配.bindings, 原始声配]) {
-        if (!容器 || typeof 容器 !== 'object' || Array.isArray(容器)) continue
-        for (const [k, v] of Object.entries(容器)) {
-          if (保留顶层键.has(k) || !v || typeof v !== 'object' || Array.isArray(v)) continue
-          作者声设[k] = Object.assign({}, 作者声设[k] || {}, v)
+      for (const 源 of 声配源列表) {
+        for (const 容器 of [源.characters, 源.角色, 源.bindings, 源]) {
+          if (!容器 || typeof 容器 !== 'object' || Array.isArray(容器)) continue
+          for (const [k, v] of Object.entries(容器)) {
+            if (保留顶层键.has(k) || !v || typeof v !== 'object' || Array.isArray(v)) continue
+            作者声设[k] = Object.assign({}, 作者声设[k] || {}, v)
+          }
         }
       }
       const voiceDefaults = {}
@@ -3030,6 +3034,8 @@ export function 编译(工程目录, 选项) {
       if (typeof 原始声配.provider === 'string' && 原始声配.provider.trim()) voiceDefaults.provider = 原始声配.provider.trim()
       if (typeof 原始声配.lang === 'string' && 原始声配.lang.trim()) voiceDefaults.lang = 原始声配.lang.trim()
       if (typeof (原始声配.speakProtagonist ?? 原始声配.主角配音) === 'boolean') voiceDefaults.speakProtagonist = !!(原始声配.speakProtagonist ?? 原始声配.主角配音)
+      if (typeof (原始声配.speakNarrator ?? 原始声配.旁白配音) === 'boolean') voiceDefaults.speakNarrator = !!(原始声配.speakNarrator ?? 原始声配.旁白配音)
+      if (typeof 原始声配.narratorVoice === 'string' && 原始声配.narratorVoice.trim()) voiceDefaults.narratorVoice = 原始声配.narratorVoice.trim()
       if (Object.keys(voiceDefaults).length) 素材清单.voiceDefaults = voiceDefaults
       const 仓词条原 = 读json(join(工程目录, 'vault', 'entries.json'), null)
       const 仓词条表 = Array.isArray(仓词条原)
@@ -3046,16 +3052,25 @@ export function 编译(工程目录, 选项) {
         const s = String(raw || '').trim()
         if (s && s !== '旁白' && s !== '系统' && s !== '主角' && s !== '玩家' && !角色名池.includes(s)) 角色名池.push(s)
       }
+      Object.keys(作者声设).forEach(收名)
       Object.keys(素材清单?.chars || {}).forEach(收名)
       ;(Array.isArray(页面图?.关系) ? 页面图.关系 : []).forEach((r) => 收名(r?.人物))
-      ;(Array.isArray(页面图?.节点) ? 页面图.节点 : []).forEach((n) => {
-        ;(Array.isArray(n?.人物) ? n.人物 : []).forEach((p) => 收名(typeof p === 'string' ? p : p?.名))
-      })
-      Object.keys(作者声设).forEach(收名)
+      Object.keys(((故事图 || 图)?.关系 && !Array.isArray((故事图 || 图).关系) && (故事图 || 图).关系.角色) || {}).forEach(收名)
+      for (const 节点列表 of [页面图?.节点, 图?.节点, 故事图?.节点]) {
+        ;(Array.isArray(节点列表) ? 节点列表 : []).forEach((n) => {
+          ;(Array.isArray(n?.人物) ? n.人物 : []).forEach((p) => 收名(typeof p === 'string' ? p : (p?.名 || p?.角色)))
+        })
+      }
 
+      /* 先锁定显式指定了声型的角色，避免自动分配撞车抢走显式声线 */
       const 已占 = new Set()
+      const 排序角色 = 角色名池.slice().sort((a, b) => {
+        const ha = !!(作者声设[a]?.archetype || 作者声设[a]?.voiceId)
+        const hb = !!(作者声设[b]?.archetype || 作者声设[b]?.voiceId)
+        return (hb ? 1 : 0) - (ha ? 1 : 0)
+      })
       const voiceCards = {}
-      for (const 名 of 角色名池) {
+      for (const 名 of 排序角色) {
         const 手配 = (作者声设[名] && typeof 作者声设[名] === 'object') ? 作者声设[名] : {}
         const 匹配条 = 条目表.find((e) => {
           const t = String(e?.title ?? e?.标题 ?? e?.name ?? '').trim()

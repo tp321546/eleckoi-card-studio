@@ -5,8 +5,9 @@
      1. 零常驻/单轮 LLM Token：仅消费前端已有的 <say who="角色" mood="心情"> 与
         assets/manifest.json 的 voiceCards，绝不污染设定库与输出协议。
      2. 旁白 <narrate> 永不朗读；主角/玩家台词默认关闭（独立开关）。
-     3. 内置 14 种二次元通用种子声线（F01~F08 女声 8 种 + M01~M06 男声 6 种，
-        Apache-2.0 零版权隐患，MP3 仅 1.11 MB）：
+     3. 内置 36 种统一全年龄与日配参考声线（26 通用全年龄 Apache-2.0：F01~F15 女 15 声 + M01~M11 男 11 声，
+        完整覆盖幼童 / 少年少女 / 青年 / 中年 / 老年，零版权隐患；+ 10 日配真人棚录参考 JA_F01~JA_M04，
+        版权与署名见 prototype/内置语音包/ja/LICENSE_CREDITS.md，默认自动配声仅用 26 通用池不改动既有旧卡）：
           · 对克隆型引擎（Qwen3-TTS Base / GPT-SoVITS / Fish Speech / Fish Audio）
             直接喂入种子音频 + ref_text 实现零样本固定音色；
           · 对预设型云端 API（硅基流动 / 阿里百炼 / 火山豆包 / MiniMax / OpenAI 等）
@@ -55,7 +56,7 @@ export const TTS_PROVIDERS = [
     defaultParallel: 1,
     maxParallel: 1,
     parallelNote: '单卡不支持多角色同锅 Batch，自动安全串行预载 1 句（防爆显存与锁竞争）',
-    priceRef: '¥0（本机显卡推理，支持内置 14 声线零样本参考音频直喂，后台逐句串行预载）',
+    priceRef: '¥0（本机显卡推理，支持内置 36 声型统一全年龄与日配参考音频直喂，后台逐句串行预载）',
     freeQuota: '完全免费开源',
     pros: '二次元社区最普及、单句推理较快、支持原生语速调节与自定义角色模型包',
   },
@@ -72,7 +73,7 @@ export const TTS_PROVIDERS = [
     defaultParallel: 1,
     maxParallel: 1,
     parallelNote: '单卡克隆无多角色 Batch 接口，自动安全串行预载 1 句（防爆显存）',
-    priceRef: '¥0（本机显卡推理，支持内置 14 声线内联克隆，后台逐句串行预载）',
+    priceRef: '¥0（本机显卡推理，支持内置 36 声型统一全年龄与日配内联克隆，后台逐句串行预载）',
     freeQuota: '完全免费开源',
     pros: '呼吸停顿自然、跨语种克隆表现强',
   },
@@ -159,7 +160,7 @@ export const TTS_PROVIDERS = [
     parallelNote: '云端安全并发预载（默认 3 路，上限 3 路）',
     priceRef: '约 $15 / 百万 UTF-8 字节（折合每万中文字约 ¥1.1）',
     freeQuota: '注册含免费体验额度',
-    pros: '直接支持内置 14 种二次元种子音频免上传克隆，也可填社区声线 ID',
+    pros: '直接支持内置 20 种全年龄种子音频免上传克隆，也可填社区声线 ID',
   },
   {
     id: 'minimax',
@@ -254,7 +255,7 @@ const MOOD_TO_MINIMAX = {
   难过: 'sad', 哭泣: 'sad', 担忧: 'fearful',
 }
 
-/* 14 种二次元通用声型 → 各预设型云平台音色映射表（严格男女隔离） */
+/* 36 种统一参考声型（通用全年龄 26 声型 F01~F15 / M01~M11 + 日配真人棚录 10 声型 JA_F01~JA_M04）→ 各预设型云平台音色映射表 */
 const PRESET_VOICE_MAP = {
   qwen_custom: {
     F01_cool_girl: 'Vivian',
@@ -265,12 +266,34 @@ const PRESET_VOICE_MAP = {
     F06_elegant_elder_sister: 'Sohee',
     F07_cool_husky_girl: 'Vivian',
     F08_gentle_healer: 'Serena',
+    F09_kind_grandma: 'Sohee',
+    F10_sweet_child_girl: 'Ono_Anna',
+    F11_warm_mother: 'Serena',
+    F12_soft_sweet_girl: 'Serena',
+    F13_bright_clear_girl: 'Serena',
+    F14_warm_lilt_girl: 'Ono_Anna',
+    F15_crisp_cool_girl: 'Vivian',
+    JA_F01_cool_rational: 'Vivian',
+    JA_F02_bright_cheerful: 'Ono_Anna',
+    JA_F03_cute_playful: 'Ono_Anna',
+    JA_F04_pure_gentle: 'Ono_Anna',
+    JA_F05_soft_whisper: 'Serena',
+    JA_F06_mature_oneesan: 'Sohee',
     M01_dry_cynical_boy: 'Dylan',
     M02_sunny_youth: 'Aiden',
     M03_cool_elegant_boy: 'Ryan',
     M04_energetic_hotblood: 'Eric',
     M05_steady_mentor: 'Uncle_Fu',
     M06_gentle_senior: 'Dylan',
+    M07_wise_elder: 'Uncle_Fu',
+    M08_lively_child_boy: 'Eric',
+    M09_stern_authority: 'Uncle_Fu',
+    M10_deep_cynical_boy: 'Dylan',
+    M11_clear_child_boy: 'Eric',
+    JA_M01_low_cynical_youth: 'Dylan',
+    JA_M02_natural_youth: 'Aiden',
+    JA_M03_clear_senior: 'Ryan',
+    JA_M04_deep_mentor: 'Uncle_Fu',
   },
   siliconflow: {
     F01_cool_girl: 'FunAudioLLM/CosyVoice2-0.5B:claire',
@@ -281,12 +304,34 @@ const PRESET_VOICE_MAP = {
     F06_elegant_elder_sister: 'FunAudioLLM/CosyVoice2-0.5B:claire',
     F07_cool_husky_girl: 'FunAudioLLM/CosyVoice2-0.5B:diana',
     F08_gentle_healer: 'FunAudioLLM/CosyVoice2-0.5B:anna',
+    F09_kind_grandma: 'FunAudioLLM/CosyVoice2-0.5B:diana',
+    F10_sweet_child_girl: 'FunAudioLLM/CosyVoice2-0.5B:bella',
+    F11_warm_mother: 'FunAudioLLM/CosyVoice2-0.5B:anna',
+    F12_soft_sweet_girl: 'FunAudioLLM/CosyVoice2-0.5B:anna',
+    F13_bright_clear_girl: 'FunAudioLLM/CosyVoice2-0.5B:bella',
+    F14_warm_lilt_girl: 'FunAudioLLM/CosyVoice2-0.5B:anna',
+    F15_crisp_cool_girl: 'FunAudioLLM/CosyVoice2-0.5B:claire',
+    JA_F01_cool_rational: 'FunAudioLLM/CosyVoice2-0.5B:claire',
+    JA_F02_bright_cheerful: 'FunAudioLLM/CosyVoice2-0.5B:anna',
+    JA_F03_cute_playful: 'FunAudioLLM/CosyVoice2-0.5B:bella',
+    JA_F04_pure_gentle: 'FunAudioLLM/CosyVoice2-0.5B:anna',
+    JA_F05_soft_whisper: 'FunAudioLLM/CosyVoice2-0.5B:anna',
+    JA_F06_mature_oneesan: 'FunAudioLLM/CosyVoice2-0.5B:diana',
     M01_dry_cynical_boy: 'FunAudioLLM/CosyVoice2-0.5B:alex',
     M02_sunny_youth: 'FunAudioLLM/CosyVoice2-0.5B:david',
     M03_cool_elegant_boy: 'FunAudioLLM/CosyVoice2-0.5B:charles',
     M04_energetic_hotblood: 'FunAudioLLM/CosyVoice2-0.5B:david',
     M05_steady_mentor: 'FunAudioLLM/CosyVoice2-0.5B:benjamin',
     M06_gentle_senior: 'FunAudioLLM/CosyVoice2-0.5B:charles',
+    M07_wise_elder: 'FunAudioLLM/CosyVoice2-0.5B:benjamin',
+    M08_lively_child_boy: 'FunAudioLLM/CosyVoice2-0.5B:alex',
+    M09_stern_authority: 'FunAudioLLM/CosyVoice2-0.5B:benjamin',
+    M10_deep_cynical_boy: 'FunAudioLLM/CosyVoice2-0.5B:alex',
+    M11_clear_child_boy: 'FunAudioLLM/CosyVoice2-0.5B:alex',
+    JA_M01_low_cynical_youth: 'FunAudioLLM/CosyVoice2-0.5B:alex',
+    JA_M02_natural_youth: 'FunAudioLLM/CosyVoice2-0.5B:david',
+    JA_M03_clear_senior: 'FunAudioLLM/CosyVoice2-0.5B:charles',
+    JA_M04_deep_mentor: 'FunAudioLLM/CosyVoice2-0.5B:benjamin',
   },
   bailian: {
     F01_cool_girl: 'Vivian',
@@ -297,12 +342,34 @@ const PRESET_VOICE_MAP = {
     F06_elegant_elder_sister: 'Serena',
     F07_cool_husky_girl: 'Vivian',
     F08_gentle_healer: 'Serena',
+    F09_kind_grandma: 'Maia',
+    F10_sweet_child_girl: 'Momo',
+    F11_warm_mother: 'Serena',
+    F12_soft_sweet_girl: 'Cherry',
+    F13_bright_clear_girl: 'Cherry',
+    F14_warm_lilt_girl: 'Momo',
+    F15_crisp_cool_girl: 'Vivian',
+    JA_F01_cool_rational: 'Vivian',
+    JA_F02_bright_cheerful: 'Cherry',
+    JA_F03_cute_playful: 'Momo',
+    JA_F04_pure_gentle: 'Cherry',
+    JA_F05_soft_whisper: 'Serena',
+    JA_F06_mature_oneesan: 'Maia',
     M01_dry_cynical_boy: 'Nofish',
     M02_sunny_youth: 'Ethan',
     M03_cool_elegant_boy: 'Moon',
     M04_energetic_hotblood: 'Ethan',
     M05_steady_mentor: 'Aiden',
     M06_gentle_senior: 'Kai',
+    M07_wise_elder: 'Aiden',
+    M08_lively_child_boy: 'Ethan',
+    M09_stern_authority: 'Aiden',
+    M10_deep_cynical_boy: 'Nofish',
+    M11_clear_child_boy: 'Ethan',
+    JA_M01_low_cynical_youth: 'Nofish',
+    JA_M02_natural_youth: 'Ethan',
+    JA_M03_clear_senior: 'Kai',
+    JA_M04_deep_mentor: 'Aiden',
   },
   minimax: {
     F01_cool_girl: 'female-yujie',
@@ -313,12 +380,34 @@ const PRESET_VOICE_MAP = {
     F06_elegant_elder_sister: 'female-yujie',
     F07_cool_husky_girl: 'female-chengshu',
     F08_gentle_healer: 'female-tianmei-jingpin',
+    F09_kind_grandma: 'female-chengshu',
+    F10_sweet_child_girl: 'cute_girl',
+    F11_warm_mother: 'female-chengshu',
+    F12_soft_sweet_girl: 'female-tianmei-jingpin',
+    F13_bright_clear_girl: 'female-shaonv',
+    F14_warm_lilt_girl: 'female-tianmei',
+    F15_crisp_cool_girl: 'female-yujie',
+    JA_F01_cool_rational: 'female-yujie',
+    JA_F02_bright_cheerful: 'female-shaonv',
+    JA_F03_cute_playful: 'female-tianmei',
+    JA_F04_pure_gentle: 'female-tianmei-jingpin',
+    JA_F05_soft_whisper: 'female-tianmei-jingpin',
+    JA_F06_mature_oneesan: 'female-chengshu',
     M01_dry_cynical_boy: 'male-qn-qingse',
     M02_sunny_youth: 'male-qn-daxuesheng',
     M03_cool_elegant_boy: 'male-qn-jingying',
     M04_energetic_hotblood: 'male-qn-daxuesheng',
     M05_steady_mentor: 'male-qn-badao',
     M06_gentle_senior: 'male-qn-jingying',
+    M07_wise_elder: 'male-qn-badao',
+    M08_lively_child_boy: 'clever_boy',
+    M09_stern_authority: 'male-qn-badao',
+    M10_deep_cynical_boy: 'male-qn-qingse',
+    M11_clear_child_boy: 'clever_boy',
+    JA_M01_low_cynical_youth: 'male-qn-qingse',
+    JA_M02_natural_youth: 'male-qn-daxuesheng',
+    JA_M03_clear_senior: 'male-qn-jingying',
+    JA_M04_deep_mentor: 'male-qn-badao',
   },
   volcengine: {
     F01_cool_girl: 'BV001_streaming',
@@ -329,12 +418,34 @@ const PRESET_VOICE_MAP = {
     F06_elegant_elder_sister: 'BV001_streaming',
     F07_cool_husky_girl: 'BV034_streaming',
     F08_gentle_healer: 'BV406_streaming',
+    F09_kind_grandma: 'BV034_streaming',
+    F10_sweet_child_girl: 'BV051_streaming',
+    F11_warm_mother: 'BV034_streaming',
+    F12_soft_sweet_girl: 'BV406_streaming',
+    F13_bright_clear_girl: 'BV406_streaming',
+    F14_warm_lilt_girl: 'BV421_streaming',
+    F15_crisp_cool_girl: 'BV001_streaming',
+    JA_F01_cool_rational: 'BV001_streaming',
+    JA_F02_bright_cheerful: 'BV406_streaming',
+    JA_F03_cute_playful: 'BV421_streaming',
+    JA_F04_pure_gentle: 'BV406_streaming',
+    JA_F05_soft_whisper: 'BV406_streaming',
+    JA_F06_mature_oneesan: 'BV034_streaming',
     M01_dry_cynical_boy: 'BV002_streaming',
     M02_sunny_youth: 'BV419_streaming',
     M03_cool_elegant_boy: 'BV119_streaming',
     M04_energetic_hotblood: 'BV419_streaming',
     M05_steady_mentor: 'BV102_streaming',
     M06_gentle_senior: 'BV119_streaming',
+    M07_wise_elder: 'BV102_streaming',
+    M08_lively_child_boy: 'BV051_streaming',
+    M09_stern_authority: 'BV102_streaming',
+    M10_deep_cynical_boy: 'BV002_streaming',
+    M11_clear_child_boy: 'BV051_streaming',
+    JA_M01_low_cynical_youth: 'BV002_streaming',
+    JA_M02_natural_youth: 'BV419_streaming',
+    JA_M03_clear_senior: 'BV119_streaming',
+    JA_M04_deep_mentor: 'BV102_streaming',
   },
   elevenlabs: {
     F01_cool_girl: 'EXAVITQu4vr4xnSDxMaL',
@@ -345,12 +456,34 @@ const PRESET_VOICE_MAP = {
     F06_elegant_elder_sister: 'FGY2WhTYpPnrIDTdsKH5',
     F07_cool_husky_girl: '21m00Tcm4TlvDq8ikWAM',
     F08_gentle_healer: 'Xb7hH8MSUJpSbSDYk0k2',
+    F09_kind_grandma: '21m00Tcm4TlvDq8ikWAM',
+    F10_sweet_child_girl: 'cgSgspJ2msm6clMCkdW9',
+    F11_warm_mother: 'FGY2WhTYpPnrIDTdsKH5',
+    F12_soft_sweet_girl: 'Xb7hH8MSUJpSbSDYk0k2',
+    F13_bright_clear_girl: 'Xb7hH8MSUJpSbSDYk0k2',
+    F14_warm_lilt_girl: 'cgSgspJ2msm6clMCkdW9',
+    F15_crisp_cool_girl: 'EXAVITQu4vr4xnSDxMaL',
+    JA_F01_cool_rational: 'EXAVITQu4vr4xnSDxMaL',
+    JA_F02_bright_cheerful: 'Xb7hH8MSUJpSbSDYk0k2',
+    JA_F03_cute_playful: 'cgSgspJ2msm6clMCkdW9',
+    JA_F04_pure_gentle: 'Xb7hH8MSUJpSbSDYk0k2',
+    JA_F05_soft_whisper: 'Xb7hH8MSUJpSbSDYk0k2',
+    JA_F06_mature_oneesan: '21m00Tcm4TlvDq8ikWAM',
     M01_dry_cynical_boy: 'TX3LPaxmHKxFdv7VOQHJ',
     M02_sunny_youth: 'IKne3meq5aSn9XLyUdCD',
     M03_cool_elegant_boy: 'JBFqnCBsd6RMkjVDRZzb',
     M04_energetic_hotblood: 'N2lVS1w4EtoT3dr4eOWO',
     M05_steady_mentor: 'pqHfZKP75CvOlQylNhV4',
     M06_gentle_senior: 'cjVigY5qzO86Huf0OWal',
+    M07_wise_elder: 'pqHfZKP75CvOlQylNhV4',
+    M08_lively_child_boy: 'IKne3meq5aSn9XLyUdCD',
+    M09_stern_authority: 'pqHfZKP75CvOlQylNhV4',
+    M10_deep_cynical_boy: 'TX3LPaxmHKxFdv7VOQHJ',
+    M11_clear_child_boy: 'IKne3meq5aSn9XLyUdCD',
+    JA_M01_low_cynical_youth: 'TX3LPaxmHKxFdv7VOQHJ',
+    JA_M02_natural_youth: 'IKne3meq5aSn9XLyUdCD',
+    JA_M03_clear_senior: 'cjVigY5qzO86Huf0OWal',
+    JA_M04_deep_mentor: 'pqHfZKP75CvOlQylNhV4',
   },
   openai_compat: {
     F01_cool_girl: 'sage',
@@ -361,12 +494,34 @@ const PRESET_VOICE_MAP = {
     F06_elegant_elder_sister: 'shimmer',
     F07_cool_husky_girl: 'alloy',
     F08_gentle_healer: 'ballad',
+    F09_kind_grandma: 'sage',
+    F10_sweet_child_girl: 'coral',
+    F11_warm_mother: 'ballad',
+    F12_soft_sweet_girl: 'ballad',
+    F13_bright_clear_girl: 'nova',
+    F14_warm_lilt_girl: 'coral',
+    F15_crisp_cool_girl: 'sage',
+    JA_F01_cool_rational: 'sage',
+    JA_F02_bright_cheerful: 'nova',
+    JA_F03_cute_playful: 'coral',
+    JA_F04_pure_gentle: 'shimmer',
+    JA_F05_soft_whisper: 'ballad',
+    JA_F06_mature_oneesan: 'alloy',
     M01_dry_cynical_boy: 'ash',
     M02_sunny_youth: 'echo',
     M03_cool_elegant_boy: 'verse',
     M04_energetic_hotblood: 'fable',
     M05_steady_mentor: 'onyx',
     M06_gentle_senior: 'echo',
+    M07_wise_elder: 'onyx',
+    M08_lively_child_boy: 'fable',
+    M09_stern_authority: 'onyx',
+    M10_deep_cynical_boy: 'ash',
+    M11_clear_child_boy: 'fable',
+    JA_M01_low_cynical_youth: 'ash',
+    JA_M02_natural_youth: 'echo',
+    JA_M03_clear_senior: 'verse',
+    JA_M04_deep_mentor: 'onyx',
   },
   voicevox_local: {
     F01_cool_girl: '8',
@@ -377,12 +532,34 @@ const PRESET_VOICE_MAP = {
     F06_elegant_elder_sister: '10',
     F07_cool_husky_girl: '9',
     F08_gentle_healer: '20',
+    F09_kind_grandma: '10',
+    F10_sweet_child_girl: '1',
+    F11_warm_mother: '14',
+    F12_soft_sweet_girl: '20',
+    F13_bright_clear_girl: '2',
+    F14_warm_lilt_girl: '3',
+    F15_crisp_cool_girl: '8',
+    JA_F01_cool_rational: '8',
+    JA_F02_bright_cheerful: '2',
+    JA_F03_cute_playful: '3',
+    JA_F04_pure_gentle: '1',
+    JA_F05_soft_whisper: '20',
+    JA_F06_mature_oneesan: '14',
     M01_dry_cynical_boy: '13',
     M02_sunny_youth: '11',
     M03_cool_elegant_boy: '12',
     M04_energetic_hotblood: '39',
     M05_steady_mentor: '21',
     M06_gentle_senior: '52',
+    M07_wise_elder: '21',
+    M08_lively_child_boy: '11',
+    M09_stern_authority: '21',
+    M10_deep_cynical_boy: '13',
+    M11_clear_child_boy: '11',
+    JA_M01_low_cynical_youth: '13',
+    JA_M02_natural_youth: '11',
+    JA_M03_clear_senior: '52',
+    JA_M04_deep_mentor: '21',
   },
 }
 
@@ -394,26 +571,60 @@ export function 读内置语音包(HERE) {
   if (_内置包缓存 && _内置包根 === 根) return _内置包缓存
   const 目录 = join(根, 'prototype', '内置语音包')
   const 清单路 = join(目录, 'voice_pack.json')
-  let 原 = { format: 'eleckoi.voice-seed-pack', version: 1, name: '二次元 14 声型通用语音种子包 v1', voices: [] }
+  const 日清单路 = join(目录, 'ja', 'voice_pack_ja.json')
+  const 日署名路 = join(目录, 'ja', 'LICENSE_CREDITS.md')
+  let 原 = { format: 'eleckoi.voice-seed-pack', version: 3, name: '全年龄 36 声型统一语音参考素材库 v3', voices: [] }
   try {
     if (existsSync(清单路)) 原 = JSON.parse(readFileSync(清单路, 'utf8'))
   } catch {}
-  const voices = (Array.isArray(原.voices) ? 原.voices : []).map((v) => {
+  const 通用声 = (Array.isArray(原.voices) ? 原.voices : []).map((v) => {
     const mp3Rel = String(v.mp3 || ('mp3/' + v.id + '.mp3')).replace(/\\/g, '/')
     const mp3Abs = join(目录, mp3Rel)
     return {
       ...v,
+      pack: v.pack || 'universal-zh',
+      language: v.language || 'Chinese',
       mp3: mp3Rel,
       previewUrl: '/内置语音包/' + mp3Rel,
       seedFile: existsSync(mp3Abs) ? mp3Abs : '',
     }
   })
-  _内置包缓存 = { ...原, priceStamp: TTS_PRICE_STAMP, providers: TTS_PROVIDERS, voices }
+  let 日配声 = []
+  try {
+    if (existsSync(日清单路)) {
+      const 日原 = JSON.parse(readFileSync(日清单路, 'utf8'))
+      日配声 = (Array.isArray(日原.voices) ? 日原.voices : []).map((v) => {
+        const subRel = String(v.mp3 || ('mp3/' + v.id + '.mp3')).replace(/\\/g, '/')
+        const mp3Rel = subRel.startsWith('ja/') ? subRel : ('ja/' + subRel)
+        const mp3Abs = join(目录, mp3Rel)
+        return {
+          ...v,
+          pack: 'ja-free',
+          language: v.language || 'Japanese',
+          mp3: mp3Rel,
+          previewUrl: '/内置语音包/' + mp3Rel,
+          seedFile: existsSync(mp3Abs) ? mp3Abs : '',
+        }
+      })
+    }
+  } catch {}
+  const voices = 通用声.concat(日配声)
+  let jaCreditsMd = ''
+  try { if (existsSync(日署名路)) jaCreditsMd = readFileSync(日署名路, 'utf8') } catch {}
+  _内置包缓存 = {
+    ...原,
+    totalVoices: voices.length,
+    packs: { 'universal-zh': 通用声.length, 'ja-free': 日配声.length },
+    jaCreditsMd,
+    priceStamp: TTS_PRICE_STAMP,
+    providers: TTS_PROVIDERS,
+    voices,
+  }
   _内置包根 = 根
   return _内置包缓存
 }
 
-/* 严格男女分池 + 性格标签打分 + 同性别防撞车自动分配（免受「有妹妹/与女主同班」等亲属关系词误伤） */
+/* 严格男女分池 + 年龄段保护（老年/幼童/中年/青年/少年少女）+ 性格打分（免受「有妹妹/与女主同班」等亲属关系词误伤） */
 export function 推断角色性别(描述 = '', 角色名 = '') {
   const 名 = String(角色名 || '').trim()
   const 简 = String(描述 || '').trim()
@@ -423,15 +634,19 @@ export function 推断角色性别(描述 = '', 角色名 = '') {
 
   let 女分 = 0
   let 男分 = 0
-  /* 首句主语身份权重最高（避免后半句「照顾弟弟妹妹」「与女主同班」喧宾夺主） */
+  /* 角色名直接含强亲属/称谓词优先级最高（如「范奶奶」「王爷爷」「小女孩」「校长」） */
+  if (/(?:奶奶|婆婆|祖母|外婆|姥姥|老太太|太婆|阿姨|大婶|婶婶|伯母|妈妈|母亲|太太|夫人|小姐|公主|女王|小女孩|女童)/.test(名)) 女分 += 22
+  if (/(?:爷爷|外公|姥爷|老伯|大爷|老先生|祖父|叔父|伯父|大叔|爸爸|父亲|老爹|少爷|公子|世子|校长|小男孩|男童)/.test(名)) 男分 += 22
+
+  /* 首句主语身份权重高（避免后半句「照顾弟弟妹妹」「与女主同班」喧宾夺主） */
   const 首句 = (简 || 名).split(/[，。；,.;！!？?\n]/)[0] || ''
-  if (/(?:女主|少女|女学生|学妹|学姐|御姐|太太|大小姐|千金|女仆|女皇|巫女|修女|圣女|女教师|女侠|女性)/.test(首句)) 女分 += 16
-  if (/(?:男主|少年|男学生|学弟|学长|大叔|少爷|公子|世子|老爹|壮汉|青年男|男性|馆主大兄|兄长)/.test(首句)) 男分 += 16
+  if (/(?:女主|少女|女生|女孩|女子|女学生|学妹|学姐|御姐|太太|奶奶|老奶奶|婆婆|祖母|外婆|老太太|妈妈|母亲|阿姨|夫人|小女孩|女童|幼女|萝莉|大小姐|千金|女仆|女皇|巫女|修女|圣女|女教师|女侠|女性)/.test(首句)) 女分 += 16
+  if (/(?:男主|少年|男生|男孩|男子|男学生|学弟|学长|大叔|爷爷|老爷爷|外公|老伯|老先生|老翁|老者|父亲|爸爸|校长|院长|掌门|小男孩|男童|正太|少爷|公子|世子|老爹|壮汉|青年男|男性|馆主大兄|兄长)/.test(首句)) 男分 += 16
 
   /* 剔除「有/照顾/保护/和/与/的 + 亲属词」后再统计身份词 */
-  const 去亲属从句 = 文.replace(/(?:有|有个|照顾|疼爱|保护|带着|陪着|和|与|跟|的)[一二两三四五六七八九十\d位个名]*(?:弟弟|妹妹|哥哥|姐姐|父亲|母亲|爸爸|妈妈|女儿|儿子|女主|男主)/g, ' ')
-  const 女词 = 去亲属从句.match(/女主|少女|女学生|学妹|学姐|御姐|太太|母亲|妈妈|姐姐|妹妹|大小姐|千金|女仆|女皇|巫女|修女|圣女|女教师|女侠|\b(?:girl|woman)\b/gi) || []
-  const 男词 = 去亲属从句.match(/男主|少年|男学生|学弟|学长|大叔|父亲|爸爸|哥哥|弟弟|少爷|公子|世子|老爹|壮汉|青年男|\b(?:boy|man)\b/gi) || []
+  const 去亲属从句 = 文.replace(/(?:有|有个|照顾|疼爱|保护|带着|陪着|和|与|跟|的)[一二两三四五六七八九十\d位个名]*(?:弟弟|妹妹|哥哥|姐姐|父亲|母亲|爸爸|妈妈|奶奶|爷爷|外婆|外公|女儿|儿子|女主|男主)/g, ' ')
+  const 女词 = 去亲属从句.match(/女主|少女|女生|女孩|女子|女学生|学妹|学姐|御姐|太太|奶奶|老奶奶|婆婆|祖母|外婆|姥姥|老太太|母亲|妈妈|阿姨|大婶|夫人|姐姐|妹妹|小女孩|女童|幼女|萝莉|大小姐|千金|女仆|女皇|巫女|修女|圣女|女教师|女侠|\b(?:girl|woman|grandma|mother)\b/gi) || []
+  const 男词 = 去亲属从句.match(/男主|少年|男生|男孩|男子|男学生|学弟|学长|大叔|爷爷|老爷爷|外公|姥爷|老伯|老先生|老翁|老者|父亲|爸爸|校长|掌门|哥哥|弟弟|小男孩|男童|正太|少爷|公子|世子|老爹|壮汉|青年男|\b(?:boy|man|grandpa|father)\b/gi) || []
   女分 += 女词.length * 5
   男分 += 男词.length * 5
 
@@ -448,10 +663,26 @@ export function 推断角色性别(描述 = '', 角色名 = '') {
   return '女'
 }
 
-export function 推断年龄段(描述 = '') {
-  const 文 = String(描述 || '')
-  if (/(?:大叔|中年|老|导师|教师|老师|父亲|母亲|老板|掌柜|长老|成熟|成年|职场)/.test(文)) return '成年'
-  if (/(?:大学|学姐|学长|青年|姐姐|兄长|世子|医生|总裁)/.test(文)) return '青年'
+export function 推断年龄段(描述 = '', 角色名 = '') {
+  const 名 = String(角色名 || '').trim()
+  const 文 = 名 + ' ' + String(描述 || '')
+  /* 显式岁数优先判断 */
+  const 岁 = 文.match(/(\d{1,2})\s*岁/)
+  if (岁) {
+    const n = Number(岁[1])
+    if (n >= 60) return '老年'
+    if (n <= 11) return '幼童'
+    if (n >= 36) return '中年'
+    if (n >= 22) return '青年'
+  }
+  /* 老年（最高优先级，严禁被少女/青年词抢走） */
+  if (/(?:奶奶|老奶奶|婆婆|祖母|外婆|姥姥|老太太|太婆|老妇|爷爷|老爷爷|外公|姥爷|祖父|老伯|老丈|大爷|老先生|老翁|老者|太上长老|长老|宗师|白发苍苍|满头银发|年迈|花甲|古稀|耄耋)/.test(文)) return '老年'
+  /* 幼童（严禁被成人/老年词抢走） */
+  if (/(?:小女孩|小男孩|幼童|孩童|儿童|小童|童子|童声|幼女|小学生|幼儿园|幼稚园|萝莉|正太|女童|男童|小丫头|小豆丁|小朋友|娃娃|稚气未脱)/.test(文)) return '幼童'
+  /* 中年 / 成熟长辈 */
+  if (/(?:妈妈|母亲|阿姨|大婶|婶婶|伯母|夫人|太太|爸爸|父亲|老爹|校长|院长|局长|馆长|家主|族长|宗主|掌门|中年)/.test(文)) return '中年'
+  if (/(?:大叔|导师|教师|老师|老板|掌柜|师父|成熟|成年|职场|御姐)/.test(文)) return '成年'
+  if (/(?:大学|学姐|学长|青年|姐姐|兄长|世子|医生|总裁|前辈)/.test(文)) return '青年'
   return ''
 }
 
@@ -463,21 +694,42 @@ export function 匹配角色声型(角色信息 = {}, 已占集合 = new Set(), 
     Array.isArray(角色信息.tags) ? 角色信息.tags.join(' ') : 角色信息.标签,
   ].filter(Boolean).join(' ')
   const gender = (显式性别 === '男' || 显式性别 === '女') ? 显式性别 : 推断角色性别(描述, 名)
-  const age = String(角色信息.ageBand || 角色信息.年龄段 || 推断年龄段(描述) || (gender === '男' ? '少年' : '少女'))
+  const 推断龄 = 推断年龄段(描述, 名)
+  const age = String(角色信息.ageBand || 角色信息.年龄段 || 推断龄 || (gender === '男' ? '少年' : '少女'))
   const 显式声型 = String(角色信息.archetype || 角色信息.voiceId || '').trim()
 
-  const 池 = (Array.isArray(声线表) ? 声线表 : []).filter((v) => v && v.gender === gender)
-  if (!池.length) return { gender, ageBand: age, archetype: gender === '男' ? 'M01_dry_cynical_boy' : 'F02_natural_warm_girl', playback_speed: 1.0, clarity_eq: 0 }
-
+  const 全表 = Array.isArray(声线表) ? 声线表 : []
   if (显式声型) {
-    const 直中 = 池.find((v) => v.id === 显式声型)
+    const 直中 = 全表.find((v) => v && v.id === 显式声型)
     if (直中) {
       已占集合.add(直中.id)
-      return { gender, ageBand:直中.ageBand || age, archetype: 直中.id, archetypeName: 直中.name, playback_speed: 直中.playback_speed || 1.0, clarity_eq: 直中.clarity_eq || 0 }
+      return { gender: 直中.gender || gender, ageBand: 直中.ageBand || age, archetype: 直中.id, archetypeName: 直中.name, playback_speed: 直中.playback_speed || 1.0, clarity_eq: 直中.clarity_eq || 0 }
     }
   }
 
-  /* 关键词扩展同义词打分 */
+  /* 默认自动分配仅从通用 Apache-2.0 声型池挑选（不改动既有中文卡默认配音，也不误把日配真人干声塞给普通中文卡） */
+  const 通用同性池 = 全表.filter((v) => v && v.gender === gender && v.pack !== 'ja-free' && !/^JA_/.test(String(v.id || '')))
+  const 同性池 = 通用同性池.length ? 通用同性池 : 全表.filter((v) => v && v.gender === gender)
+  if (!同性池.length) return { gender, ageBand: age, archetype: gender === '男' ? 'M01_dry_cynical_boy' : 'F02_natural_warm_girl', playback_speed: 1.0, clarity_eq: 0 }
+
+  /* 硬年龄段隔离池：老年只用老年声线，幼童只用童声，少年少女/青年绝不误落老年或幼童声线 */
+  let 池 = 同性池
+  if (age === '老年') {
+    const 专 = 同性池.filter((v) => v.ageBand === '老年')
+    if (专.length) 池 = 专
+  } else if (age === '幼童') {
+    const 专 = 同性池.filter((v) => v.ageBand === '幼童')
+    if (专.length) 池 = 专
+  } else if (age === '中年') {
+    const 专 = 同性池.filter((v) => v.ageBand === '中年' || v.ageBand === '成年')
+    if (专.length) 池 = 专
+  } else {
+    const 常规 = 同性池.filter((v) => v.ageBand !== '老年' && v.ageBand !== '幼童')
+    if (常规.length) 池 = 常规
+  }
+
+  /* 关键词扩展同义词打分（覆盖 26 通用全年龄声型，默认不抢占 10 日配参考声型） */
+  const 匹配文本 = 名 + ' ' + 描述
   const 同义扩展 = [
     [/冰山|毒舌|清冷|高冷|冷淡|优等生|孤高|克制|部长/, ['高冷', '清冷', '克制', '理性', '毒舌']],
     [/元气|团子|温柔|开朗|阳光|现充|友善|邻家|活泼同班/, ['元气', '开朗', '随和', '真诚', '阳光', '爽朗']],
@@ -487,27 +739,33 @@ export function 匹配角色声型(角色信息 = {}, 已占集合 = new Set(), 
     [/姐姐|大学|神秘|腹黑|压迫感|游刃有余|贵女|观察者/, ['大姐姐', '优雅', '神秘', '腹黑', '从容']],
     [/不良|大姐头|酷飒|沙哑|嘴硬|女武者|酷女孩/, ['酷女孩', '飒爽', '直率', '大姐头', '嘴硬']],
     [/治愈|文静|文学|体贴|害羞|柔弱|圣女|医者|青梅/, ['温柔', '文静', '治愈', '体贴', '柔软']],
+    [/奶奶|老奶奶|婆婆|祖母|外婆|姥姥|老太太|慈祥|和蔼/, ['奶奶', '老奶奶', '婆婆', '慈祥', '和蔼']],
+    [/小女孩|幼童|女童|幼女|萝莉|小学生|小朋友|软萌|天真/, ['小女孩', '女童', '童声', '软萌', '天真']],
+    [/妈妈|母亲|太太|阿姨|夫人|温婉|贤惠/, ['妈妈', '母亲', '阿姨', '温婉', '中年']],
     [/死鱼眼|孤狼|自爆|吐槽|阴郁|别扭|现实派/, ['吐槽', '孤狼', '理性', '平淡', '死鱼眼']],
     [/中二|热血|文豪|剑豪|冒险|冲劲|大嗓门/, ['热血', '直率', '中二', '干劲', '冒险']],
     [/贵公子|冷静|学霸|完美|世子|军师/, ['清冷', '优雅', '贵公子', '冷静']],
     [/温和|斯文|暖男|学长|体贴|礼貌|柔和/, ['温和', '斯文', '学长', '治愈', '礼貌']],
     [/大叔|沉稳|老爹|师父|掌柜|沧桑|长辈/, ['大叔', '沉稳', '醇厚', '长辈', '导师']],
+    [/爷爷|老爷爷|外公|姥爷|老伯|老先生|老者|长老|宗师|苍老/, ['爷爷', '老爷爷', '老者', '苍老', '慈祥']],
+    [/小男孩|男童|正太|顽皮|小学生|小朋友/, ['小男孩', '男童', '童声', '正太', '顽皮']],
+    [/校长|父亲|爸爸|严厉|威严|低沉|掌门|上位者|霸总|家主/, ['威严', '校长', '父亲', '严厉', '低沉', '中年']],
   ]
   const 命中的词 = new Set()
   for (const [正则, 词表] of 同义扩展) {
-    if (正则.test(描述)) 词表.forEach((w) => 命中的词.add(w))
+    if (正则.test(匹配文本)) 词表.forEach((w) => 命中的词.add(w))
   }
 
   let 排 = 池.map((v, idx) => {
     let 分 = 0
     for (const t of (v.tags || [])) {
-      if (描述.includes(t)) 分 += 6
+      if (匹配文本.includes(t)) 分 += 6
       if (命中的词.has(t)) 分 += 4
     }
     for (const 段 of String(v.suitable || '').split(/[、，,\s]+/)) {
-      if (段 && 段.length >= 2 && 描述.includes(段)) 分 += 8
+      if (段 && 段.length >= 2 && 匹配文本.includes(段)) 分 += 8
     }
-    if (age && v.ageBand === age) 分 += 3
+    if (age && v.ageBand === age) 分 += 12
     /* 确定性哈希微扰：无标签角色也能按名字稳定散列，不全部挤在 0 号音色 */
     let 哈希 = 0
     for (let i = 0; i < 名.length; i++) 哈希 = ((哈希 * 31) + 名.charCodeAt(i)) >>> 0
@@ -526,6 +784,39 @@ export function 匹配角色声型(角色信息 = {}, 已占集合 = new Set(), 
     playback_speed: 选.v.playback_speed || 1.0,
     clarity_eq: 选.v.clarity_eq || 0,
   }
+}
+
+/* 0-Token 诊断用：校验 voiceCards 是否存在老年/幼童/性别错配（如奶奶配成少女声、爷爷配成少年声） */
+export function 校验配声卡年龄性别(voiceCards = {}, 人物简述表 = {}) {
+  const 错配 = []
+  const 女声前缀 = /^(?:JA_)?F\d{2}_/
+  const 男声前缀 = /^(?:JA_)?M\d{2}_/
+  const 老年声型 = new Set(['F09_kind_grandma', 'M07_wise_elder'])
+  const 幼童声型 = new Set(['F10_sweet_child_girl', 'M08_lively_child_boy', 'M11_clear_child_boy'])
+  for (const [名, cfg] of Object.entries(voiceCards || {})) {
+    if (!cfg || typeof cfg !== 'object') continue
+    const arch = String(cfg.archetype || cfg.voiceId || '').trim()
+    if (!arch) continue
+    const 上下文 = [名, cfg.brief, cfg.简述, 人物简述表[名]].filter(Boolean).join(' ')
+    const 期望性别 = (cfg.gender === '男' || cfg.gender === '女') ? cfg.gender : 推断角色性别(上下文, 名)
+    const 期望龄 = 推断年龄段(上下文, 名)
+    if (期望性别 === '女' && 男声前缀.test(arch)) {
+      错配.push({ 角色: 名, 原因: `女性角色「${名}」绑定了男声「${arch}」`, 建议: '改配对应年龄段的 F01~F15 / JA_F01~F06 女声' })
+      continue
+    }
+    if (期望性别 === '男' && 女声前缀.test(arch)) {
+      错配.push({ 角色: 名, 原因: `男性角色「${名}」绑定了女声「${arch}」`, 建议: '改配对应年龄段的 M01~M11 / JA_M01~M04 男声' })
+      continue
+    }
+    if (期望龄 === '老年' && !老年声型.has(arch)) {
+      const 推荐 = 期望性别 === '男' ? 'M07_wise_elder（苍老和蔼爷爷）' : 'F09_kind_grandma（慈祥温和奶奶）'
+      错配.push({ 角色: 名, 原因: `老年角色「${名}」错配了非老年声线「${arch}」`, 建议: `建议改为 ${推荐}` })
+    } else if (期望龄 === '幼童' && !幼童声型.has(arch)) {
+      const 推荐 = 期望性别 === '男' ? 'M08_lively_child_boy / M11_clear_child_boy（小男孩）' : 'F10_sweet_child_girl（软萌天真小女孩）'
+      错配.push({ 角色: 名, 原因: `幼童角色「${名}」错配了非童声声线「${arch}」`, 建议: `建议改为 ${推荐}` })
+    }
+  }
+  return 错配
 }
 
 /* 语言自动识别 */
@@ -600,7 +891,8 @@ export async function 扫描本机TTS() {
               recommendedBatch = vramTotalMb < 6800 ? 1 : (vramTotalMb < 7600 ? 2 : (vramTotalMb < 11000 ? 3 : (vramTotalMb < 15500 ? 4 : 6)))
             }
             const vramTag = vramTotalMb > 0 ? ` · ${Math.round(vramTotalMb / 1024)}GB` : ''
-            detail = j.gpu ? `${j.gpu}${vramTag} (GPU批并行推荐${recommendedBatch}句)` : (j.version ? `v${j.version}` : '在线')
+            const voiceTag = Number(j.seed_voices) >= 36 ? ` · 36声型${j.same_lang_icl ? '·同语种ICL' : ''}` : (Number(j.seed_voices) > 0 ? ` · ${j.seed_voices}声型` : '')
+            detail = j.gpu ? `${j.gpu}${vramTag}${voiceTag} (GPU批并行推荐${recommendedBatch}句)` : (j.version ? `v${j.version}${voiceTag}` : '在线')
           } else {
             recommendedBatch = 1
             detail = j.version ? `v${j.version} (单卡串行预载)` : '在线 (单卡串行预载)'
@@ -633,9 +925,13 @@ export async function 拉取平台音色(请求 = {}, HERE = '') {
 
   const 内置声线 = 包.voices.map((v) => ({
     id: v.id,
-    name: `${v.name}（${v.gender}·${v.ageBand}）`,
+    name: v.pack === 'ja-free' ? `${v.name}（日配真人·${v.gender}·${v.ageBand}）` : `${v.name}（${v.gender}·${v.ageBand}）`,
     gender: v.gender,
     ageBand: v.ageBand,
+    pack: v.pack || 'universal-zh',
+    language: v.language || 'Chinese',
+    credit: v.credit || '',
+    license: v.license || '',
     tags: v.tags,
     suitable: v.suitable,
     previewUrl: v.previewUrl,
@@ -689,31 +985,61 @@ export async function 拉取平台音色(请求 = {}, HERE = '') {
   }
 }
 
-/* 跨语种轻翻译缓存（仅当玩家显式开启「中字日配」或「中字英配」时按需触发） */
+/* 跨语种轻翻译缓存（仅当玩家显式开启「中字日配」或「中字英配」时按需触发；无 AI 密钥时自动走免费轻译兜底） */
 const _译缓存 = new Map()
 async function 按需转译配音台词(台词, 源语, 目标语, 角色名, 轻译回调) {
   if (!目标语 || 目标语 === 'auto' || 目标语 === 源语) return 台词
-  if (typeof 轻译回调 !== 'function') return 台词
   const 键 = `${目标语}|${角色名}|${台词}`
   if (_译缓存.has(键)) return _译缓存.get(键)
-  try {
-    const 目标名 = 目标语 === 'ja' ? '自然口语化的二次元动漫日语台词（只输出日文台词本身，不要罗马音与解释）'
-      : 'natural spoken anime English dialogue (output ONLY the spoken English line, no quotes or notes)'
-    const 译 = String(await 轻译回调(台词, 目标名, 角色名) || '').trim().replace(/^["「『]|["」』]$/g, '')
-    if (译) {
-      if (_译缓存.size >= 300) _译缓存.delete(_译缓存.keys().next().value)
-      _译缓存.set(键, 译)
-      return 译
+  let 译 = ''
+  if (typeof 轻译回调 === 'function') {
+    try {
+      const 目标名 = 目标语 === 'ja' ? '自然口语化的二次元动漫日语台词（只输出日文台词本身，不要罗马音与解释）'
+        : 'natural spoken anime English dialogue (output ONLY the spoken English line, no quotes or notes)'
+      译 = String(await 轻译回调(台词, 目标名, 角色名) || '').trim().replace(/^["「『]|["」』]$/g, '')
+    } catch {}
+  }
+  if (!译 && (目标语 === 'ja' || 目标语 === 'en')) {
+    try {
+      const sl = 源语 === 'ja' ? 'ja' : (源语 === 'en' ? 'en' : 'zh-CN')
+      const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=${目标语}&dt=t&q=${encodeURIComponent(台词)}`
+      const r = await fetch(url, { signal: AbortSignal.timeout(4500), headers: { 'user-agent': 'Mozilla/5.0' } })
+      if (r.ok) {
+        const j = await r.json()
+        if (Array.isArray(j) && Array.isArray(j[0])) {
+          译 = j[0].map(s => (Array.isArray(s) && s[0]) ? s[0] : '').join('').trim()
+        }
+      }
+    } catch {}
+  }
+  if (!译 && (目标语 === 'ja' || 目标语 === 'en')) {
+    try {
+      const sl = 源语 === 'ja' ? 'ja' : (源语 === 'en' ? 'en' : 'zh-CN')
+      const url2 = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(台词)}&langpair=${sl}|${目标语}`
+      const r2 = await fetch(url2, { signal: AbortSignal.timeout(4500) })
+      if (r2.ok) {
+        const j2 = await r2.json()
+        const cand = String(j2?.responseData?.translatedText || '').trim()
+        if (cand && !/MYMEMORY WARNING/i.test(cand)) 译 = cand
+      }
+    } catch {}
+  }
+  if (译) {
+    if (目标语 === 'ja') {
+      译 = 译.replace(/(?<=[\u3040-\u30ff\u4e00-\u9fff])\s+(?=[\u3040-\u30ff\u4e00-\u9fff])/g, '')
     }
-  } catch {}
+    if (_译缓存.size >= 500) _译缓存.delete(_译缓存.keys().next().value)
+    _译缓存.set(键, 译)
+    return 译
+  }
   return 台词
 }
 
 function 解析预设映射音色(provider, voiceId, gender = '女') {
   const 表 = PRESET_VOICE_MAP[provider] || {}
   if (表[voiceId]) return 表[voiceId]
-  /* 若用户自己填了平台原生 voice_id（不以 F0/M0 开头），原样透传 */
-  if (voiceId && !/^[FM]0[1-8]_/.test(voiceId)) return voiceId
+  /* 若用户自己填了平台原生 voice_id（不以 F/M+两位数字或 JA_F/M+两位数字开头），原样透传 */
+  if (voiceId && !/^(?:JA_)?[FM]\d{2}_/.test(voiceId)) return voiceId
   const 默认键 = gender === '男' ? 'M01_dry_cynical_boy' : 'F02_natural_warm_girl'
   return 表[默认键] || voiceId
 }
@@ -931,7 +1257,7 @@ async function _执行合成角色语音(请求 = {}, HERE = '', 选项 = {}, pr
         text_lang: 最终语,
         ref_audio_path: resolve(种子.seedFile),
         prompt_text: 种子.ref_text,
-        prompt_lang: 'zh',
+        prompt_lang: 种子.language === 'Japanese' ? 'ja' : 'zh',
         speed_factor: speed,
         media_type: 'wav',
       }),

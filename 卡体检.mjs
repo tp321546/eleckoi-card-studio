@@ -1225,6 +1225,54 @@ if (旧名变量们.length) 提('A23', '这张卡用的是旧名 心轴_（新�
               提('A27', '导图节点门槛或 EJS 词条引用了从不被任何节点递增的孤儿次数变量（会导致重复上限失效或后置来信永远不触发）：' + Array.from(new Set(死次数门槛)).slice(0, 6).join('、'))
             }
           }
+          const 档名总集 = new Set(关系们.flatMap(r => (Array.isArray(r?.档) ? r.档 : []).map(d => String(d?.名 || '').trim())).filter(Boolean))
+          if (档名总集.size) {
+            const 死关系档 = []
+            const 扫关系档 = (c, 标题) => {
+              if (!c || typeof c !== 'object') return
+              if (Array.isArray(c)) { c.forEach(x => 扫关系档(x, 标题)); return }
+              const req = String(c.关系 || '').trim()
+              if (req && !/^(?:且|或|and|or)$/i.test(req) && !Array.isArray(c.条件) && !Array.isArray(c.条件们)) {
+                const 净 = req.replace(/(?:以上|以下|及以上|及以下|\+)$/, '').trim()
+                if (净 && !档名总集.has(净)) 死关系档.push(标题 + '「' + req + '」')
+              }
+              for (const sub of Object.values(c)) if (sub && typeof sub === 'object') 扫关系档(sub, 标题)
+            }
+            for (const n of 图节点们) 扫关系档(n?.门槛, n?.标题 || n?.id || '?')
+            if (死关系档.length) {
+              提('A27', '导图节点关系门槛使用了不在当前关系阶段表（' + [...档名总集].join('/') + '）内的档名（将永远无法触发）：' + Array.from(new Set(死关系档)).slice(0, 6).join('、'))
+            }
+          }
+        }
+      }
+      /* A33：前端 manifest.voiceCards 年龄段/性别错配软检测（如奶奶/爷爷配了少年少女声） */
+      let 清单声 = null
+      for (const proj of (卡.frontends?.projects || [])) {
+        const mf = (proj?.files || []).find(f => /^(?:assets\/)?manifest\.json$/i.test(String(f?.path || '')))
+        if (mf && typeof mf.content === 'string') {
+          try {
+            const mj = JSON.parse(Buffer.from(mf.content, 'base64').toString('utf8'))
+            if (mj?.voiceCards && typeof mj.voiceCards === 'object') { 清单声 = mj.voiceCards; break }
+          } catch {}
+        }
+      }
+      if (清单声) {
+        const 错配声 = []
+        const 老年声 = new Set(['F09_kind_grandma', 'M07_wise_elder'])
+        const 幼童声 = new Set(['F10_sweet_child_girl', 'M08_lively_child_boy', 'M11_clear_child_boy'])
+        for (const [角色, cfg] of Object.entries(清单声)) {
+          if (!cfg || typeof cfg !== 'object') continue
+          const arch = String(cfg.archetype || '').trim()
+          if (!arch) continue
+          const 上下 = 角色 + ' ' + String(cfg.brief || '')
+          if (/(?:奶奶|老奶奶|婆婆|祖母|外婆|老太太|爷爷|老爷爷|外公|老伯|老先生|老翁|老者|太上长老)/.test(上下) && !老年声.has(arch)) {
+            错配声.push(角色 + '→' + arch + '(应配老年声)')
+          } else if (/(?:小女孩|小男孩|幼童|孩童|女童|男童|小学生|幼儿园|萝莉|正太)/.test(上下) && !幼童声.has(arch)) {
+            错配声.push(角色 + '→' + arch + '(应配幼童声)')
+          }
+        }
+        if (错配声.length) {
+          提('A33', '前端 voiceCards 存在老年/幼童角色错配年轻声线（请使用内置 36 声型库中的全年龄声线 F09/F10/F11/M07/M08/M09/M11）：' + 错配声.slice(0, 6).join('、'))
         }
       }
     } catch {}

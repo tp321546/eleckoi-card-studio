@@ -13882,8 +13882,8 @@ function 拷目录(源, 目标) {
   }
 }
 const 前端编译链 = [
-  { 名: '插件副本', 打包: join(HERE, 'galgame', 'tools', '打包.mjs'), 页面: join(HERE, 'galgame', '页面') },
   { 名: '开发仓库', 打包: join(HERE, 'galgame前端项目', 'tools', '打包.mjs'), 页面: join(HERE, 'galgame前端项目', '页面') },
+  { 名: '插件副本', 打包: join(HERE, 'galgame', 'tools', '打包.mjs'), 页面: join(HERE, 'galgame', '页面') },
 ]
 /* ============================================================
    **前端页布局（P23）：把「最终效果」里摆好的百分比坐标带进 ZIP。**
@@ -14336,8 +14336,8 @@ function 写制作文件(页面目录, 当前媒体) {
 }
 function 预构建前端() {
   const 候选 = [
-    { 来源: '预构建 · 插件页面模板', zip: join(HERE, 'galgame', '页面', 'galgame-前端.zip') },
     { 来源: '预构建 · 开发仓库', zip: join(HERE, 'galgame前端项目', '页面', 'galgame-前端.zip') },
+    { 来源: '预构建 · 插件页面模板', zip: join(HERE, 'galgame', '页面', 'galgame-前端.zip') },
     { 来源: '预构建 · 交付副本', zip: join(HERE, 'prototype', '交付', 'galgame-frontend.zip') },
   ]
   const 找过 = 候选.map(c => c.zip + (existsSync(c.zip) ? '（在）' : '（没有）'))
@@ -16075,8 +16075,12 @@ const server = createServer(async (req, res) => {
         if (path === '/api/tts/seed' && req.method === 'GET') {
           const id = String(url.searchParams.get('id') || '').replace(/[^A-Za-z0-9_-]/g, '')
           if (!id) return 送TTS(400, { ok: false, error: 'missing seed id' })
-          const mp3Path = join(HERE, 'prototype', '内置语音包', 'mp3', id + '.mp3')
-          if (!existsSync(mp3Path)) return 送TTS(404, { ok: false, error: 'seed not found: ' + id })
+          const 候选路 = [
+            join(HERE, 'prototype', '内置语音包', 'mp3', id + '.mp3'),
+            join(HERE, 'prototype', '内置语音包', 'ja', 'mp3', id + '.mp3'),
+          ]
+          const mp3Path = 候选路.find((p) => existsSync(p))
+          if (!mp3Path) return 送TTS(404, { ok: false, error: 'seed not found: ' + id })
           const mp3Buf = readFileSync(mp3Path)
           res.writeHead(200, { ...ttsCors, 'content-type': 'audio/mpeg', 'content-length': mp3Buf.length })
           return res.end(mp3Buf)

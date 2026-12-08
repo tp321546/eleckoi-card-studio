@@ -543,16 +543,17 @@
       '<div class="ms-opt-label">卡型偏好</div>' +
       '<div class="ms-pills">' + ctPills + '</div>' +
       ((state.cardType === 'galgame' || state.cardType === 'auto')
-        ? '<div class="ms-opt-label">高自由度内置四季自由场景包（按需地点 0 常驻膨胀 · PC 完整版自动挂载实图）</div>' +
+        ? '<div class="ms-opt-label">内置自由场景包（按需地点 0 常驻膨胀 · PC 完整版自动挂载实图）</div>' +
           '<select id="ms-scene-pack-sel" class="ms-select" style="margin-bottom:8px">' +
             '<option value=""' + (!state.builtinScenePack ? ' selected' : '') + '>不自动挂载（仅用故事自带地点）</option>' +
-            '<option value="campus_town_seasons"' + (state.builtinScenePack === 'campus_town_seasons' ? ' selected' : '') + '>🌿 完整校园·城镇·四季晴雨雪自由场景包（全部通用地点）</option>' +
+            '<option value="campus_urban_compact"' + (state.builtinScenePack === 'campus_urban_compact' ? ' selected' : '') + '>✨ 精简校园·城镇场景包（推荐·自动防膨胀且无春夏秋雪）</option>' +
+            '<option value="campus_town_seasons"' + (state.builtinScenePack === 'campus_town_seasons' ? ' selected' : '') + '>🌿 完整校园·城镇·四季晴雨雪自由场景包</option>' +
             '<option value="campus"' + (state.builtinScenePack === 'campus' ? ' selected' : '') + '>🏫 校园日常与社团运动全套</option>' +
             '<option value="town"' + (state.builtinScenePack === 'town' ? ' selected' : '') + '>🏙️ 城镇商业与约会全套</option>' +
             '<option value="nature_seasons"' + (state.builtinScenePack === 'nature_seasons' ? ' selected' : '') + '>🌸 四季晴雨雪自然风景全套</option>' +
           '</select>'
         : '') +
-      '<label class="ms-check-row"><input type="checkbox" id="ms-council-chk"' + (state.enableCouncil ? ' checked' : '') + '><span>开启四角色世界评审会独立交叉质检（推荐）</span></label>' +
+      '<label class="ms-check-row"><input type="checkbox" id="ms-council-chk"' + (state.enableCouncil ? ' checked' : '') + '><span>开启 AI 交叉终审（推荐；非战斗卡自动 0 Token 跳过战斗数值师）</span></label>' +
       (hasActiveJob ? '' : '<button type="button" id="ms-start-make" class="ms-btn-primary"' + (jobDisabled ? ' disabled' : '') + '>' +
         (state.jobPending === 'start' ? '⏳ 正在启动…' : (state.jobRunning ? '⏳ 正在结束上一个任务…' : '✨ 开始一键制卡')) +
       '</button>') +
