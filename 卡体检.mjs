@@ -1035,6 +1035,44 @@ if (旧名变量们.length) 提('A23', '这张卡用的是旧名 心轴_（新�
         提('A31', '设定库 agent_selection_hint 存在机械截断残句或括号未闭合（会影响 AI 按需检索判断，请人工浓缩完整短句勿直接 .slice 截断）：' + 残句提示.slice(0, 6).join('、'))
       }
     }
+    /* A32：开场白与设定库示例中的空白 <say>/<narrate> 标签或无台词空【屏】检测 */
+    {
+      const 空标签问题 = []
+      const 待检开场 = []
+      if (typeof 卡.character?.opening === 'string' && 卡.character.opening.trim()) {
+        待检开场.push(['默认开场', 卡.character.opening])
+      }
+      const 开场集 = typeof 卡.character_openings === 'string'
+        ? (() => { try { return JSON.parse(卡.character_openings) } catch { return null } })()
+        : 卡.character_openings
+      for (const op of (开场集?.openingMessages || [])) {
+        if (op?.content) 待检开场.push([String(op.title || op.id || '多开场'), String(op.content)])
+      }
+      for (const [名, 文] of 待检开场) {
+        for (const m of 文.matchAll(/<\s*(say|narrate)\b[^>]*>([\s\S]*?)<\s*\/\s*\1\s*>/gi)) {
+          const 净 = String(m[2] || '').replace(/[\u200b-\u200f\u2028-\u202f\u2060-\u206f\ufeff]/g, '').trim()
+          if (!净 || /^["'“”‘’「」『』\s]+$/.test(净)) {
+            空标签问题.push(名 + '含空<' + m[1] + '>')
+          }
+        }
+        const 屏段 = 文.split(/【\s*(?:屏|界面)\s*】[^\r\n]*/)
+        if (屏段.length > 1) {
+          屏段.forEach((段, idx) => {
+            const 段净 = String(段 || '').replace(/^\s*\{[\s\S]*?\}\s*/, '').trim()
+            if (!段净) return
+            const 有正文 = /<\s*(?:say|narrate)\b[^>]*>[\s\S]*?\S[\s\S]*?<\s*\/\s*(?:say|narrate)\s*>/i.test(段净) ||
+              段净.split(/\r?\n/).some(ln => {
+                const t = ln.trim()
+                return t && !/^【(?:场景|地点|在场|出场|服装)】/.test(t) && !/^@@/.test(t) && !/^\[\[?EV/.test(t)
+              })
+            if (!有正文) 空标签问题.push(名 + '第' + (idx + 1) + '屏仅含元数据无台词')
+          })
+        }
+      }
+      if (空标签问题.length) {
+        提('A32', '开场白存在空白台词标签或无台词空【屏】（易在切屏时造成空白停顿，请删除空标签或将【场景】/【在场】与首句台词合并同屏）：' + Array.from(new Set(空标签问题)).slice(0, 6).join('、'))
+      }
+    }
     try {
       let 图数据 = null
       const 卡目录 = path.dirname(卡路)
