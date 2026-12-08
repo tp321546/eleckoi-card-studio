@@ -562,15 +562,19 @@
         "高中女生",
         "中日同人"
       ],
-      "suitable": "开朗真诚高中女生、高兴时尾音自然微翘不过头的暖系女主（中日双语同声线极稳）",
+      "suitable": "开朗真诚高中女生、高兴时尾音自然微翘不过头的暖系女主（中文采用方案A温和润色、日语自动切方案D饱满丰润锚点）",
       "ref_text": "姐姐，作业我都写完啦！刚才在路边看到一只特别小的橘猫，走起路来摇摇晃晃的，可好玩了。",
       "wav": "wav/F14_warm_lilt_girl.wav",
       "mp3": "mp3/F14_warm_lilt_girl.mp3",
-      "duration_sec": 8.26,
+      "duration_sec": 8.25,
       "mp3_kb": 97.6,
       "playback_speed": 1.0,
       "clarity_eq": 0,
-      "license": "Apache-2.0 (synthesized by Qwen3-TTS, royalty-free, IP-free)"
+      "license": "Apache-2.0 (synthesized by Qwen3-TTS, royalty-free, IP-free)",
+      "wav_ja": "wav/F14_warm_lilt_girl_ja.wav",
+      "wav_ja_lang": "Chinese",
+      "wav_ja_duration_sec": 9.04,
+      "mp3_ja": "mp3/F14_warm_lilt_girl_ja.mp3"
     },
     {
       "id": "F15_crisp_cool_girl",

@@ -1941,25 +1941,35 @@ function 注册回复偏好路由(ctx, 取产品数据) {
 }
 
 export function apply(ctx) {
+  /* 2026-12-08 硬红线：本插件默认 100% 仅作「制卡 / 改卡工作台」，绝不参与任何角色卡的游玩过程。
+     所有历史游玩期钩子（system-prompt/assemble 投影、session/event 记账、回合候选/正文兼容、
+     程序变量守卫、旧 lifecycle.register 与游玩期 /dsh-card-studio/tts 代理）默认全部关闭，
+     仅当配置文件显式写入 enableLegacyGameplayHooks: true 时才为旧实验工程启用。 */
+  const 初始配置 = readConfig()
+  const 启用游玩期旧钩子 = !!(初始配置 && 初始配置.enableLegacyGameplayHooks === true)
   let 回复偏好产品数据 = null
   // 原生 RuntimeContexts 为每次新请求 prepare 新对象。工具多步复用相同候选；
   // 再按正式轮次核对，保证一轮内设置更改只影响下一轮。
   const 回合代言档位 = new WeakMap()
-  ctx.inject(['eleckoiProductData'], function (c) {
-    回复偏好产品数据 = c.eleckoiProductData || null
-    c.effect(() => () => { 回复偏好产品数据 = null })
-  })
+  if (启用游玩期旧钩子) {
+    ctx.inject(['eleckoiProductData'], function (c) {
+      回复偏好产品数据 = c.eleckoiProductData || null
+      c.effect(() => () => { 回复偏好产品数据 = null })
+    })
+  }
   const lifecycle = ctx.eleckoiConversationLifecycle
   /* 0.3.5 已没有 register；旧回调只在仍带旧钩子的宿主上还有。
      模块级变量给下面的 helper 读，apply 里再算一次。 */
-  有钩子 = !!(lifecycle && typeof lifecycle.register === 'function')
-  ctx.inject(['tools', 'eleckoiRuntimeContexts'], c => {
-    runtimeContexts = c.eleckoiRuntimeContexts || null
-    if (typeof c.effect === 'function') c.effect(() => () => { runtimeContexts = null })
-    if (typeof c.tools.guard !== 'function') return
-    registerProgramVariableGuard(c)
-    log('程序变量写入守卫已加载')
-  })
+  有钩子 = 启用游玩期旧钩子 && !!(lifecycle && typeof lifecycle.register === 'function')
+  if (启用游玩期旧钩子) {
+    ctx.inject(['tools', 'eleckoiRuntimeContexts'], c => {
+      runtimeContexts = c.eleckoiRuntimeContexts || null
+      if (typeof c.effect === 'function') c.effect(() => () => { runtimeContexts = null })
+      if (typeof c.tools.guard !== 'function') return
+      registerProgramVariableGuard(c)
+      log('程序变量写入守卫已加载')
+    })
+  }
   if (typeof ctx.on === 'function') {
     const 创作流程段名 = 'eleckoi-card-runtime:workflow-guide'
     const 构造创作流程总纲 = () => {
@@ -1981,7 +1991,7 @@ export function apply(ctx) {
           ].join('\n')
         : `完整分册文档位于本插件目录：\n  · 创世技能书：${技能路径}\n  · 世界构筑公开流程：${流程路径}`
       return [
-        '【ElecKoi 卡制作器 · 一键制卡、世界构筑与 AI 制卡作业总纲（v2.01.00297 · 创作工作室必读）】',
+        '【ElecKoi 卡制作器 · 一键制卡、世界构筑与 AI 制卡作业总纲（v2.01.00321 · 创作工作室必读 · 插件零参与游玩）】',
         入口提示,
         '当你在创作工作室协助用户从零造世界、扩展相似世界观、或诊断修改已有 ElecKoi 角色卡时，必须遵守以下核心规范（需要详细参数表、40 种效果原子或体量底线时，请直接阅读上述《创世技能书》与《世界构筑公开流程》）：',
         '1. **绝不覆盖原卡红线**：修改任何现有角色卡时，必须先做安全副本与差异说明，所有导入或写回操作必须由用户明确确认并优先「另存为新角色」，绝不静默覆盖原角色。',
@@ -2003,6 +2013,7 @@ export function apply(ctx) {
       if (结果.sections.some(s => s?.name === 创作流程段名)) return 结果
       return { ...结果, sections: [...结果.sections, { name: 创作流程段名, text: 构造创作流程总纲(), interpolate: false }] }
     })
+    if (启用游玩期旧钩子) {
     ctx.on('system-prompt/assemble', async function (_assembly, context, next) {
       const 结果 = await next()
       if (!Array.isArray(结果?.sections) || !回复偏好产品数据) return 结果
@@ -2118,6 +2129,7 @@ export function apply(ctx) {
         warn('逐轮会话事件处理失败：' + ((err && err.message) || err))
       }
     })
+    }
   }
   /* ============================================================
      **一个依赖没了，不许把整个插件带走。**
@@ -2160,7 +2172,7 @@ export function apply(ctx) {
      （真 ElecKoi 里有这个 API，所以平时看不出来 —— 但这属于
       「一个可选功能把主功能带走」，不该这么写。）
      ============================================================ */
-  if (typeof ctx.inject === 'function') {
+  if (启用游玩期旧钩子 && typeof ctx.inject === 'function') {
     try {
       ctx.inject(['sessionQuery'], function (c) {
         sessionQuery = c.sessionQuery
@@ -2171,12 +2183,11 @@ export function apply(ctx) {
     } catch (e) {
       warn('挂 sessionQuery 失败（不影响读卡，只是读不到 AI 回复）：' + (e && e.message))
     }
-  } else {
-    warn('这个环境没有 ctx.inject —— 读不到 AI 的回复，别的功能照常')
   }
 
-  log('插件已加载 · 本体 ' + sizeOf('index.js') + 'B · 引擎 ' + sizeOf('engine.js') + 'B'
-    + ' · w_ai=' + E.CONFIG.w_ai + ' · 配置 ' + (fs.existsSync(CONFIG_PATH) ? '有' : '没有'))
+  log('插件已加载 · 纯制卡/改卡模式=' + (!启用游玩期旧钩子 ? '是（0% 参与任何卡游玩）' : '否（显式开启了旧游玩钩子）')
+    + ' · 本体 ' + sizeOf('index.js') + 'B · 引擎 ' + sizeOf('engine.js') + 'B'
+    + ' · 配置 ' + (fs.existsSync(CONFIG_PATH) ? '有' : '没有'))
 
    /* ============================================================
      自动拉起写卡工作台
@@ -2209,32 +2220,36 @@ export function apply(ctx) {
   })
   ctx.inject(['llm'], scope => {
     资产桥.setLlm(scope.llm)
-    安装回合候选(scope, {
-      取会话: sid => {
-        const state = 取运行上下文(sid)
-        return 是根运行上下文(state, sid) ? state : null
-      },
-      取数据: () => 回复偏好产品数据,
-      引擎路径: path.join(PACKAGE_ROOT, '工作室', 'galgame', '页面', '引擎.js'),
-    })
+    if (启用游玩期旧钩子) {
+      安装回合候选(scope, {
+        取会话: sid => {
+          const state = 取运行上下文(sid)
+          return 是根运行上下文(state, sid) ? state : null
+        },
+        取数据: () => 回复偏好产品数据,
+        引擎路径: path.join(PACKAGE_ROOT, '工作室', 'galgame', '页面', '引擎.js'),
+      })
+    }
     scope.effect(() => () => 资产桥.setLlm(null), '制卡工作台文本模型')
   })
   ctx.inject(['eleckoiCharacterConfigurationApi','eleckoiProductData'], scope => {
     资产桥.useConfiguration(scope.eleckoiCharacterConfigurationApi, scope.eleckoiProductData)
     scope.effect(() => () => 资产桥.useConfiguration(null), '制卡工作台角色配置')
   })
-  ctx.inject(['llm', 'tools', 'eleckoiProductData', 'eleckoiAuthorFrontendsApi'], scope => {
-    安装Gal正文兼容(scope, {
-      取会话: sid => {
-        const state = 取运行上下文(sid)
-        return 是根运行上下文(state, sid) ? state : null
-      },
-      产品数据: scope.eleckoiProductData,
-      前端: scope.eleckoiAuthorFrontendsApi,
-      已规范: () => log('[Galgame] 已规范本轮正式角色正文参数'),
+  if (启用游玩期旧钩子) {
+    ctx.inject(['llm', 'tools', 'eleckoiProductData', 'eleckoiAuthorFrontendsApi'], scope => {
+      安装Gal正文兼容(scope, {
+        取会话: sid => {
+          const state = 取运行上下文(sid)
+          return 是根运行上下文(state, sid) ? state : null
+        },
+        产品数据: scope.eleckoiProductData,
+        前端: scope.eleckoiAuthorFrontendsApi,
+        已规范: () => log('[Galgame] 已规范本轮正式角色正文参数'),
+      })
+      log('[Galgame] 正式角色正文参数兼容已登记')
     })
-    log('[Galgame] 正式角色正文参数兼容已登记')
-  })
+  }
   ctx.inject(['eleckoiAuthorFrontendsApi'], scope => {
     资产桥.useFrontends(scope.eleckoiAuthorFrontendsApi)
     scope.effect(() => () => 资产桥.useFrontends(null), '制卡工作台角色前端')
@@ -2272,7 +2287,7 @@ export function apply(ctx) {
       warn('拿不到 webServer —— 界面按钮不注入（不影响卡运行）')
       return
     }
-    注册回复偏好路由(c, () => 回复偏好产品数据)
+    if (启用游玩期旧钩子) 注册回复偏好路由(c, () => 回复偏好产品数据)
     /* 按钮的浏览器端代码走自己的路由 —— 不内联进注入行。
        原因见 lib/button.js 顶部的注释。 */
     let 按钮源 = ''
@@ -2400,7 +2415,8 @@ export function apply(ctx) {
     })
     c2.effect(function () { return function () { try { if (typeof 卸探 === 'function') 卸探() } catch (e) {} } })
 
-    /* 角色语音（TTS）同源/局域网桥接：使 PC 沙箱与手机局域网玩家无需额外放行防火墙端口即可复用工作台 TTS 网关 */
+    /* 2026-12-08：卡片游玩期已 100% 直连独立本地引擎或云端 API，默认不再注册游玩期 /dsh-card-studio/tts 桥接路由 */
+    if (!启用游玩期旧钩子) return
     const tts路由表 = [
       ['/dsh-card-studio/tts/pack', '/api/tts/pack'],
       ['/dsh-card-studio/tts/scan-local', '/api/tts/scan-local'],
@@ -2660,6 +2676,9 @@ export function apply(ctx) {
   })
 
   ctx.effect(function () {
+    if (!启用游玩期旧钩子) {
+      return function () {}
+    }
     if (!有钩子) {
       /* T-21a：这里不再是「这一半停了」。0.3.5 的真实回调已换成
          session/event + system-prompt/assemble（见上面的 投影本轮 / 记本轮账）。 */

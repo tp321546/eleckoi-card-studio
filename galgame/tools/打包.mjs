@@ -264,6 +264,62 @@ export function 打包(工程目录, 页面目录, 既有编译结果) {
   writeFileSync(join(页面, 'assets', '卡.json'), JSON.stringify(果.卡, null, 2), 'utf8')
   writeFileSync(join(页面, 'assets', '作品标识.json'), JSON.stringify(导出标识, null, 2), 'utf8')
 
+  /* 零插件离线试听与 Fish 本地克隆自足包：按本卡 voiceCards 实际用到的声型精简内嵌轻量化 MP3 母带
+     （典型 5 角色仅 ~480 KB；若页面目录已自带完整 voice_pack.json 则原样保留，绝不覆盖）。 */
+  try {
+    const 声包路 = join(页面, 'assets', 'voice_pack.json')
+    const 禁嵌 = 果?.素材清单?.voiceDefaults?.embedSeeds === false
+    const 绑表 = 果?.素材清单?.voiceCards || {}
+    const 用到 = [...new Set(Object.values(绑表).map(v => String(v?.archetype || '').trim()).filter(id => /^(?:JA_)?[FM]\d{2}_/.test(id)))]
+    if (!禁嵌 && 用到.length && !existsSync(声包路)) {
+      const 内置根 = join(import.meta.dirname, '..', '..', 'prototype', '内置语音包')
+      const 索引表 = new Map()
+      for (const [清单, 前缀, 包名] of [
+        [join(内置根, 'voice_pack.json'), 内置根, 'universal-zh'],
+        [join(内置根, 'ja', 'voice_pack_ja.json'), join(内置根, 'ja'), 'ja-free'],
+      ]) {
+        if (!existsSync(清单)) continue
+        const j = JSON.parse(readFileSync(清单, 'utf8'))
+        for (const v of (Array.isArray(j?.voices) ? j.voices : [])) {
+          if (v && v.id) 索引表.set(v.id, { v, 前缀, 包名 })
+        }
+      }
+      const 精简声 = []
+      for (const id of 用到) {
+        const 命 = 索引表.get(id)
+        if (!命) continue
+        const mp3Rel = String(命.v.mp3 || ('mp3/' + id + '.mp3')).replace(/\\/g, '/')
+        const mp3Abs = join(命.前缀, mp3Rel)
+        if (!existsSync(mp3Abs)) continue
+        const 项 = {
+          id,
+          name: 命.v.name || id,
+          gender: 命.v.gender || '女',
+          ageBand: 命.v.ageBand || '',
+          pack: 命.包名,
+          language: 命.v.language || (命.包名 === 'ja-free' ? 'Japanese' : 'Chinese'),
+          ref_text: 命.v.ref_text || '',
+          credit: 命.v.credit || '',
+          license: 命.v.license || '',
+          mp3_b64: readFileSync(mp3Abs).toString('base64'),
+        }
+        if (命.v.mp3_ja) {
+          const jaAbs = join(命.前缀, String(命.v.mp3_ja).replace(/\\/g, '/'))
+          if (existsSync(jaAbs)) 项.mp3_ja_b64 = readFileSync(jaAbs).toString('base64')
+        }
+        精简声.push(项)
+      }
+      if (精简声.length) {
+        writeFileSync(声包路, JSON.stringify({
+          format: 'eleckoi.card-voice-pack.lean',
+          version: 1,
+          note: '仅内嵌本卡实际绑定的声型母带，供零插件离线试听与 Fish 直连克隆使用',
+          voices: 精简声,
+        }), 'utf8')
+      }
+    }
+  } catch {}
+
   /* 直接内联唯一真源；临时页面与 ZIP 校验读取同一份自足入口。 */
   const 入口路径 = join(页面, 'index.html')
   const 协议源 = readFileSync(join(import.meta.dirname, '..', '..', 'prototype', '输出协议.js'), 'utf8')

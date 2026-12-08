@@ -303,6 +303,8 @@ const 原型运行期件 = [
   'prototype/数值设置.mjs',
   'prototype/galgame提示词.txt',
   'prototype/内置语音包/本地服务/galgame_api_server.py',
+  'prototype/内置语音包/本地服务/launch_galgame_api.py',
+  'prototype/内置语音包/本地服务/一键启动本地语音(8088).bat',
 ]
 for (const f of 原型运行期件) 要带.push(f)
 

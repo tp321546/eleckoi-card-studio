@@ -48,18 +48,11 @@ if torch.cuda.is_available():
     except Exception:
         pass
 
-_SCRIPT_DIR = pathlib.Path(__file__).resolve().parent
-_BUNDLED_PACK_DIR = _SCRIPT_DIR.parent
-ROOT = pathlib.Path(os.environ.get("QWEN_TTS_ROOT", r"G:\Qwen3-TTS"))
-MODELS = pathlib.Path(os.environ.get("QWEN_TTS_MODELS", str(ROOT / "models")))
-SEED_PACK_DIR = pathlib.Path(os.environ.get(
-    "QWEN_TTS_SEED_PACK",
-    str(ROOT / "plugin-voice-pack-v1") if (ROOT / "plugin-voice-pack-v1" / "voice_pack.json").exists() else str(_BUNDLED_PACK_DIR),
-))
-JA_SEED_PACK_DIR = pathlib.Path(os.environ.get(
-    "QWEN_TTS_JA_SEED_PACK",
-    str(ROOT / "ja-free-voice-pack") if (ROOT / "ja-free-voice-pack" / "voice_pack_ja.json").exists() else str(_BUNDLED_PACK_DIR / "ja"),
-))
+ROOT = pathlib.Path(r"G:\Qwen3-TTS")
+MODELS = ROOT / "models"
+_BUILTIN_PACK = Path(__file__).resolve().parent.parent
+SEED_PACK_DIR = (ROOT / "plugin-voice-pack-v1") if (ROOT / "plugin-voice-pack-v1" / "voice_pack.json").exists() else _BUILTIN_PACK
+JA_SEED_PACK_DIR = (ROOT / "ja-free-voice-pack") if (ROOT / "ja-free-voice-pack" / "voice_pack_ja.json").exists() else (_BUILTIN_PACK / "ja")
 DEFAULT_MODE = os.environ.get("QWEN_TTS_MODE", "base").strip().lower()
 PORT = int(os.environ.get("QWEN_TTS_PORT", "8088"))
 
@@ -100,7 +93,14 @@ def _load_one_pack(pack_dir: pathlib.Path, manifest_name: str, pack_tag: str, de
             audio_path = wav_abs if wav_abs.exists() else (mp3_abs if mp3_abs.exists() else None)
             if vid and audio_path:
                 v_lang = LANG_MAP.get(str(v.get("language") or default_lang).strip().lower(), default_lang)
-                out[vid] = {**v, "audio_path": str(audio_path), "pack": pack_tag, "language": v_lang}
+                entry = {**v, "audio_path": str(audio_path), "pack": pack_tag, "language": v_lang}
+                wav_ja_rel = v.get("wav_ja")
+                mp3_ja_rel = v.get("mp3_ja")
+                ja_path = (pack_dir / wav_ja_rel) if (wav_ja_rel and (pack_dir / wav_ja_rel).exists()) else ((pack_dir / mp3_ja_rel) if (mp3_ja_rel and (pack_dir / mp3_ja_rel).exists()) else None)
+                if ja_path is not None:
+                    entry["audio_path_ja"] = str(ja_path)
+                    entry["wav_ja_lang"] = LANG_MAP.get(str(v.get("wav_ja_lang") or "Japanese").strip().lower(), "Japanese")
+                out[vid] = entry
         return out
     except Exception as exc:
         print(f"[Qwen3-TTS] Warning: failed to read seed pack {manifest}: {exc}", flush=True)
@@ -121,7 +121,10 @@ def _should_use_xvec(voice_id: str, target_lang: str) -> bool:
     if target_lang == "Auto":
         return False
     meta = SEED_VOICES.get(voice_id) or {}
-    ref_lang = LANG_MAP.get(str(meta.get("language") or "Chinese").strip().lower(), "Chinese")
+    if target_lang == "Japanese" and meta.get("audio_path_ja"):
+        ref_lang = LANG_MAP.get(str(meta.get("wav_ja_lang") or "Japanese").strip().lower(), "Japanese")
+    else:
+        ref_lang = LANG_MAP.get(str(meta.get("language") or "Chinese").strip().lower(), "Chinese")
     if ref_lang == target_lang:
         return False
     return True
@@ -773,19 +776,23 @@ def get_model(mode: str = "base") -> Qwen3TTSModel:
         return _model
 
 
-def _ensure_clone_prompt(mdl: Qwen3TTSModel, voice_id: str, x_vector_only: bool = False):
-    cache_key = f"{voice_id}::xvec" if x_vector_only else voice_id
+def _ensure_clone_prompt(mdl: Qwen3TTSModel, voice_id: str, x_vector_only: bool = False, target_lang: str = ""):
+    meta_seed = SEED_VOICES.get(voice_id)
+    use_ja_anchor = bool(meta_seed and target_lang == "Japanese" and meta_seed.get("audio_path_ja"))
+    key_prefix = f"{voice_id}::ja" if use_ja_anchor else voice_id
+    cache_key = f"{key_prefix}::xvec" if x_vector_only else key_prefix
     if cache_key in _clone_prompts:
         return _clone_prompts[cache_key]
-    if voice_id in SEED_VOICES:
-        meta = SEED_VOICES[voice_id]
-        raw = pathlib.Path(meta["audio_path"]).read_bytes()
-        ext = pathlib.Path(meta["audio_path"]).suffix
+    if meta_seed is not None:
+        audio_file = meta_seed["audio_path_ja"] if use_ja_anchor else meta_seed["audio_path"]
+        ref_txt = (meta_seed.get("ref_text_ja") or meta_seed["ref_text"]) if use_ja_anchor else meta_seed["ref_text"]
+        raw = pathlib.Path(audio_file).read_bytes()
+        ext = pathlib.Path(audio_file).suffix
         arr, sr = _decode_audio_bytes(raw, ext)
         if x_vector_only:
             prompt = mdl.create_voice_clone_prompt(ref_audio=(arr, sr), x_vector_only_mode=True)
         else:
-            prompt = mdl.create_voice_clone_prompt(ref_audio=(arr, sr), ref_text=meta["ref_text"])
+            prompt = mdl.create_voice_clone_prompt(ref_audio=(arr, sr), ref_text=ref_txt)
         _clone_prompts[cache_key] = prompt
         return prompt
     if voice_id in _custom_clone_meta:
@@ -886,12 +893,13 @@ def health():
         pack_counts[pk] = pack_counts.get(pk, 0) + 1
     return {
         "ok": True,
-        "version": "1.8.1",
+        "version": "1.8.2",
         "cudagraph_accelerated": True,
         "auto_translate": True,
         "batch_supported": True,
         "stream_batch_supported": True,
         "same_lang_icl": True,
+        "seed_preview_supported": True,
         "max_batch": 6,
         "vram_total_mb": total_mb,
         "recommended_batch": rec_batch,
@@ -945,6 +953,23 @@ def list_voices():
         "registered_clones": all_clones,
         "languages": ["Auto", "Chinese", "Japanese", "English"],
     }
+
+
+@app.get("/v1/seed")
+def get_seed_audio(id: str = "", lang: str = "auto"):
+    """Stream built-in reference voice seed directly from standalone 8088 server (zero plugin needed)."""
+    vid = (id or "").strip()
+    meta = SEED_VOICES.get(vid)
+    if not meta:
+        raise HTTPException(404, f"Unknown seed voice: {vid}")
+    want_ja = (lang or "").strip().lower() in ("ja", "jp", "japanese")
+    p_str = (meta.get("audio_path_ja") if (want_ja and meta.get("audio_path_ja")) else None) or meta.get("audio_path") or ""
+    p = Path(p_str)
+    if not p.is_file():
+        raise HTTPException(404, f"Seed audio file missing for: {vid}")
+    ext = p.suffix.lower()
+    media_type = "audio/mpeg" if ext == ".mp3" else ("audio/wav" if ext == ".wav" else "application/octet-stream")
+    return Response(content=p.read_bytes(), media_type=media_type, headers={"Cache-Control": "public, max-age=3600"})
 
 
 @app.post("/v1/voices/reload")
@@ -1021,12 +1046,12 @@ def _run_tts_sync(req: SpeechRequest, text: str, lang: str, instruct: str, mode:
                             "sr": sr_b,
                             "ref_text": (req.ref_text or "").strip() or "你好，请多指教。",
                         }
-                    prompt = _ensure_clone_prompt(mdl, voice_id, x_vector_only=use_xvec)
+                    prompt = _ensure_clone_prompt(mdl, voice_id, x_vector_only=use_xvec, target_lang=lang)
                     if prompt is None:
                         fallback_id = next(iter(SEED_VOICES.keys()), None)
                         if not fallback_id:
                             raise HTTPException(400, f"Voice '{voice_id}' not registered in Base clone cache")
-                        prompt = _ensure_clone_prompt(mdl, fallback_id, x_vector_only=use_xvec)
+                        prompt = _ensure_clone_prompt(mdl, fallback_id, x_vector_only=use_xvec, target_lang=lang)
                     if job.get("cancelled"):
                         raise _TTSPreempted("cancelled after prompt")
                     wavs, sr = mdl.generate_voice_clone(
@@ -1173,12 +1198,12 @@ def _run_tts_batch_sync(items_spec: list[dict], mode: str, job: dict):
                                 "sr": sr_b,
                                 "ref_text": (it.get("ref_text") or "").strip() or "你好，请多指教。",
                             }
-                        pr = _ensure_clone_prompt(mdl, vid, x_vector_only=use_xvec)
+                        pr = _ensure_clone_prompt(mdl, vid, x_vector_only=use_xvec, target_lang=it["lang"])
                         if pr is None:
                             fb = next(iter(SEED_VOICES.keys()), None)
                             if not fb:
                                 raise HTTPException(400, f"Voice '{vid}' not registered in Base clone cache")
-                            pr = _ensure_clone_prompt(mdl, fb, x_vector_only=use_xvec)
+                            pr = _ensure_clone_prompt(mdl, fb, x_vector_only=use_xvec, target_lang=it["lang"])
                         # create_voice_clone_prompt returns a 1-element list[VoiceClonePromptItem]
                         prompts.append(pr[0] if isinstance(pr, list) else pr)
                     if job.get("cancelled"):
@@ -1352,12 +1377,12 @@ def _run_tts_batch_stream_sync(items_spec: list[dict], mode: str, job: dict, emi
                         "sr": sr_b,
                         "ref_text": (it.get("ref_text") or "").strip() or "你好，请多指教。",
                     }
-                pr = _ensure_clone_prompt(mdl, vid, x_vector_only=use_xvec)
+                pr = _ensure_clone_prompt(mdl, vid, x_vector_only=use_xvec, target_lang=it["lang"])
                 if pr is None:
                     fb = next(iter(SEED_VOICES.keys()), None)
                     if not fb:
                         raise HTTPException(400, f"Voice '{vid}' not registered in Base clone cache")
-                    pr = _ensure_clone_prompt(mdl, fb, x_vector_only=use_xvec)
+                    pr = _ensure_clone_prompt(mdl, fb, x_vector_only=use_xvec, target_lang=it["lang"])
                 p_item = pr[0] if isinstance(pr, list) else pr
                 prompts.append(p_item)
                 ref_codes[idx_p] = getattr(p_item, "ref_code", None) if not isinstance(p_item, dict) else p_item.get("ref_code")
@@ -1546,5 +1571,5 @@ async def synthesize_batch_stream(req: SpeechBatchRequest, request: Request):
 
 
 if __name__ == "__main__":
-    print(f"[Qwen3-TTS API v1.8.1] Listening on http://127.0.0.1:{PORT} (default_mode={DEFAULT_MODE}, seeds={len(SEED_VOICES)}, dual-cudagraph=ON, auto-translate=ON, same-lang-icl=ON, stream-batch=ON)", flush=True)
+    print(f"[Qwen3-TTS API v1.8.2] Listening on http://127.0.0.1:{PORT} (default_mode={DEFAULT_MODE}, seeds={len(SEED_VOICES)}, dual-cudagraph=ON, auto-translate=ON, same-lang-icl=ON, dual-anchor-ja=ON, seed-preview=ON, stream-batch=ON)", flush=True)
     uvicorn.run(app, host="0.0.0.0", port=PORT, log_level="warning")
