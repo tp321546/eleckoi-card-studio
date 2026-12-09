@@ -125,7 +125,7 @@ description: >-
   - **默认制图与音频出图硬规范（v2.01.00325 · 默认 WebP + 3 条例外红线）**：
     1. **场景背景与名场面 CG**：默认一代直接出图并压缩为 **WebP `quality=85, method=6`**（原分辨率不缩，比 PNG 小 85%~90%，肉眼几乎零画质损失，天然避开 ElecKoi 96 MB 单卡上限）；
     2. **透明底人物立绘**：默认存为带完整 Alpha 透明通道的 **RGBA WebP `quality=85~88, method=6`**（切立绘/手机端加载快 5 倍，严禁转 JPG 丢透明底）；
-    3. **3 条例外红线（严禁违规）**：① **角色卡封面与卡包载体本身（`card.json` `portrait` / 导出 `.png`）必须保持真 `.png`**（ElecKoi 靠 PNG `ekZa` 数据块载卡）；② **像素风（Pixel Art）与 1px 极细 UI 图标**必须用 **无损 WebP（`lossless`）或 PNG**（禁用有损压缩防毛边）；③ **严禁对已经压缩过的有损 WebP 反复二次重压**（新图一步到位存一代 `q=85` 即可）。
+    3. **3 条例外与头像防重红线（严禁违规）**：① **角色卡封面与卡包载体本身（`card.json` `portrait` / `avatarCircle` / 导出 `.png`）必须保持真彩 PNG（`optimize=True, compress_level=9`）**：建议封面存 `480×640～600×800` 24-bit RGB、并**独立提供 1:1 居中裁的 `256×256～320×320` `avatarCircle`**（`~110–175 KB`），严禁 `avatarCircle` 留空导致 1 MB+ 封面在 `IDAT + portraits/0..2` 重复存 4 份；严禁对插画封面做 256 色 PNG8 量化（防色带）；② **像素风（Pixel Art）与 1px 极细 UI 图标**必须用 **无损 WebP（`lossless`）或 PNG**（禁用有损压缩防毛边）；③ **严禁对已经压缩过的有损 WebP 或 `≤ 128 kbps` 音频反复二次重压**（新图一步到位存一代 `q=85` 即可）。
   - **音频一律转码压缩**：BGM 与环境音一律使用 **128 kbps MP3（或 OGG）**，**严禁将数 MB 裸 `.wav` 直接塞进工程打包**。
   - **现代 manifest 工程勿在 `storymap.json` 留旧式死路径**：`素材.cg` / `素材.scene` 统一写规范导出名（与 manifest `用途` 一致）。
   - **HUD 玩家侧关系档位与 `v2.01.00297+` 口径**：

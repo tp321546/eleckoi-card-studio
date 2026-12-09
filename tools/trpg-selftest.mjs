@@ -1867,6 +1867,7 @@ check('Test 48: Galgame 错峰语音行位-1回归 + 日语配音防方言串台
   assert.ok(a.includes('触发台词语音(行, 行队, 行位 - 1)'), '播下一行 must pass 行位 - 1 to 触发台词语音');
   assert.equal(a.includes('触发台词语音(行, 行队, 行位);'), false, 'Old off-by-one call must not exist');
   assert.ok(a.includes('含中文虚词') && a.includes('x-tts-translate-fallback') && a.includes('直连日译回退'), 'Frontend direct translator checks mixed-kana particles, fallback header and non-qwen fallback');
+  assert.ok(a.includes('预热流式首句语音(终演)') && a.includes('for (var qi = 0; qi < 队列.length') && a.includes('mode === "cloud_http" ? 16 : Infinity') && a.includes('buf: buf') && a.includes('buf: u8.buffer'), 'Frontend preloads full turn unlimited locally on AI finish across all queued screens and preserves buf on fallback');
   const py = fs.readFileSync(path.join(ROOT, 'prototype', '内置语音包', '本地服务', 'galgame_api_server.py'), 'utf8');
   assert.ok(py.includes('1.8.3') && py.includes('_ZH_ONLY_RE') && py.includes('_PURE_KANJI_JA_KANA') && py.includes('translate_fallback') && py.includes('expose_headers=["*"]') && py.includes('Access-Control-Expose-Headers'), 'galgame_api_server.py v1.8.3 carries anti-dialect Japanese translation fixes and CORS Expose-Headers');
 });

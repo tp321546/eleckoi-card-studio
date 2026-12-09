@@ -11890,6 +11890,13 @@
       if (消息?.role === 'assistant' && 消息.status === 'complete' && 消息.content?.trim()) {
         流文 = 消息.content;
       }
+      if (typeof 预热流式首句语音 === "function") {
+        try {
+          var 终演 = (消息?.role === "assistant" && 消息.status === "complete" && E && typeof E.读正式演出 === "function")
+            ? (E.读正式演出(消息).正文 || 流文) : 流文;
+          if (终演) 预热流式首句语音(终演);
+        } catch (ePreEnd) {}
+      }
       if (消息?.role === 'assistant' && 消息.status === 'complete' && 消息.id != null &&
           String(消息.id).trim() && !(消息.attachments && 消息.attachments.length) && Galgame过滤(消息, {})) {
         当前宿主消息id = String(消息.id);
@@ -12108,10 +12115,17 @@
     if (解.尾块) 待播尾块 = 解.尾块;
     记宿主续屏();
     刷新舞台回复操作();
-    if (只排队) return;
+    if (只排队) {
+      if (!标题已显示 && !窗口锁定() && typeof 调度整屏语音预载 === "function") {
+        try { 调度整屏语音预载(行队, 行位, false); } catch (ePreFin1) {}
+      }
+      return;
+    }
     if (!打字.进行中) {
       if (队列.length) 播下一屏();
       else 队列空了();
+    } else if (!标题已显示 && !窗口锁定() && typeof 调度整屏语音预载 === "function") {
+      try { 调度整屏语音预载(行队, 行位, false); } catch (ePreFin2) {}
     }
     if (api.character.current) api.character.current().then(function (c) {
       /* 角色名只作「还没人说话」时的兜底：多人卡 / 逐行 <say> 播放时，
@@ -15128,7 +15142,7 @@ function 挂Galgame() {
   };
   var 可用音色池 = 内置14声型.slice();
   var tts卡内包缓存 = undefined;
-  var tts缓存 = new Map(), tts缓存上限条数 = 64, tts缓存上限字节 = 28 * 1024 * 1024;
+  var tts缓存 = new Map(), tts缓存上限条数 = 128, tts缓存上限字节 = 48 * 1024 * 1024;
   var tts在途 = new Map();
   var tts原生音频元 = null, tts音频元 = null, tts当前音频元 = null, ttsCtx = null, ttsLowShelf = null, ttsHighShelf = null, ttsGain = null;
   var tts当前BlobUrl = "", tts发声中 = false, tts合成中 = false, tts播放序号 = 0, tts最近重播项 = null;
@@ -16202,7 +16216,7 @@ function 挂Galgame() {
         mime = r.headers.get("content-type") || "audio/mpeg";
       }
       if (是回退中文) {
-        var 临时包 = { blob: new Blob([buf], { type: mime }), mime: mime, size: buf.byteLength, 代: tts屏代次 };
+        var 临时包 = { buf: buf, blob: new Blob([buf], { type: mime }), mime: mime, size: buf.byteLength, 代: tts屏代次 };
         临时包.url = URL.createObjectURL(临时包.blob);
         return 临时包;
       }
@@ -16270,7 +16284,7 @@ function 挂Galgame() {
       for (var b = 0; b < bin.length; b++) u8[b] = bin.charCodeAt(b);
       var 包;
       if (回.translate_fallback) {
-        包 = { blob: new Blob([u8.buffer], { type: 回.mime || "audio/wav" }), mime: 回.mime || "audio/wav", size: u8.buffer.byteLength, 代: tts屏代次 };
+        包 = { buf: u8.buffer, blob: new Blob([u8.buffer], { type: 回.mime || "audio/wav" }), mime: 回.mime || "audio/wav", size: u8.buffer.byteLength, 代: tts屏代次 };
         包.url = URL.createObjectURL(包.blob);
       } else {
         包 = 存入语音缓存(原项.键, u8.buffer, 回.mime || "audio/wav");
@@ -16521,19 +16535,23 @@ function 挂Galgame() {
       }
       return 加数;
     }
+    var 预载上限 = 取当前并行策略().mode === "cloud_http" ? 16 : Infinity;
     if (Array.isArray(当前行队)) {
-      for (var i = Math.max(0, Number(起始下标) || 0); i < 当前行队.length && 待载.length < 20; i++) {
+      for (var i = Math.max(0, Number(起始下标) || 0); i < 当前行队.length && 待载.length < 预载上限; i++) {
         收行(当前行队[i], false);
       }
     }
-    if (待载.length < 6 && Array.isArray(队列) && 队列.length > 0 && 队列[0] && 队列[0].正文) {
-      try {
-        var 下屏行 = 读屏台词(队列[0]);
-        var 下屏计 = 0;
-        for (var q = 0; q < 下屏行.length && 下屏计 < 3; q++) {
-          if (收行(下屏行[q], true) > 0) 下屏计++;
-        }
-      } catch (eQ) {}
+    if (待载.length < 预载上限 && Array.isArray(队列) && 队列.length > 0) {
+      for (var qi = 0; qi < 队列.length && 待载.length < 预载上限; qi++) {
+        var 候屏 = 队列[qi];
+        if (!候屏 || !候屏.正文) continue;
+        try {
+          var 下屏行 = 读屏台词(候屏);
+          for (var q = 0; q < 下屏行.length && 待载.length < 预载上限; q++) {
+            收行(下屏行[q], false);
+          }
+        } catch (eQ) {}
+      }
     }
     if (!待载.length) return;
     调度列表语音预载(待载, 若运行中则保持);
@@ -16565,10 +16583,11 @@ function 挂Galgame() {
     var 区间 = 取同次回复屏区间(起屏);
     if (区间.止 < 起屏) return [];
     var 待载 = [], 已见 = new Set();
-    for (var s = 起屏; s <= 区间.止 && 待载.length < 24; s++) {
+    var 补载上限 = 取当前并行策略().mode === "cloud_http" ? 16 : Infinity;
+    for (var s = 起屏; s <= 区间.止 && 待载.length < 补载上限; s++) {
       var 行们 = E.回看行(已读屏[s]);
       var 起k = (s === 起屏) ? Math.max(0, Number(起始行下标) || 0) : 0;
-      for (var k = 起k; k < 行们.length && 待载.length < 24; k++) {
+      for (var k = 起k; k < 行们.length && 待载.length < 补载上限; k++) {
         var 态 = 查询回看行语音状态(行们[k], false);
         if (!态 || !态.autoSpeak || 已见.has(态.key) || tts缓存.has(态.key)) continue;
         已见.add(态.key);
@@ -16780,7 +16799,7 @@ function 挂Galgame() {
 
   function 预热流式首句语音(流文本) {
     if (!语音配置.enabled || Number(设置.音量语音) <= 0) return;
-    var 预热上限 = 取当前并行策略().mode === "cloud_http" ? 8 : 12;
+    var 预热上限 = 取当前并行策略().mode === "cloud_http" ? 16 : Infinity;
     if (tts本轮已流式预热.size >= 预热上限) return;
     var 文 = String(流文本 || "");
     var 正则 = /<(say|narrate)\b([^>]*)>([\s\S]*?)<\/\1\s*>/gi, m, 新增 = false;
@@ -16788,8 +16807,8 @@ function 挂Galgame() {
       var 种 = m[1].toLowerCase(), 属 = m[2] || "", 体 = m[3] || "";
       var 假行;
       if (种 === "say") {
-        var wm = /who\s*=\s*"([^"]+)"/i.exec(属);
-        var mm = /mood\s*=\s*"([^"]+)"/i.exec(属);
+        var wm = /who\s*=\s*["']([^"']+)["']/i.exec(属);
+        var mm = /mood\s*=\s*["']([^"']+)["']/i.exec(属);
         var 代言 = wm && wm[1] === "__eleckoi_player__";
         假行 = { 种: "say", who: 代言 ? "" : (wm ? wm[1] : ""), mood: mm ? mm[1] : "平静", 文: 体, 玩家代言: !!代言 };
       } else {
