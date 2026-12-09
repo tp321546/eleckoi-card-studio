@@ -8230,7 +8230,7 @@
       /* 主动过滤空文字台词行（避免打出一框空白卡住自动播放），自动跳向下一条真实台词 */
       if (!提取纯净可显文字(行.文)) continue;
       开始打字(行.文, 行.种 !== "say");
-      if (typeof 触发台词语音 === "function") { try { 触发台词语音(行, 行队, 行位); } catch (eTTS) {} }
+      if (typeof 触发台词语音 === "function") { try { 触发台词语音(行, 行队, 行位 - 1); } catch (eTTS) {} }
       记宿主续屏();
       return;
     }
@@ -15914,26 +15914,40 @@ function 挂Galgame() {
   async function 直连轻译台词(台词, 目标语, signal) {
     if (!台词 || (目标语 !== "ja" && 目标语 !== "en")) return 台词;
     var 含汉字 = /[\u4e00-\u9fff]/.test(台词), 含假名 = /[\u3040-\u30ff]/.test(台词);
-    if (目标语 === "ja" && (!含汉字 || 含假名)) return 台词;
+    var 含中文虚词 = /[的了吗呢吧啊嘛这那们没别给还把被着过呀啦哦哇嗯呃啥咋哪谁怎让从跟往对为您请谢]/.test(台词);
+    var 假名数 = (台词.match(/[\u3040-\u30ff]/g) || []).length;
+    var 汉字数 = (台词.match(/[\u4e00-\u9fff]/g) || []).length;
+    if (目标语 === "ja" && (!含汉字 || (含假名 && !含中文虚词 && !(假名数 < 2 && 汉字数 >= 2)))) return 台词;
     if (目标语 === "en" && !含汉字) return 台词;
     var 键 = 目标语 + "|" + 台词;
     if (tts直连译缓存.has(键)) return tts直连译缓存.get(键);
-    try {
+    var 请求一次 = async function () {
       var u = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=" + 目标语 + "&dt=t&q=" + encodeURIComponent(台词);
-      var r = await fetch(u, { signal: signal || (AbortSignal.timeout ? AbortSignal.timeout(3500) : undefined) });
-      if (r && r.ok) {
-        var j = await r.json();
-        if (Array.isArray(j) && Array.isArray(j[0])) {
-          var out = j[0].map(function (s) { return (Array.isArray(s) && s[0]) ? s[0] : ""; }).join("").trim();
-          if (out) {
-            if (目标语 === "ja") out = out.replace(/([\u3040-\u30ff\u4e00-\u9fff])\s+(?=[\u3040-\u30ff\u4e00-\u9fff])/g, "$1");
-            if (tts直连译缓存.size > 400) tts直连译缓存.clear();
-            tts直连译缓存.set(键, out);
-            return out;
-          }
-        }
+      var r = await fetch(u, { signal: signal || (AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined) });
+      if (!r || !r.ok) return "";
+      var j = await r.json();
+      if (!Array.isArray(j) || !Array.isArray(j[0])) return "";
+      return j[0].map(function (s) { return (Array.isArray(s) && s[0]) ? s[0] : ""; }).join("").trim();
+    };
+    var out = "";
+    try { out = await 请求一次(); } catch (e1) {}
+    if (!out && (!signal || !signal.aborted)) {
+      try { out = await 请求一次(); } catch (e2) {}
+    }
+    if (out) {
+      if (目标语 === "ja") {
+        if (/[的了吗呢吧啊嘛这那们没别给还把被着过呀啦哦哇嗯呃啥咋哪谁怎让从跟往对为您请谢]/.test(out)) return 台词;
+        if (out === 台词.trim() && !/[\u3040-\u30ff]/.test(out)) return 台词;
+        if (!/[\u3040-\u30ff]/.test(out) && /[\u4e00-\u9fff]/.test(out)) return 台词;
+        out = out.replace(/([\u3040-\u30ff\u4e00-\u9fff])\s+(?=[\u3040-\u30ff\u4e00-\u9fff])/g, "$1");
+        out = out.replace(/，/g, "、").replace(/\.{3}|……/g, "、");
+      } else if (目标语 === "en" && /[\u4e00-\u9fff]/.test(out)) {
+        return 台词;
       }
-    } catch (eTr) {}
+      if (tts直连译缓存.size > 400) tts直连译缓存.clear();
+      tts直连译缓存.set(键, out);
+      return out;
+    }
     return 台词;
   }
   function 解析直连音色(prov, voiceId, gender) {
@@ -16015,6 +16029,7 @@ function 挂Galgame() {
       var 需日译 = (语音配置.lang === "ja") || (prov === "voicevox_local" && /[\u4e00-\u9fff]/.test(净) && !/[\u3040-\u30ff]/.test(净));
       var 读文 = (prov !== "qwen_local" && (需日译 || 语音配置.lang === "en"))
         ? await 直连轻译台词(净, 需日译 ? "ja" : "en", ac.signal) : 净;
+      var 直连日译回退 = (prov !== "qwen_local" && 需日译 && 读文 === 净 && /[\u4e00-\u9fff]/.test(净));
       var 头 = { "content-type": "application/json" };
       if (是本地语音引擎()) 头["x-tts-priority"] = 优先级;
       if (prov === "voicevox_local") {
@@ -16031,7 +16046,7 @@ function 挂Galgame() {
         });
         mime = "audio/wav";
       } else if (prov === "gptsovits") {
-        var gLang = 需日译 ? "ja" : (语音配置.lang === "en" ? "en" : "zh");
+        var gLang = (需日译 && !直连日译回退) ? "ja" : (语音配置.lang === "en" ? "en" : "zh");
         var gBody = { text: 读文, text_lang: gLang, prompt_lang: "zh", speed_factor: spd, media_type: "wav" };
         if (spk && !/^(?:JA_)?[FM]\d{2}_/.test(spk)) gBody.ref_audio_path = spk;
         r = await fetch(基.endsWith("/tts") ? 基 : (基 + "/tts"), {
@@ -16181,9 +16196,15 @@ function 挂Galgame() {
         if (优先级 === "prefetch" || !选项.严格报错) return null;
         throw new Error(错文.slice(0, 140) || ("HTTP " + 状态码));
       }
+      var 是回退中文 = 直连日译回退 || (r.headers && r.headers.get && r.headers.get("x-tts-translate-fallback") === "1");
       if (!buf) {
         buf = await r.arrayBuffer();
         mime = r.headers.get("content-type") || "audio/mpeg";
+      }
+      if (是回退中文) {
+        var 临时包 = { blob: new Blob([buf], { type: mime }), mime: mime, size: buf.byteLength, 代: tts屏代次 };
+        临时包.url = URL.createObjectURL(临时包.blob);
+        return 临时包;
       }
       return 存入语音缓存(键, buf, mime);
     })().catch(function (err) {
@@ -16247,7 +16268,13 @@ function 挂Galgame() {
       var bin = atob(回.audio_b64);
       var u8 = new Uint8Array(bin.length);
       for (var b = 0; b < bin.length; b++) u8[b] = bin.charCodeAt(b);
-      var 包 = 存入语音缓存(原项.键, u8.buffer, 回.mime || "audio/wav");
+      var 包;
+      if (回.translate_fallback) {
+        包 = { blob: new Blob([u8.buffer], { type: 回.mime || "audio/wav" }), mime: 回.mime || "audio/wav", size: u8.buffer.byteLength, 代: tts屏代次 };
+        包.url = URL.createObjectURL(包.blob);
+      } else {
+        包 = 存入语音缓存(原项.键, u8.buffer, 回.mime || "audio/wav");
+      }
       if (tts在途.get(原项.键) === 项占位表[槽]) tts在途.delete(原项.键);
       if (项解决表[槽]) { var fn = 项解决表[槽]; 项解决表[槽] = null; fn(包); }
       if (typeof 单句落槽回调 === "function") { try { 单句落槽回调(); } catch (eS1) {} }

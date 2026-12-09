@@ -37,6 +37,8 @@ import {
   构造步骤提示词,
   判定题材演法,
   是否需要战斗数值设计,
+  加载跑团模块,
+  自动纠偏与构建跑团包,
 } from './lib-world-council.mjs'
 import { 评估注意力与Token体检, 手机端无损瘦身 } from './lib-token-budget.mjs'
 import { buildMobileCombatPatch, buildMobileGeneratedCombat } from './lib-mobile-combat.mjs'
@@ -674,7 +676,7 @@ export function 创建手机工作台路由(deps) {
     }
   }
 
-  function 写入世界成品到工程(前置, 请求档位, 请求场景包 = '') {
+  function 写入世界成品到工程(前置, 请求档位, 请求场景包 = '', 请求跑团框架 = '') {
     const 决策 = 前置.world_decision || {}
     const 架构 = 前置.world_architect || {}
     const 战斗 = 前置.combat_designer || {}
@@ -780,6 +782,119 @@ export function 创建手机工作台路由(deps) {
     }
 
     const entries = []
+    if (卡片.cardType === 'trpg') {
+      const trpgRes = 自动纠偏与构建跑团包(
+        决策.trpgFramework || 请求跑团框架 || 'coc7e',
+        决策,
+        架构,
+        叙事,
+        评审,
+      )
+      if (!trpgRes.check.ok) {
+        const redMsgs = trpgRes.check.issues.filter(x => x.level === 'red').map(x => x.msg).slice(0, 6)
+        throw Object.assign(new Error('跑团静态门禁未通过：' + redMsgs.join('；')), {
+          retryStep: 'narrative_writer',
+          resetSteps: ['commit_project'],
+        })
+      }
+      const trpgEntries = trpgRes.plan.entries.map(en => ({
+        id: en.id,
+        title: en.title,
+        board: en.board,
+        sub: en.sub,
+        flags: Array.isArray(en.flags) ? en.flags : ['ondemand', 'public'],
+        contentMode: en.content?.mode || 'plain_text',
+        contentRole: en.content?.role || 'standard',
+        hint: en.hint || '',
+        hintUse: !!en.hintUse,
+        aliases: Array.isArray(en.aliases) ? en.aliases : [],
+        importance: en.importance ?? 3,
+        content: String(en.body || ''),
+      }))
+      const summaryBody = [
+        String(架构.summary || '').replace(/[0-9０-９]+/g, ''),
+        '',
+        '【核心规则】',
+        String(架构.核心规则说明 || '').replace(/[0-9０-９]+/g, ''),
+        '',
+        '【玩家开局身份】',
+        String(叙事.玩家身份 || '').replace(/[0-9０-９]+/g, ''),
+      ].join('\n').trim()
+      if (summaryBody) {
+        trpgEntries.push({
+          id: 'trpg-world-lore',
+          title: '跑团风物·世界总纲与规则基调',
+          board: 'concept',
+          sub: 'lore',
+          flags: ['always', 'public'],
+          contentMode: 'plain_text',
+          contentRole: 'standard',
+          hint: '',
+          hintUse: false,
+          aliases: [],
+          importance: 4,
+          content: summaryBody,
+        })
+      }
+      data.entries = trpgEntries
+      data.variables = trpgRes.plan.variables.map((v, idx) => ({
+        id: v.id || ('trpg-var-' + (idx + 1)),
+        name: v.title || v.名,
+        title: v.title || v.名,
+        type: 'string',
+        initial: '',
+        defaultValue: '',
+        description: v.说明 || '',
+        updateRule: v.updateRule || '',
+        updateRuleManual: true,
+        readMode: 'on_demand',
+      }))
+      data.regex = trpgRes.plan.regexes
+      /* P0-C 铁律：跑团模块宿主 cardType 严守 'normal'，绝不写入战斗模组 / 世界定义.json */
+      data.card = Object.assign({}, 卡片, {
+        cardType: 'normal',
+        每轮剧情候选: false,
+        跑团模组: trpgRes.pack,
+      })
+      const trpgTokenAudit = 评估注意力与Token体检({
+        条目们: data.entries.map(e => ({ ...e, mode: e.flags?.includes('always') ? 'constant' : 'ondemand' })),
+        变量们: data.variables,
+        档位: 请求档位 || 决策.targetTier || 'standard',
+      })
+      const projInfo = createAndSwitchProject(workName, {
+        cardType: 'normal',
+        name: workName,
+        summary: data.card.description,
+      }, ({ vaultDir }) => {
+        saveCardData(vaultDir, data)
+      })
+      return {
+        isTrpg: true,
+        projectName: projInfo.projectName,
+        projectInstance: projInfo.projectInstance,
+        workName,
+        mode: 决策.mode,
+        baseArchetype: '跑团TRPG(' + trpgRes.pack.框架 + ')',
+        stats: {
+          职业: 0, 招式: 0, 特殊规则招式: 0, 功法: 0, 装备: 0, 道具: trpgRes.pack.道具?.length || 0,
+          状态: trpgRes.pack.标签?.length || 0, 人物: trpgRes.pack.人物?.length || 0,
+          地点: trpgRes.pack.场景?.length || 0, 事件: trpgRes.pack.线索?.length || 0,
+          跑团场景: trpgRes.pack.场景?.length || 0, 跑团线索: trpgRes.pack.线索?.length || 0,
+          跑团人物: trpgRes.pack.人物?.length || 0, 跑团商铺: trpgRes.pack.商店?.length || 0,
+        },
+        contractOk: trpgRes.check.ok,
+        contractErrors: [],
+        contractWarnings: [
+          ...trpgRes.check.issues.filter(x => x.level === 'yellow').map(x => x.msg),
+          ...trpgRes.repairLog.slice(0, 8),
+        ],
+        tokenAudit: {
+          统计: trpgTokenAudit.统计,
+          摘要胶囊: trpgTokenAudit.摘要胶囊,
+          提醒: trpgTokenAudit.提醒.slice(0, 4),
+        },
+      }
+    }
     entries.push({
       id: 'world-core-summary',
       title: '世界总纲与核心法则',
@@ -1041,7 +1156,7 @@ export function 创建手机工作台路由(deps) {
   async function 跑世界构筑流水线(jobId, generation, run) {
     const job0 = jobStore.读取()
     if (!job0 || job0.jobId !== jobId || job0.generation !== generation) return
-    const { 输入, 世界模式, 卡型, 档位, 开启深度评审, 内置场景包 } = job0.params
+    const { 输入, 世界模式, 卡型, 跑团框架 = '', 档位, 开启深度评审, 内置场景包 } = job0.params
 
     const 前置 = {}
     for (const s of 手机制卡步骤表) {
@@ -1057,14 +1172,17 @@ export function 创建手机工作台路由(deps) {
 
       try {
         if (s.id === 'commit_project') {
-          const out = 写入世界成品到工程(前置, 档位, 内置场景包)
+          const out = 写入世界成品到工程(前置, 档位, 内置场景包, 跑团框架)
           const sceneNote = out.builtinScenes?.ok && out.builtinScenes.新增地点数 > 0
             ? ` · 已挂载内置四季场景 ${out.builtinScenes.新增地点数} 处`
             : ''
+          const summaryMsg = out.isTrpg
+            ? `已写入跑团工程「${out.projectName}」：场景 ${out.stats.跑团场景} · 线索 ${out.stats.跑团线索} · 人物 ${out.stats.跑团人物} · 商铺 ${out.stats.跑团商铺}`
+            : `已写入工程「${out.projectName}」：职业 ${out.stats.职业} · 招式 ${out.stats.招式}（特殊规则 ${out.stats.特殊规则招式}）· 功法 ${out.stats.功法} · 装备 ${out.stats.装备} · 道具 ${out.stats.道具} · 人物 ${out.stats.人物}${sceneNote}`
           jobStore.提交步骤(jobId, generation, s.id, {
             status: 'done',
             output: out,
-            councilNote: `已写入工程「${out.projectName}」：职业 ${out.stats.职业} · 招式 ${out.stats.招式}（特殊规则 ${out.stats.特殊规则招式}）· 功法 ${out.stats.功法} · 装备 ${out.stats.装备} · 道具 ${out.stats.道具} · 人物 ${out.stats.人物}${sceneNote}`,
+            councilNote: summaryMsg,
           })
           continue
         }
@@ -1084,7 +1202,21 @@ export function 创建手机工作台路由(deps) {
         }
 
         if (s.id === 'council_review' && !开启深度评审) {
-          const 要战斗 = 是否需要战斗数值设计(前置.world_decision?.cardType || 卡型)
+          const curCardType = 前置.world_decision?.cardType || 卡型
+          if (curCardType === 'trpg') {
+            const trpgRes = 自动纠偏与构建跑团包(
+              前置.world_decision?.trpgFramework || 跑团框架 || 'coc7e',
+              前置.world_decision,
+              前置.world_architect,
+              前置.narrative_writer,
+              {},
+            )
+            const out = { verdict: trpgRes.check.ok ? 'pass' : 'warnings', councilDiscussion: ['已按轻快档完成跑团 6 项静态门禁校验'], fixedMoves: [], fixedOpening: '', trpgCheck: trpgRes.check }
+            前置[s.id] = out
+            jobStore.提交步骤(jobId, generation, s.id, { status: 'done', output: out, councilNote: '跑团静态门禁校验完成（未开启独立 AI 复审）' })
+            continue
+          }
+          const 要战斗 = 是否需要战斗数值设计(curCardType)
           const 硬检 = 校验世界与招式契约({
             模式: 要战斗 ? 前置.world_decision?.mode : undefined,
             世界定义: 要战斗 ? 前置.world_architect?.世界定义 : {},
@@ -1102,16 +1234,17 @@ export function 创建手机工作台路由(deps) {
           continue
         }
 
-        const { system, prompt } = 构造步骤提示词(s.id, { 输入, 世界模式, 卡型, 档位, 内置场景包, 前置 })
+        const { system, prompt } = 构造步骤提示词(s.id, { 输入, 世界模式, 卡型, 跑团框架, 档位, 内置场景包, 前置 })
         const model = job0.modelInfo
         const 上轮契约失败 = job0.error?.stepId === s.id && job0.error?.code === 'CONTRACT' ? job0.error.message : ''
         const 上轮格式失败 = job0.error?.stepId === s.id && ['BAD_JSON', 'THINKING_LIMIT'].includes(job0.error?.code) ? job0.error.message : ''
         const 是步骤重试 = job0.error?.stepId === s.id
+        const curTrpg = (前置.world_decision?.cardType || 卡型) === 'trpg'
         const 步骤必填键 = {
           world_decision: ['mode', 'cardType'],
-          world_architect: ['世界定义'],
+          world_architect: curTrpg ? ['地点们'] : ['世界定义'],
           combat_designer: ['招式们'],
-          narrative_writer: ['开场白', '开场白列表', '人物们'],
+          narrative_writer: curTrpg ? ['开场白'] : ['开场白', '开场白列表', '人物们'],
           council_review: ['verdict', 'councilDiscussion'],
         }[s.id] || []
         let 步提示 = prompt
@@ -1165,7 +1298,10 @@ export function 创建手机工作台路由(deps) {
         if (s.id === 'world_decision') {
           note = `判定：${parsed.mode === 'create_new_world' ? '全新造一个世界' : '相似世界观扩展'}（${parsed.baseArchetype || parsed.cardType}）—— ${parsed.reason || ''}`
         } else if (s.id === 'world_architect') {
-          note = `确立世界「${parsed.世界定义?.名 || ''}」：${(parsed.世界定义?.属性们 || []).length} 属性 / ${(parsed.世界定义?.元素们 || []).length} 元素 / ${(parsed.世界定义?.职业表 || []).length} 职业 / ${(parsed.地点们 || []).length} 地点`
+          const locCount = (parsed.地点们 || []).length
+          note = (parsed.世界定义?.属性们?.length)
+            ? `确立世界「${parsed.世界定义?.名 || ''}」：${(parsed.世界定义?.属性们 || []).length} 属性 / ${(parsed.世界定义?.元素们 || []).length} 元素 / ${(parsed.世界定义?.职业表 || []).length} 职业 / ${locCount} 地点`
+            : `确立跑团舞台「${parsed.世界定义?.名 || 前置.world_decision?.workName || '未命名'}」：${locCount} 个连通场景`
         } else if (s.id === 'combat_designer') {
           note = `生成招式 ${(parsed.招式们 || []).length} · 功法 ${(parsed.功法们 || []).length} · 装备 ${(parsed.装备们 || []).length} · 道具 ${(parsed.道具们 || []).length}${autoHealCount ? `（0-Token 自动纠偏 ${autoHealCount} 处小笔误）` : ''}`
         } else if (s.id === 'narrative_writer') {
@@ -1226,10 +1362,60 @@ export function 创建手机工作台路由(deps) {
 
     const arch = String(data.card?.cardType || data.card?.制作区?.卡型 || data.card?.baseArchetype || '').toLowerCase()
     const varsArr = Array.isArray(data.variables) ? data.variables : []
-    const isGalOrStory = ['galgame', 'story', 'plain', 'normal', 'pure-story', 'pokemon'].includes(arch)
+    const isTrpg = !!(data.card?.跑团模组?.启用)
+    const isGalOrStory = isTrpg || ['galgame', 'story', 'plain', 'normal', 'pure-story', 'pokemon'].includes(arch)
       || ['pokemon', '宝可梦'].includes(data.card?.战斗模组?.模式)
       || varsArr.some(v => /好感度_|心墙_|外壳_|破壁_|Gal关系/.test(String(v?.title || v?.name || '')))
       || entries.some(e => /Gal关系|好感阶梯|心防五态|攻略角色|开场分流/.test(String(e?.title || '') + String(e?.content || '').slice(0, 200)))
+
+    if (isTrpg) {
+      try {
+        const { 跑团内核: K } = 加载跑团模块()
+        const trpgEntries = entries.map(e => ({
+          id: e.id || e.short,
+          short: e.short,
+          title: e.title,
+          board: e._raw?.board || (e.category === '剧情事件' ? 'event' : 'entity'),
+          sub: e._raw?.sub || e.category,
+          flags: e._raw?.flags || [e.mode === 'constant' ? 'always' : 'ondemand', 'public'],
+          content: e._raw?.content || { mode: 'plain_text', role: 'standard' },
+          body: String(e.content || ''),
+          hint: e._raw?.hint || '',
+        }))
+        const tChk = K.校验全部(data.card.跑团模组, trpgEntries, { strictExport: true })
+        for (const [ti, iss] of (tChk.issues || []).entries()) {
+          const item = {
+            id: `hard-trpg-${iss.gate}-${ti}`,
+            title: `跑团 ${iss.gate} 号门禁异常`,
+            detail: iss.msg,
+            fixPrompt: `请修复跑团 ${iss.gate} 号门禁问题（保持零剧透与零数字契约红线）：${iss.msg}`,
+          }
+          if (iss.level === 'red') critical.push(item)
+          else warnings.push(item)
+        }
+        const varNames = new Set(varsArr.map(v => String(v?.title || v?.name || '').trim()))
+        const missVars = (K.TRPG_VARS || []).filter(vn => !varNames.has(vn))
+        if (missVars.length) {
+          critical.push({
+            id: 'hard-trpg-missing-vars',
+            title: '缺少跑团契约/检查点变量',
+            detail: `当前跑团卡缺少 ${missVars.join('、')} 变量定义。`,
+            fixPrompt: '请通过跑团板块「写入进卡」补齐 7 个跑团契约与检查点变量。',
+          })
+        }
+        const hasContractEjs = trpgEntries.some(e => e.content?.mode === 'ejs' && e.body.includes('契约_动作'))
+        if (!hasContractEjs) {
+          warnings.push({
+            id: 'hard-trpg-missing-ejs',
+            title: '缺少跑团演出契约 EJS 条目',
+            detail: '未检测到读取「契约_动作」的 EJS 条目，AI 将无法按骰点契约演出。',
+            fixPrompt: '请补回「跑团·本轮演出契约」EJS 条目。',
+          })
+        }
+      } catch (err) {
+        warnings.push({ id: 'hard-trpg-check-err', title: '跑团门禁体检跳过', detail: err.message, fixPrompt: '请核对跑团模组配置是否损坏。' })
+      }
+    }
 
     const worldPath = join(vaultDir, '世界定义.json')
     if (existsSync(worldPath)) {
@@ -1590,7 +1776,8 @@ export function 创建手机工作台路由(deps) {
           return true
         }
         const 世界模式 = ['auto', 'expand_similar', 'create_new_world'].includes(body?.worldMode) ? body.worldMode : 'auto'
-        const 卡型 = ['auto', 'generic', 'cultivation', 'galgame', 'pokemon', 'plain'].includes(body?.cardType) ? body.cardType : 'auto'
+        const 卡型 = ['auto', 'generic', 'cultivation', 'galgame', 'pokemon', 'trpg', 'plain'].includes(body?.cardType) ? body.cardType : 'auto'
+        const 跑团框架 = ['coc7e', 'dnd5e', 'bitd_horror', 'pbta_mystery'].includes(body?.trpgFramework) ? body.trpgFramework : 'coc7e'
         const 档位 = ['starter', 'standard', 'rich'].includes(body?.tier) ? body.tier : 'standard'
         const 开启深度评审 = body?.enableCouncil !== false
         const 内置场景包 = ['campus_urban_compact', 'campus_town_seasons', 'campus', 'town', 'nature_seasons', 'none', ''].includes(String(body?.builtinScenePack || ''))
@@ -1608,7 +1795,7 @@ export function 创建手机工作台路由(deps) {
             json(res, 503, { ok: false, error: '未检测到可用 AI 模型，请先在手机 ElecKoi 底部「模型」页配置模型' })
             return true
           }
-          const job = jobStore.新建任务({ 输入, 世界模式, 卡型, 档位, 开启深度评审, 内置场景包, 模型信息: cat.selected })
+          const job = jobStore.新建任务({ 输入, 世界模式, 卡型, 跑团框架, 档位, 开启深度评审, 内置场景包, 模型信息: cat.selected })
           开始运行(job, run)
           run.started = true
           json(res, 200, { ok: true, job })

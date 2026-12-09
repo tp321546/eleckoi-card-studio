@@ -214,7 +214,8 @@
         人物: { 类型: 'array', 默认: [], 说明: '零剧透公开在场人物档案：[{ id, name, role, aliases, public_appearance, voice_and_manner, known_gossip }]' },
         特技: { 类型: 'array', 默认: [], 说明: '角色可主动施放或蓄势加持的特技/法术/战技列表' },
         结局: { 类型: 'array', 默认: [], 说明: '主线胜利或资源归零触发的终局卷宗列表' },
-        开场路线: { 类型: 'object', 默认: {}, 说明: '多开场 ID 到初始场景 ID 的显式映射（B7）' }
+        开场路线: { 类型: 'object', 默认: {}, 说明: '多开场 ID 到初始场景 ID 的显式映射（B7）' },
+        商店: { 类型: 'array', 默认: [], 说明: '场景商铺与交易货架：[{ id, name, scene_id, npc_id, desc, goods: [{ id, item_id, name, price, stock, desc, when }] }]' }
       }
     },
     '媒体': {

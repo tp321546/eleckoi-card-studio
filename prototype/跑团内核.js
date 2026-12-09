@@ -166,6 +166,7 @@
     var clockIdx = 建索引(p.时钟, []);
     var abIdx = 建索引(p.特技, []);
     var endIdx = 建索引(p.结局, []);
+    var npcIdx = 建索引(p.人物, []);
 
     function 归(oldVal, idx, label) {
       var v = 文(oldVal);
@@ -273,6 +274,18 @@
       });
     });
 
+    (p.商店 || []).forEach(function (sh) {
+      if (!sh) return;
+      if (sh.scene_id) sh.scene_id = 归(sh.scene_id, sceneIdx, '商铺场景');
+      if (sh.npc_id) sh.npc_id = 归(sh.npc_id, npcIdx, '商铺店主');
+      if (!是数组(sh.goods)) sh.goods = [];
+      sh.goods.forEach(function (gd) {
+        if (!gd) return;
+        if (gd.item_id) gd.item_id = 归(gd.item_id, itemIdx, '商品道具');
+        if (!gd.id && gd.item_id) gd.id = gd.item_id;
+      });
+    });
+
     if (p.规则 && p.规则.intervention && p.规则.intervention.boost_resource) {
       p.规则.intervention.boost_resource = 归(p.规则.intervention.boost_resource, resIdx, '干涉资源');
     }
@@ -368,6 +381,19 @@
       if ((m = /^scene==(.+)$/.exec(tok))) return 文(state.scene) === 文(m[1]);
       if ((m = /^phase==(.+)$/.exec(tok))) return 文(state.phase || 'explore') === 文(m[1]);
       if ((m = /^skill==(.+)$/.exec(tok))) return 文(ctx && ctx.skillId) === 文(m[1]);
+      if ((m = /^(?:range|zone)==(engaged|near|far)$/.exec(tok))) {
+        var encZone = (state.encounter && state.encounter.range) ? 文(state.encounter.range) : '';
+        return encZone === m[1];
+      }
+      if ((m = /^money\s*(<=|>=|==|<|>)\s*(-?\d+)$/.exec(tok))) {
+        var curMoney = state.money != null ? 整数(state.money, 0) : 0;
+        var mRhs = 整数(m[2], 0);
+        if (m[1] === '<=') return curMoney <= mRhs;
+        if (m[1] === '>=') return curMoney >= mRhs;
+        if (m[1] === '==') return curMoney === mRhs;
+        if (m[1] === '<') return curMoney < mRhs;
+        if (m[1] === '>') return curMoney > mRhs;
+      }
       if ((m = /^flag:(.+)$/.exec(tok))) return !!flags[文(m[1])];
       if ((m = /^!flag:(.+)$/.exec(tok))) return !flags[文(m[1])];
       if ((m = /^tag:(.+)$/.exec(tok))) {
@@ -384,6 +410,11 @@
         var cObj = (state.clues && state.clues[m[1]]) || null;
         var cState = cObj ? cObj.state : 'locked';
         return m[2] === '==' ? (cState === m[3]) : (cState !== m[3]);
+      }
+      if ((m = /^(!?)clue:([A-Za-z0-9_-]+)$/.exec(tok))) {
+        var cObj2 = (state.clues && state.clues[m[2]]) || null;
+        var isTruth = !!(cObj2 && cObj2.state === 'truth');
+        return m[1] === '!' ? !isTruth : isTruth;
       }
       if ((m = /^(!?)item:(.+)$/.exec(tok))) {
         var iid = 文(m[2]);
@@ -880,7 +911,7 @@
       degree = 移档(degree, 限(整数(t.shift_degree, 0), -1, 1));
     }
 
-    var effTarget = t._effectiveTarget != null ? t._effectiveTarget : targetVal;
+    var effTarget = comparator === 'opposed' ? 数(t.oppTotal, 0) : (t._effectiveTarget != null ? t._effectiveTarget : targetVal);
     return {
       degree: degree,
       degreeLabel: labels[degree] || DEFAULT_DEGREE_LABELS[degree],
@@ -888,6 +919,7 @@
       roll: r,
       total: total,
       target: targetVal,
+      oppTotal: comparator === 'opposed' ? 数(t.oppTotal, 0) : undefined,
       effectiveTarget: effTarget,
       difficulty: difficulty,
       margin: comparator === 'lte_target' ? (effTarget - total) : (total - effTarget),
@@ -950,10 +982,18 @@
     var comp = 文(rules.comparator) || 'gte_dc';
     var diff = 规范难度(hotzone && hotzone.difficulty);
     var cappedTagFlat = mode === 'd100_tier' ? 限(tagMod.flatMod, -20, 20) : ((comp === 'band' || mode === 'pool_highest') ? 限(tagMod.flatMod, -2, 2) : 限(tagMod.flatMod, -5, 5));
+    var zoneFlat = 0;
+    if (st.phase === 'encounter' && st.encounter && st.encounter.range) {
+      if (hotzone && hotzone._isEscape && st.encounter.range === 'far') {
+        zoneFlat += mode === 'd100_tier' ? 15 : 2;
+      } else if (eo.abilityRange === 'far' && st.encounter.range === 'engaged') {
+        zoneFlat -= mode === 'd100_tier' ? 10 : 2;
+      }
+    }
 
     var spec = { mode: mode };
     var opts = {
-      flat_mod: cappedTagFlat + 整数(hotzone && hotzone.mod, 0) + 整数(eo.flat_mod, 0),
+      flat_mod: cappedTagFlat + zoneFlat + 整数(hotzone && hotzone.mod, 0) + 整数(eo.flat_mod, 0),
       bonus_dice: tagMod.bonusDice + 整数(eo.bonus_dice, 0),
       penalty_dice: tagMod.penaltyDice + 整数(eo.penalty_dice, 0),
       pool_mod: tagMod.poolMod + 整数(eo.pool_mod, 0),
@@ -1461,11 +1501,44 @@
           } else {
             var hpMax = Math.max(1, 整数(th && th.hp_tiers, 3));
             next.encounter = { threat_id: tid3, hp_cur: hpMax, hp_max: hpMax, turn: 1, intent_idx: 0 };
+            if (th && (th.init_range === 'engaged' || th.init_range === 'near' || th.init_range === 'far')) {
+              next.encounter.range = th.init_range;
+            }
             if (th) hints.push('遭遇强敌「' + th.name + '」');
           }
         } else if (ph !== 'encounter') {
           next.encounter = null;
           Object.keys(next.flags).forEach(function (fk) { if (fk.indexOf('ab_used_') === 0) delete next.flags[fk]; });
+        }
+        return;
+      }
+
+      if (op === 'set_zone') {
+        if (next.encounter) {
+          var zones = ['engaged', 'near', 'far'];
+          var zoneNames = { engaged: '近身贴斗', near: '中距对峙', far: '远程周旋' };
+          var curIdxZ = zones.indexOf(文(next.encounter.range) || 'near');
+          if (curIdxZ < 0) curIdxZ = 1;
+          var nextIdxZ = curIdxZ;
+          if (ef.step === 'closer') nextIdxZ = Math.max(0, curIdxZ - 1);
+          else if (ef.step === 'farther') nextIdxZ = Math.min(2, curIdxZ + 1);
+          else {
+            var tz = 文(ef.zone || ef.target);
+            if (zones.indexOf(tz) >= 0) nextIdxZ = zones.indexOf(tz);
+          }
+          next.encounter.range = zones[nextIdxZ];
+          hints.push('双方身位切换为「' + (zoneNames[next.encounter.range] || '中距对峙') + '」');
+        }
+        return;
+      }
+
+      if (op === 'delta_money') {
+        if (pack && pack.规则 && pack.规则.currency && pack.规则.currency.name) {
+          var curMn = next.money != null ? 整数(next.money, 0) : 整数(pack.规则.currency.init, 0);
+          var dm = 整数(ef.delta, 0);
+          next.money = Math.max(0, curMn + dm);
+          if (dm > 0) hints.push('随身盘缠略有进账');
+          else if (dm < 0) hints.push('随身盘缠有所支用');
         }
         return;
       }
@@ -1660,11 +1733,22 @@
       });
       return { list: list, map: map };
     }
+    var gdList = [];
+    var gdMap = Object.create(null);
+    (p.商店 || []).forEach(function (sh) {
+      if (!sh || !sh.id) return;
+      (sh.goods || []).forEach(function (gd) {
+        var gKey = gd && (gd.id || gd.item_id);
+        if (!gKey) return;
+        var gk = sh.id + ':' + gKey;
+        if (gdMap[gk] == null) { gdMap[gk] = gdList.length; gdList.push(gk); }
+      });
+    });
     return {
       res: mk(p.资源), attr: mk(p.属性), sk: mk(p.技能), ck: mk(p.时钟),
       tg: mk(p.标签), it: mk(p.道具), cl: mk(p.线索), sc: mk(p.场景),
       th: mk(p.威胁), dk: mk(p.牌堆), ab: mk(p.特技), npc: mk(p.人物),
-      ed: mk(p.结局)
+      ed: mk(p.结局), gd: { list: gdList, map: gdMap }
     };
   }
   function 编键(tbl, id) {
@@ -1730,13 +1814,24 @@
     if (st.flags && Object.keys(st.flags).length) o.f = st.flags;
     if (st.encounter && 是对象(st.encounter)) {
       var encArr = [编键(T.th, st.encounter.threat_id || ''), 整数(st.encounter.hp_cur, 3), 整数(st.encounter.hp_max, 3), 整数(st.encounter.turn, 1), 整数(st.encounter.intent_idx, 0), st.encounter.interrupted ? 1 : 0, st.encounter.ally_used ? 1 : 0];
-      if (st.encounter.custom_name) encArr.push(文(st.encounter.custom_name).slice(0, 12));
+      var encRangeIdx = st.encounter.range ? ['engaged', 'near', 'far'].indexOf(st.encounter.range) : -1;
+      if (st.encounter.custom_name || encRangeIdx >= 0) {
+        encArr.push(st.encounter.custom_name ? 文(st.encounter.custom_name).slice(0, 12) : '');
+      }
+      if (encRangeIdx >= 0) encArr.push(encRangeIdx);
       o.e = encArr;
     }
     if (是数组(st.followup_queue) && st.followup_queue.length) o.fq = st.followup_queue;
     if (是数组(st.abilities) && st.abilities.length) o.ab = st.abilities.map(function (x) { return 编键(T.ab, x); });
     if (整数(st.credit, 0) > 0) o.cr = 整数(st.credit, 0);
     if (st.wealth != null && 整数(st.wealth, 1) !== 1) o.wl = 整数(st.wealth, 1);
+    if (st.money != null) o.mn = 整数(st.money, 0);
+    if (st.shop_sold && Object.keys(st.shop_sold).length) {
+      var ssArr = Object.keys(st.shop_sold).filter(function (k) { return 整数(st.shop_sold[k], 0) > 0; }).map(function (k) {
+        return [编键(T.gd, k), 整数(st.shop_sold[k], 0)];
+      });
+      if (ssArr.length) o.ss = ssArr;
+    }
     if (文(st.title)) o.tt = 文(st.title).slice(0, 10);
     if (是数组(st.party) && st.party.length) o.pt = st.party.map(function (x) { return 编键(T.npc, x); });
     if (st.affinity && Object.keys(st.affinity).length) {
@@ -1851,7 +1946,15 @@
         turn: 整数(o.e[3], 1), intent_idx: 整数(o.e[4], 0),
         interrupted: !!o.e[5], ally_used: !!o.e[6]
       };
-      if (o.e[7]) st.encounter.custom_name = o.e[7];
+      if (typeof o.e[7] === 'string' && o.e[7]) st.encounter.custom_name = o.e[7];
+      if (o.e[8] != null) st.encounter.range = ['engaged', 'near', 'far'][整数(o.e[8], 1)] || 'near';
+    }
+    if (o.mn != null) st.money = 整数(o.mn, 0);
+    if (是数组(o.ss)) {
+      st.shop_sold = {};
+      o.ss.forEach(function (pair) {
+        if (是数组(pair)) st.shop_sold[解键(T.gd, pair[0])] = 整数(pair[1], 0);
+      });
     }
     if (是数组(o.ab)) st.abilities = o.ab.map(function (x) { return 解键(T.ab, x); });
     if (是数组(o.pt)) st.party = o.pt.map(function (x) { return 解键(T.npc, x); });
@@ -2156,7 +2259,19 @@
     });
     if (relParts.length) segs.push('友:' + relParts.slice(0, 3).join('/'));
 
-    if (st.wealth != null && 整数(st.wealth, 1) !== 1) segs.push('财:' + 财富档位名(st.wealth));
+    if (pack && pack.规则 && pack.规则.currency && pack.规则.currency.name && st.money != null) {
+      var cInit = Math.max(1, 整数(pack.规则.currency.init, 10));
+      var cCur = 整数(st.money, 0);
+      var cRatio = cCur / cInit;
+      var cWord = cCur <= 0 ? '囊空如洗' : (cRatio >= 1.2 ? '囊中充裕' : (cRatio >= 0.5 ? '盘缠尚可' : '手头拮据'));
+      segs.push('财:' + cWord);
+    } else if (st.wealth != null && 整数(st.wealth, 1) !== 1) {
+      segs.push('财:' + 财富档位名(st.wealth));
+    }
+    if (st.phase === 'encounter' && st.encounter && st.encounter.range) {
+      var zLbl = st.encounter.range === 'engaged' ? '近身' : (st.encounter.range === 'far' ? '远程' : '中距');
+      segs.push('距:' + zLbl);
+    }
     var qNames = (st.dyn_quests || []).filter(function (q) { return q && !q.done; }).map(function (q) { return q.name; });
     if (qNames.length) segs.push('任:' + qNames.slice(0, 2).join('/'));
 
@@ -2281,7 +2396,7 @@
     var prev = 是对象(prevState) ? prevState : {};
     var next = 是对象(nextState) ? nextState : {};
     var diff = {};
-    var mapKeys = { resources: 1, clocks: 1, clocks_fired: 1, decks: 1, items: 1, clues: 1, flags: 1, attrs: 1, skills: 1, affinity: 1 };
+    var mapKeys = { resources: 1, clocks: 1, clocks_fired: 1, decks: 1, items: 1, clues: 1, flags: 1, attrs: 1, skills: 1, affinity: 1, shop_sold: 1 };
     var allKeys = Object.create(null);
     Object.keys(prev).forEach(function (k) { allKeys[k] = 1; });
     Object.keys(next).forEach(function (k) { allKeys[k] = 1; });
@@ -2506,6 +2621,7 @@
           var hpFb = ev.arg2 === '强' ? 4 : (ev.arg2 === '弱' ? 2 : 3);
           next.phase = 'encounter';
           next.encounter = { threat_id: tplFb.id, custom_name: 文(ev.arg1).slice(0, 12), hp_cur: hpFb, hp_max: hpFb, turn: 1, intent_idx: 0 };
+          if (tplFb.init_range === 'engaged' || tplFb.init_range === 'near' || tplFb.init_range === 'far') next.encounter.range = tplFb.init_range;
         }
       } else if (tp === 'escape' || tp === '脱战') {
         next = 执行效果(next, pack, [{ op: 'switch_phase', phase: 'explore' }], { isFollowup: true }).nextState;
@@ -2607,8 +2723,37 @@
           }
         }
       } else if (tp === 'wealth' || tp === '财富') {
-        if (/(?:消耗|破财|减|降)/.test(ev.arg1)) next.wealth = 限(整数(next.wealth, 1) - 1, 0, 4);
-        else if (allowDyn && /(?:增|升|加|赏)/.test(ev.arg1)) next.wealth = 限(整数(next.wealth, 1) + 1, 0, 4);
+        var curCfg = pack && pack.规则 && pack.规则.currency;
+        if (curCfg && curCfg.name) {
+          var curBal = next.money != null ? 整数(next.money, 0) : 整数(curCfg.init, 0);
+          var arg1s = 文(ev.arg1), arg2s = 文(ev.arg2);
+          var numM = /^([+-]?\d+)$/.exec(arg1s) || /^([+-]?\d+)$/.exec(arg2s);
+          var amtRaw = numM ? numM[1] : (arg2s || arg1s);
+          var deltaM = 0;
+          if (numM) {
+            deltaM = 整数(numM[1], 0);
+            if (/(?:消耗|破财|减|扣)/.test(ev.arg1) && deltaM > 0) deltaM = -deltaM;
+          } else if (/(?:消耗|破财|减|降|付)/.test(ev.arg1 + amtRaw)) {
+            deltaM = /大/.test(ev.arg1 + amtRaw) ? -4 : -2;
+          } else if (allowDyn && /(?:增|升|加|赏|赚|得)/.test(ev.arg1 + amtRaw)) {
+            deltaM = /大/.test(ev.arg1 + amtRaw) ? 5 : (/小/.test(ev.arg1 + amtRaw) ? 2 : 1);
+          }
+          if (deltaM > 0) {
+            if (!allowDyn) deltaM = 0;
+            else if (整数(next.credit, 0) > 0) {
+              var maxCreditGain = Math.max(5, Math.round(数(curCfg.init, 10) * 0.8));
+              deltaM = Math.min(deltaM, maxCreditGain);
+              next.credit = Math.max(0, 整数(next.credit, 0) - 1);
+            } else {
+              var smallCap = Math.max(2, Math.round(数(curCfg.init, 10) * 0.25));
+              deltaM = Math.min(deltaM, smallCap);
+            }
+          }
+          if (deltaM !== 0) next.money = Math.max(0, curBal + deltaM);
+        } else {
+          if (/(?:消耗|破财|减|降)/.test(ev.arg1)) next.wealth = 限(整数(next.wealth, 1) - 1, 0, 4);
+          else if (allowDyn && /(?:增|升|加|赏)/.test(ev.arg1)) next.wealth = 限(整数(next.wealth, 1) + 1, 0, 4);
+        }
       } else if (tp === 'title' || tp === '称号') {
         if (allowDyn && ev.arg1) {
           var prevTitle = next.title || '';
@@ -2653,6 +2798,7 @@
         flat_mod: 整数(ab.flat_mod != null ? ab.flat_mod : ab.flat, 0),
         bonus_dice: 整数(ab.bonus_dice, 0),
         effects: 是数组(ab.effects) ? ab.effects : [],
+        range: 文(ab.range),
         once_encounter: !!ab.once_encounter,
         in_cooldown: usedCd,
         can_afford: (!costRes || curRes >= costVal) && !usedCd
@@ -2709,6 +2855,120 @@
     if (res.nextState.scene) res.nextState.flags['rested_' + res.nextState.scene] = true;
     res.contractHints.unshift('在安全角落稍作喘息调理，整顿思绪并抚平了先前的躁乱');
     return { ok: true, nextState: res.nextState, hints: res.contractHints };
+  }
+
+  function 执行交易(state, pack, shopId, goodId, mode) {
+    var p = pack || {};
+    var curCfg = p.规则 && p.规则.currency;
+    if (!curCfg || !curCfg.name) return { ok: false, reason: '当前模组未开启货币交易系统', state: state };
+    var next = 深(state || {});
+    确保库存对象(next);
+    if (next.money == null) next.money = 整数(curCfg.init, 0);
+    if (!是对象(next.shop_sold)) next.shop_sold = {};
+    var opMode = mode === 'sell' ? 'sell' : 'buy';
+    var sid = 文(shopId);
+    var gid = 文(goodId);
+    var shop = ((p.商店) || []).filter(function (s) { return s && s.id === sid; })[0];
+    if (!shop) return { ok: false, reason: '未找到指定商铺', state: state };
+    if (shop.scene_id && 文(next.scene) !== 文(shop.scene_id)) {
+      return { ok: false, reason: '当前并不在「' + (shop.name || sid) + '」所在地点', state: state };
+    }
+    if (opMode === 'buy') {
+      var good = (shop.goods || []).filter(function (g) { return g && (g.id === gid || g.item_id === gid); })[0];
+      if (!good) return { ok: false, reason: '货架上没有这件货物', state: state };
+      if (good.when && !匹配条件(good.when, { state: next, pack: p })) {
+        return { ok: false, reason: '暂不满足购买「' + (good.name || gid) + '」的前置条件', state: state };
+      }
+      var saleKey = sid + ':' + (good.id || good.item_id || gid);
+      var soldCount = 整数(next.shop_sold[saleKey], 0);
+      var stockLimit = 整数(good.stock, 0);
+      if (stockLimit > 0 && soldCount >= stockLimit) {
+        return { ok: false, reason: '「' + (good.name || gid) + '」已售罄', state: state };
+      }
+      var price = Math.max(0, 整数(good.price, 0));
+      if (整数(next.money, 0) < price) {
+        return { ok: false, reason: (curCfg.name || '盘缠') + '不足，暂无法购入', state: state };
+      }
+      next.money = Math.max(0, 整数(next.money, 0) - price);
+      if (stockLimit > 0) next.shop_sold[saleKey] = soldCount + 1;
+      var itemName = 文(good.name) || gid;
+      if (good.item_id) {
+        var itDef = ((p.道具) || []).filter(function (x) { return x && x.id === good.item_id; })[0];
+        if (itDef && itDef.name) itemName = itDef.name;
+        var efRes = 执行效果(next, p, [{ op: 'grant_item', target: good.item_id, count: 1 }], { isFollowup: true });
+        next = efRes.nextState;
+      } else {
+        var hitDi = next.dyn_items.filter(function (d) { return d && d.name === itemName.slice(0, 10); })[0];
+        if (hitDi) hitDi.charges = 整数(hitDi.charges, 1) + 1;
+        else {
+          if (next.dyn_items.length >= 4) next.dyn_items.shift();
+          next.dyn_items.push({ id: itemName.slice(0, 10), name: itemName.slice(0, 10), charges: 1 });
+        }
+      }
+      var shopTitle = 去数字定性(shop.name || '商铺');
+      var cleanItem = 去数字定性(itemName);
+      return {
+        ok: true,
+        state: next,
+        receipt: '在「' + shopTitle + '」购得「' + cleanItem + '」',
+        contractHint: '在「' + shopTitle + '」完成交易购入「' + cleanItem + '」，请自然演绎银货两讫与交割细节，严禁出现任何数字标价'
+      };
+    }
+    var itemDef = ((p.道具) || []).filter(function (x) { return x && x.id === gid; })[0];
+    if (!itemDef) return { ok: false, reason: '未找到可出手的物品', state: state };
+    if (itemDef.consume_mode === 'infinite' || itemDef.sellable === false) {
+      return { ok: false, reason: '「' + (itemDef.name || gid) + '」属贴身要物，无法折价售出', state: state };
+    }
+    var owned = next.items && next.items[gid];
+    if (!owned || 整数(owned.charges, 0) <= 0) {
+      return { ok: false, reason: '行囊中并无剩余「' + (itemDef.name || gid) + '」', state: state };
+    }
+    var basePrice = 整数(itemDef.price, 0);
+    if (basePrice <= 0) {
+      var refGood = (shop.goods || []).filter(function (g) { return g && g.item_id === gid && 整数(g.price, 0) > 0; })[0];
+      basePrice = refGood ? 整数(refGood.price, 0) : 2;
+    }
+    var sellRate = (shop.sell_rate > 0 && shop.sell_rate <= 1) ? shop.sell_rate : 0.5;
+    var sellGain = Math.max(1, Math.floor(basePrice * sellRate));
+    owned.charges = Math.max(0, 整数(owned.charges, 1) - 1);
+    if (owned.charges === 0) delete next.items[gid];
+    next.money = 整数(next.money, 0) + sellGain;
+    var sName = 去数字定性(shop.name || '商铺');
+    var sItem = 去数字定性(itemDef.name || gid);
+    return {
+      ok: true,
+      state: next,
+      receipt: '在「' + sName + '」出让了一件「' + sItem + '」',
+      contractHint: '在「' + sName + '」出让了「' + sItem + '」换得盘缠，请自然演绎交涉神态，严禁写出具体钱数'
+    };
+  }
+
+  function 解析威胁反击效果(state, pack, th, intent) {
+    var efs = (intent && 是数组(intent.effects)) ? intent.effects : [];
+    var st = state || {};
+    var p = pack || {};
+    if (!st.encounter || st.encounter.range !== 'far' || !th || th.prefer_range !== 'engaged') {
+      return { effects: efs, advancedToNear: false };
+    }
+    var resDefs = Object.create(null);
+    ((p && p.资源) || []).forEach(function (r) { if (r && r.id) resDefs[r.id] = r; });
+    var vitalId = 文(p.规则 && p.规则.vital_res) || 'hp';
+    var hasPhysicalDmg = efs.some(function (ef) {
+      if (!ef || ef.op !== 'mod_resource') return false;
+      var rd = resDefs[ef.target];
+      var isHpLike = ef.target === 'hp' || ef.target === vitalId || (rd && rd.category === 'vital');
+      if (!isHpLike) return false;
+      return (rd && rd.direction === 'up_is_bad') ? 数(ef.delta, 0) > 0 : 数(ef.delta, 0) < 0;
+    });
+    if (!hasPhysicalDmg) return { effects: efs, advancedToNear: false };
+    var filtered = efs.filter(function (ef) {
+      if (!ef || ef.op !== 'mod_resource') return true;
+      var rd = resDefs[ef.target];
+      return !(ef.target === 'hp' || ef.target === vitalId || (rd && rd.category === 'vital'));
+    });
+    filtered.unshift({ op: 'set_zone', step: 'closer' });
+    filtered.push({ op: 'emit_contract', text: (th.name || '强敌') + '欲近身扑咬却鞭长莫及，只得恶狠狠踏浪疾步迫近中距' });
+    return { effects: filtered, advancedToNear: true };
   }
 
   function 检查结局(state, pack) {
@@ -2892,6 +3152,7 @@
         else if ((m = /^!?tag:(.+)$/.exec(tok))) refs.push({ where: where + '.when', kind: 'tag', id: 文(m[1]), set: function () {} });
         else if ((m = /^resource\.([A-Za-z0-9_-]+)\s*(?:<=|>=|==|<|>)/.exec(tok))) refs.push({ where: where + '.when', kind: 'resource', id: 文(m[1]), set: function () {} });
         else if ((m = /^clue\.([A-Za-z0-9_-]+)\s*(?:==|!=)/.exec(tok))) refs.push({ where: where + '.when', kind: 'clue', id: 文(m[1]), set: function () {} });
+        else if ((m = /^!?clue:([A-Za-z0-9_-]+)$/.exec(tok))) refs.push({ where: where + '.when', kind: 'clue', id: 文(m[1]), set: function () {} });
         else if ((m = /^!?item:(.+)$/.exec(tok))) refs.push({ where: where + '.when', kind: 'item', id: 文(m[1]), set: function () {} });
         else if ((m = /^!?ability:(.+)$/.exec(tok))) refs.push({ where: where + '.when', kind: 'ability', id: 文(m[1]), set: function () {} });
         else if ((m = /^!?party:(.+)$/.exec(tok))) refs.push({ where: where + '.when', kind: 'npc', id: 文(m[1]), set: function () {} });
@@ -3033,6 +3294,17 @@
         if (p.开场路线[ok]) refs.push({ where: '开场路线[' + ok + ']', kind: 'scene', id: p.开场路线[ok], set: function (v) { p.开场路线[ok] = v; } });
       });
     }
+    (p.商店 || []).forEach(function (sh, si) {
+      if (!sh) return;
+      if (sh.scene_id) refs.push({ where: '商店[' + si + '](' + (sh.name || sh.id) + ').scene_id', kind: 'scene', id: sh.scene_id, set: function (v) { sh.scene_id = v; } });
+      if (sh.npc_id) refs.push({ where: '商店[' + si + '](' + (sh.name || sh.id) + ').npc_id', kind: 'npc', id: sh.npc_id, set: function (v) { sh.npc_id = v; } });
+      (sh.goods || []).forEach(function (gd, gi) {
+        if (!gd) return;
+        var gw = '商店[' + si + '].货架[' + gi + '](' + (gd.name || gd.id) + ')';
+        if (gd.item_id) refs.push({ where: gw + '.item_id', kind: 'item', id: gd.item_id, set: function (v) { gd.item_id = v; } });
+        if (gd.when) 扫When(gd.when, gw);
+      });
+    });
     return refs;
   }
 
@@ -3288,8 +3560,17 @@
       dyn_abilities: [{ name: '临机破壁', skill: '', cost_res: firstResKey || '', cost_val: 1, flat: 5, bd: 0, kind: 'boost' }],
       dyn_items: [{ name: '古铜钥匙', charges: 1 }],
       dyn_quests: [{ name: '查明旧钟塔', done: false }],
-      encounter: firstThreat ? { threat_id: firstThreat.id, hp_cur: 整数(firstThreat.hp_tiers, 3), hp_max: 整数(firstThreat.hp_tiers, 3), turn: 2, intent_idx: 1 } : null
+      encounter: firstThreat ? { threat_id: firstThreat.id, hp_cur: 整数(firstThreat.hp_tiers, 3), hp_max: 整数(firstThreat.hp_tiers, 3), turn: 2, intent_idx: 1, range: firstThreat.init_range || '' } : null
     };
+    if (p.规则 && p.规则.currency && p.规则.currency.name) {
+      initState.money = 整数(p.规则.currency.init, 10);
+      var fShop = (p.商店 || [])[0];
+      var fgId = fShop && fShop.goods && fShop.goods[0] && (fShop.goods[0].id || fShop.goods[0].item_id);
+      if (fShop && fShop.id && fgId) {
+        initState.shop_sold = {};
+        initState.shop_sold[fShop.id + ':' + fgId] = 2;
+      }
+    }
     (p.人物 || []).slice(0, 3).forEach(function (n) { if (n && n.id) initState.affinity[n.id] = 65; });
     var nextPeak = 深(initState);
     if (firstResKey && nextPeak.resources[firstResKey] && nextPeak.resources[firstResKey].cur != null) {
@@ -3395,6 +3676,11 @@
     (p.特技 || []).forEach(function (ab) {
       if (ab && ab.when) 查无源旗标(ab.when, '特技「' + (ab.name || ab.id) + '」');
     });
+    (p.商店 || []).forEach(function (sh) {
+      (sh && sh.goods || []).forEach(function (gd) {
+        if (gd && gd.when) 查无源旗标(gd.when, '商铺货架「' + (gd.name || gd.id) + '」');
+      });
+    });
 
     /* Gate 5：物理防剧透（含短真相与多切片 + 扫描开场白/场景）+ 契约零数字检查（硬项红灯 / 叙事黄灯） */
     function 切片真相(tr) {
@@ -3480,6 +3766,17 @@
     if (/https?:\/\/[^\s"']+\.(?:js|css|woff2?|ttf)/i.test(jsonStr)) {
       红(6, '跑团配置中禁止依赖外部 JS/CSS/字体 CDN 链接');
     }
+    var vocalRe = /(?:OP|主题歌|人声|vocal|演唱|合唱|singing|op-kimi)/i;
+    (p.场景 || []).forEach(function (sc) {
+      if (sc && 文(sc.bgm) && vocalRe.test(sc.bgm)) {
+        黄(6, '纯器乐提醒：场景「' + (sc.name || sc.id) + '」绑定的 BGM（' + sc.bgm + '）疑含人声，按规范跑团 BGM 一律应选纯器乐');
+      }
+    });
+    (p.威胁 || []).forEach(function (th) {
+      if (th && 文(th.bgm) && vocalRe.test(th.bgm)) {
+        黄(6, '纯器乐提醒：威胁「' + (th.name || th.id) + '」绑定的遭遇 BGM（' + th.bgm + '）疑含人声，按规范一律应选纯器乐');
+      }
+    });
 
     var redCount = issues.filter(function (x) { return x.level === 'red'; }).length;
     var yellowCount = issues.filter(function (x) { return x.level === 'yellow'; }).length;
@@ -3542,6 +3839,8 @@
     可用特技列表: 可用特技列表,
     可执行休整: 可执行休整,
     执行休整: 执行休整,
+    执行交易: 执行交易,
+    解析威胁反击效果: 解析威胁反击效果,
     检查结局: 检查结局
   };
 

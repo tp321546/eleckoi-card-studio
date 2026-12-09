@@ -99,7 +99,7 @@
   var PREF_KEY = 'ek-trpg-prefs-v1';
   var DEFAULT_HINT_MODE = (PACK.自由度 && PACK.自由度.hintMode) || 'fold';
   function 读本地偏好() {
-    var base = { mode: 'dark', themeOverride: '', hintMode: DEFAULT_HINT_MODE, narrativeStyle: 'detailed', manualSkillBar: false };
+    var base = { mode: 'dark', themeOverride: '', hintMode: DEFAULT_HINT_MODE, narrativeStyle: 'detailed', manualSkillBar: false, bgmEnabled: true, bgmVol: 0.45, stageBg: true };
     try {
       if (typeof localStorage !== 'undefined' && typeof localStorage.getItem === 'function') {
         var raw = localStorage.getItem(PREF_KEY);
@@ -113,6 +113,9 @@
     if (['fold', 'hide', 'show'].indexOf(base.hintMode) < 0) base.hintMode = DEFAULT_HINT_MODE;
     if (['compact', 'standard', 'detailed'].indexOf(base.narrativeStyle) < 0) base.narrativeStyle = 'detailed';
     base.manualSkillBar = !!base.manualSkillBar;
+    base.bgmEnabled = base.bgmEnabled !== false;
+    base.stageBg = base.stageBg !== false;
+    base.bgmVol = Math.max(0, Math.min(1, Number(base.bgmVol != null ? base.bgmVol : 0.45)));
     return base;
   }
   var PREFS = 读本地偏好();
@@ -160,6 +163,144 @@
       }
       app.setAttribute('data-trpg-sanity', sanityState);
     }
+    同步舞台背景与声效();
+  }
+
+  var MEDIA_CTRL = { bgm: null, amb: null, bgmSrc: '', ambSrc: '', bgUrl: '', unlockBound: false, visBound: false };
+  function 安全媒体地址(raw) {
+    var s = 文(raw);
+    if (!s) return '';
+    if (/^assets\/[a-z0-9_./-]+$/i.test(s)) return s;
+    if (/^https?:\/\//i.test(s)) return s;
+    return '';
+  }
+  function 查媒体条目(ref, allowCats) {
+    var key = 文(ref);
+    if (!key) return null;
+    var tbl = 根.__TRPG_MEDIA || {};
+    var normCode = key.replace(/\s+/g, '').toUpperCase();
+    var hit = tbl[key] || tbl[normCode];
+    if (!hit) {
+      var ks = Object.keys(tbl);
+      for (var i = 0; i < ks.length; i++) {
+        var row = tbl[ks[i]];
+        if (row && (row.名称 === key || ks[i] === normCode)) { hit = row; break; }
+      }
+    }
+    if (!hit || !hit.src) return null;
+    if (allowCats && allowCats.length && allowCats.indexOf(hit.类别) < 0 && allowCats.indexOf(hit.类型) < 0) return null;
+    return { src: 安全媒体地址(hit.src), name: hit.名称 || key };
+  }
+  function 卡内绑定音频() {
+    if ((PACK.场景 || []).some(function (sc) { return sc && (文(sc.bgm) || 文(sc.ambient)); })) return true;
+    if ((PACK.威胁 || []).some(function (th) { return th && 文(th.bgm); })) return true;
+    var tbl = 根.__TRPG_MEDIA || {};
+    return Object.keys(tbl).some(function (k) {
+      var r = tbl[k];
+      return r && (r.类别 === 'BGM' || r.类别 === '环境音');
+    });
+  }
+  function 尝试播轨(audioEl, vol) {
+    if (!audioEl || !audioEl.getAttribute('src')) return;
+    audioEl.volume = Math.max(0, Math.min(1, Number(vol) || 0));
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (audioEl.paused) {
+      var p = audioEl.play();
+      if (p && typeof p.catch === 'function') p.catch(function () {});
+    }
+  }
+  function 同步舞台背景与声效() {
+    if (typeof document === 'undefined' || !document.body) return;
+    var st = STATE.ckpt && STATE.ckpt.state;
+    var sc = 当前场景对象();
+    var th = (st && st.phase === 'encounter' && st.encounter && st.encounter.threat_id)
+      ? (PACK.威胁 || []).filter(function (x) { return x && x.id === st.encounter.threat_id; })[0]
+      : null;
+
+    var bgHit = (PREFS.stageBg !== false && sc && sc.bg) ? 查媒体条目(sc.bg, ['背景', 'image']) : null;
+    var nextBgUrl = (bgHit && bgHit.src) || '';
+    var bgEl = document.getElementById('trpg-stage-bg');
+    if (nextBgUrl) {
+      if (!bgEl) {
+        bgEl = document.createElement('div');
+        bgEl.id = 'trpg-stage-bg';
+        bgEl.innerHTML = '<div id="trpg-stage-scrim"></div>';
+        document.body.insertBefore(bgEl, document.body.firstChild);
+      }
+      if (MEDIA_CTRL.bgUrl !== nextBgUrl) {
+        MEDIA_CTRL.bgUrl = nextBgUrl;
+        bgEl.style.backgroundImage = 'url("' + nextBgUrl.replace(/"/g, '\\"') + '")';
+      }
+      bgEl.className = 'on';
+    } else if (bgEl) {
+      MEDIA_CTRL.bgUrl = '';
+      bgEl.className = '';
+    }
+
+    if (typeof Audio !== 'function') return;
+    var bgmRef = (th && 文(th.bgm)) || (sc && 文(sc.bgm)) || '';
+    var ambRef = (sc && 文(sc.ambient)) || '';
+    var bgmHit = PREFS.bgmEnabled ? 查媒体条目(bgmRef, ['BGM', 'audio']) : null;
+    var ambHit = PREFS.bgmEnabled ? 查媒体条目(ambRef, ['环境音', 'BGM', 'audio']) : null;
+    var nextBgmSrc = (bgmHit && bgmHit.src) || '';
+    var nextAmbSrc = (ambHit && ambHit.src) || '';
+
+    function 更新音轨(slotKey, curKey, targetSrc, volRatio) {
+      var audioEl = MEDIA_CTRL[slotKey];
+      if (!targetSrc) {
+        if (audioEl) {
+          try { audioEl.pause(); audioEl.removeAttribute('src'); audioEl.load(); } catch (e) {}
+        }
+        MEDIA_CTRL[curKey] = '';
+        return;
+      }
+      if (!audioEl) {
+        audioEl = new Audio();
+        audioEl.loop = true;
+        audioEl.preload = 'none';
+        MEDIA_CTRL[slotKey] = audioEl;
+      }
+      if (MEDIA_CTRL[curKey] !== targetSrc) {
+        MEDIA_CTRL[curKey] = targetSrc;
+        audioEl.src = targetSrc;
+      }
+      尝试播轨(audioEl, (PREFS.bgmVol != null ? PREFS.bgmVol : 0.45) * volRatio);
+    }
+
+    更新音轨('bgm', 'bgmSrc', nextBgmSrc, 1);
+    更新音轨('amb', 'ambSrc', nextAmbSrc, 0.45);
+
+    if ((nextBgmSrc || nextAmbSrc) && !MEDIA_CTRL.unlockBound) {
+      MEDIA_CTRL.unlockBound = true;
+      var onUnlock = function () {
+        document.removeEventListener('pointerdown', onUnlock, true);
+        document.removeEventListener('keydown', onUnlock, true);
+        if (PREFS.bgmEnabled) {
+          尝试播轨(MEDIA_CTRL.bgm, PREFS.bgmVol != null ? PREFS.bgmVol : 0.45);
+          尝试播轨(MEDIA_CTRL.amb, (PREFS.bgmVol != null ? PREFS.bgmVol : 0.45) * 0.45);
+        }
+      };
+      document.addEventListener('pointerdown', onUnlock, true);
+      document.addEventListener('keydown', onUnlock, true);
+    }
+    if (!MEDIA_CTRL.visBound) {
+      MEDIA_CTRL.visBound = true;
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) {
+          if (MEDIA_CTRL.bgm) try { MEDIA_CTRL.bgm.pause(); } catch (e) {}
+          if (MEDIA_CTRL.amb) try { MEDIA_CTRL.amb.pause(); } catch (e2) {}
+        } else if (PREFS.bgmEnabled) {
+          尝试播轨(MEDIA_CTRL.bgm, PREFS.bgmVol != null ? PREFS.bgmVol : 0.45);
+          尝试播轨(MEDIA_CTRL.amb, (PREFS.bgmVol != null ? PREFS.bgmVol : 0.45) * 0.45);
+        }
+      });
+      if (typeof 根.addEventListener === 'function') {
+        根.addEventListener('pagehide', function () {
+          if (MEDIA_CTRL.bgm) try { MEDIA_CTRL.bgm.pause(); } catch (e) {}
+          if (MEDIA_CTRL.amb) try { MEDIA_CTRL.amb.pause(); } catch (e2) {}
+        });
+      }
+    }
   }
 
   function 刷新输入框占位() {
@@ -206,7 +347,12 @@
       'html[data-trpg-theme][data-trpg-mode="paper"]{--bg:#f2ead9;--bg-deep:#e8dec8;--card:#faf5e9;--card-2:#efe5d1;--fg:#251e16;--mut:#6d6151;--line:#d0c2a7;--accent:#8c5e23;--accent-soft:rgba(140,94,35,0.12);--accent-ink:#fffaf0;--warn:#b05a19;--danger:#a8332e;--ok:#2e7054;--trpg-glow:rgba(140,94,35,0.06)}',
       'html[data-trpg-theme][data-trpg-mode="contrast"]{--bg:#07090b;--bg-deep:#030406;--card:#11151b;--card-2:#181e27;--fg:#f8f5ee;--mut:#bfc7d2;--line:#4a5666;--accent:#f0c46c;--accent-soft:rgba(240,196,108,0.22);--accent-ink:#090805;--warn:#f2a649;--danger:#ee6660;--ok:#6dd19e;--trpg-glow:rgba(240,196,108,0.08)}',
       'html[data-trpg-theme][data-trpg-mode] body{background:radial-gradient(ellipse at 18% 8%,var(--trpg-glow),transparent 54%),radial-gradient(ellipse at 85% 92%,rgba(0,0,0,0.24),transparent 62%),var(--bg,#0e1317);color:var(--fg,#ebe3d2)}',
-      'html[data-trpg-theme][data-trpg-mode] body #app{height:100dvh;max-height:100dvh;overflow:hidden;background:transparent}',
+      'html[data-trpg-theme][data-trpg-mode] body #app{position:relative;z-index:1;height:100dvh;max-height:100dvh;overflow:hidden;background:transparent}',
+      '#trpg-stage-bg{position:fixed;inset:0;z-index:0;pointer-events:none;background-size:cover;background-position:center;background-repeat:no-repeat;opacity:0;transition:opacity .45s ease}',
+      '#trpg-stage-bg.on{opacity:1}',
+      '#trpg-stage-scrim{position:absolute;inset:0;background:rgba(10,14,18,0.72)}',
+      'html[data-trpg-theme][data-trpg-mode="paper"] #trpg-stage-scrim{background:rgba(242,234,217,0.78)}',
+      'html[data-trpg-theme][data-trpg-mode="contrast"] #trpg-stage-scrim{background:rgba(0,0,0,0.86)}',
       '@media (min-width:900px){html[data-trpg-theme][data-trpg-mode] body #app{max-width:960px}}',
       'html[data-trpg-theme][data-trpg-mode] body #top{background:var(--card,var(--bg));border-bottom:1px solid var(--line);box-shadow:0 2px 10px rgba(0,0,0,0.18);padding:5px 10px;gap:6px;flex-wrap:wrap}',
       'html[data-trpg-theme][data-trpg-mode] body #top b{font-family:var(--trpg-serif);letter-spacing:0.03em;color:var(--fg)}',
@@ -510,7 +656,7 @@
       if (opSc) startScene = opSc.id;
     }
     if (!startScene) startScene = (PACK.场景 && PACK.场景[0] && PACK.场景[0].id) || '';
-    return {
+    var stOut = {
       pc: {
         id: isCustomMode ? 'pc_custom' : ((preset && preset.id) || 'pc_custom'),
         name: 文(customName) || (preset && preset.name) || '调查员',
@@ -541,6 +687,11 @@
       credit: 0,
       wealth: 1
     };
+    if (PACK.规则 && PACK.规则.currency && PACK.规则.currency.name) {
+      stOut.money = (!isCustomMode && preset && preset.init_money != null) ? 整数(preset.init_money, 0) : 整数(PACK.规则.currency.init, 0);
+      stOut.shop_sold = {};
+    }
+    return stOut;
   }
 
   async function 写入检查点与契约(ckptObj, contractVars) {
@@ -597,6 +748,7 @@
     if (usedAb) {
       abExtra.flat_mod = 整数(usedAb.flat_mod != null ? usedAb.flat_mod : usedAb.flat, 0);
       abExtra.bonus_dice = 整数(usedAb.bonus_dice, 0);
+      if (usedAb.range) abExtra.abilityRange = usedAb.range;
     }
     var lockKey = aid + '::' + (hotzone ? ('hz:' + hotzone.id) : ('sk:' + (skillId || 'chat')));
 
@@ -753,7 +905,16 @@
           enc = efRes.nextState.encounter;
         }
         if (isEncounterRoll && enc) {
-          if (hotzone._isEscape) {
+          if (hotzone._isZoneStep) {
+            if (resolution.degree === 'crit_success' || resolution.degree === 'success' || resolution.degree === 'partial') {
+              var zRes = K.执行效果(efRes.nextState, PACK, [{ op: 'set_zone', step: hotzone._isZoneStep }], { isFollowup: true });
+              efRes.nextState = zRes.nextState;
+              allHints = allHints.concat(zRes.contractHints || []);
+            } else {
+              allHints.push('身位调动未能甩开压制，「' + thTitle + '」紧盯你的步伐');
+            }
+            enc = efRes.nextState.encounter;
+          } else if (hotzone._isEscape) {
             if (resolution.degree === 'crit_success' || resolution.degree === 'success') {
               efRes.nextState.phase = 'explore';
               efRes.nextState.encounter = null;
@@ -802,7 +963,10 @@
             allHints.push('「' + thTitle + '」先手攻势已被打断，未能落成反击');
           } else if (resolution.degree === 'failure' || resolution.degree === 'crit_failure' || resolution.degree === 'partial') {
             if (intent && Array.isArray(intent.effects)) {
-              var enemyRes = K.执行效果(efRes.nextState, PACK, intent.effects, { isFollowup: true });
+              var retInfo = (typeof K.解析威胁反击效果 === 'function')
+                ? K.解析威胁反击效果(efRes.nextState, PACK, th, intent)
+                : { effects: intent.effects, advancedToNear: false };
+              var enemyRes = K.执行效果(efRes.nextState, PACK, retInfo.effects, { isFollowup: true });
               efRes.nextState = enemyRes.nextState;
               allHints = allHints.concat(enemyRes.contractHints || []);
             }
@@ -1148,6 +1312,12 @@
       var isSan = (r.id === 'san' || r.id === 'composure' || r.id === 'stress');
       h += '<span class="trpg-pill' + (low ? ' warn' : '') + (isSan ? ' san-warn' : '') + '">' + 安(r.name) + ' ' + 安(txt) + '</span>';
     });
+    if (PACK.规则 && PACK.规则.currency && PACK.规则.currency.name && st.money != null) {
+      h += '<span class="trpg-pill">💰 ' + 安(PACK.规则.currency.name) + ' ' + 整数(st.money, 0) + 安(PACK.规则.currency.unit || '') + '</span>';
+    }
+    if (卡内绑定音频()) {
+      h += '<button type="button" class="trpg-btn-mini' + (PREFS.bgmEnabled ? ' on' : '') + '" data-trpg-toggle-bgm="1" title="切换场景纯器乐BGM与环境音">' + (PREFS.bgmEnabled ? '🔊 声景' : '🔇 静音') + '</button>';
+    }
     h += '<button type="button" class="trpg-btn-mini" data-trpg-drawer="clues">📋 档案</button>';
     h += '<button type="button" class="trpg-btn-mini" data-trpg-drawer="logs">🎲 骰录</button>';
     h += '<button type="button" class="trpg-btn-mini" data-trpg-drawer="settings">⚙ 模型/设定</button>';
@@ -1158,6 +1328,14 @@
     if (!hud.__bound) {
       hud.__bound = true;
       hud.addEventListener('click', function (e) {
+        var tb = e.target && e.target.closest && e.target.closest('[data-trpg-toggle-bgm]');
+        if (tb) {
+          PREFS.bgmEnabled = !PREFS.bgmEnabled;
+          写本地偏好();
+          同步舞台背景与声效();
+          渲染顶栏HUD();
+          return;
+        }
         var b = e.target && e.target.closest && e.target.closest('[data-trpg-drawer]');
         if (!b) return;
         STATE.drawerTab = b.getAttribute('data-trpg-drawer') || 'sheet';
@@ -1393,8 +1571,8 @@
 
     if (STATE.pendingAction && STATE.pendingAction.label) {
       var pa = STATE.pendingAction;
-      var paPrefix = pa.type === 'move' ? '📍 准备前往：' : (pa.type === 'item' ? '🎒 准备使用：' : (pa.type === 'ability_direct' ? '✨ 准备施放：' : '🎲 准备行动：'));
-      var paOkText = pa.type === 'move' ? '✅ 确认出发' : (pa.type === 'item' ? '✅ 确认使用' : (pa.type === 'ability_direct' ? '✨ 确认施放' : (pa.blind ? '🕶 确认暗骰行动' : (pa.no_roll ? '✅ 确认行动' : '🎲 确认行动'))));
+      var paPrefix = pa.type === 'move' ? '📍 准备前往：' : (pa.type === 'item' ? '🎒 准备使用：' : (pa.type === 'buy' ? '🪙 准备交易：' : (pa.type === 'ability_direct' ? '✨ 准备施放：' : '🎲 准备行动：')));
+      var paOkText = pa.type === 'move' ? '✅ 确认出发' : (pa.type === 'item' ? '✅ 确认使用' : (pa.type === 'buy' ? '✅ 确认交易' : (pa.type === 'ability_direct' ? '✨ 确认施放' : (pa.blind ? '🕶 确认暗骰行动' : (pa.no_roll ? '✅ 确认行动' : '🎲 确认行动')))));
       var paNote = pa.type === 'move'
         ? '点「确认出发」，或在下方输入框补充顺带对话/举动后点「发送」生效；点「取消」或再点一次地点即可撤回。'
         : '点确认直接生效，也可在下方输入框补充具体做法或台词后点「发送」；点「取消」即可撤回。';
@@ -1453,12 +1631,17 @@
           return '<option value="' + 安(pid) + '"' + (pid === activeAllyId ? ' selected' : '') + '>' + 安((nd && nd.name) || pid) + '</option>';
         }).join('') : '';
         var combatAbs = availAbs.filter(function (ab) { return ab && ab.kind === 'combat'; });
+        var curZone = 文(st.encounter.range);
+        var zoneLabel = curZone === 'engaged' ? '近身贴斗' : (curZone === 'far' ? '远程周旋' : (curZone === 'near' ? '中距对峙' : ''));
         h += '<div class="trpg-card alert"><b>⚔ 遭遇强敌：' + 安(thDisplay) + '（' + 安(遭遇体力定性(st.encounter)) + '）</b>' +
+          (zoneLabel ? (' <span class="trpg-pill">📏 距离：' + 安(zoneLabel) + '</span>') : '') +
           (hasWeak ? ' <span class="trpg-pill">🔥 弱点压制中</span>' : '') +
           '<br>⚠ 敌方意图预告：' + 安(nextIntent) +
           '<div class="trpg-row" style="margin-top:6px">' +
           (encOpts ? '<select id="trpg-enc-skill-sel" class="inline-sel" title="切换应对方式">' + encOpts + '</select>' : '') +
           '<button type="button" class="trpg-act-btn danger" data-trpg-enc-act="1"' + disBusy + '>⚔ 迎击周旋（' + 安(rskName) + '）</button>' +
+          (curZone ? ('<button type="button" class="trpg-btn-mini" data-trpg-zone="closer"' + ((busy || curZone === 'engaged') ? ' disabled' : '') + '>⬆ 迫近</button>' +
+            '<button type="button" class="trpg-btn-mini" data-trpg-zone="farther"' + ((busy || curZone === 'far') ? ' disabled' : '') + '>⬇ 拉开</button>') : '') +
           (allyOpts ? '<select id="trpg-enc-ally-sel" class="inline-sel" title="选择协同队友">' + allyOpts + '</select>' : '') +
           (canAlly ? '<button type="button" class="trpg-btn-mini' + (STATE.encAllyAssist ? ' on' : '') + '" data-trpg-enc-ally="1"' + disBusy + '>🤝 ' + 安((allyDef0 && allyDef0.name) || activeAllyId) + '协同' + (STATE.encAllyAssist ? '✓' : '') + '</button>' : '') +
           '<button type="button" class="trpg-act-btn" data-trpg-enc-escape="1"' + disBusy + '>🏃 伺机脱身</button>' +
@@ -1466,7 +1649,8 @@
         if (combatAbs.length) {
           h += '<div class="trpg-row" style="margin-top:6px">';
           combatAbs.forEach(function (ab) {
-            h += '<button type="button" class="trpg-btn-mini" data-trpg-ability="' + 安(ab.id) + '"' + ((!ab.can_afford || busy) ? ' disabled' : '') + ' title="' + 安(ab.desc) + '">⚔ ' + 安(ab.name) + (ab.in_cooldown ? '(已用)' : '') + '</button>';
+            var blockedRange = curZone === 'far' && ab.range === 'engaged';
+            h += '<button type="button" class="trpg-btn-mini" data-trpg-ability="' + 安(ab.id) + '"' + ((!ab.can_afford || busy || blockedRange) ? ' disabled' : '') + ' title="' + 安(ab.desc) + '">⚔ ' + 安(ab.name) + (ab.in_cooldown ? '(已用)' : (blockedRange ? '(需先迫近)' : '')) + '</button>';
           });
           h += '</div>';
         }
@@ -1570,6 +1754,44 @@
         h += '</div></details>';
       }
       h += '</div>';
+    }
+
+    var sceneShops = (st.phase !== 'encounter' && sc && PACK.规则 && PACK.规则.currency && PACK.规则.currency.name)
+      ? (PACK.商店 || []).filter(function (sh) { return sh && (!sh.scene_id || sh.scene_id === sc.id); })
+      : [];
+    if (sceneShops.length) {
+      var curUnit = PACK.规则.currency.unit || PACK.规则.currency.name;
+      var curBal = st.money != null ? 整数(st.money, 0) : 整数(PACK.规则.currency.init, 0);
+      sceneShops.forEach(function (sh) {
+        h += '<details class="trpg-items-fold"><summary>🏪 ' + 安(sh.name || '商铺') + '（余 ' + curBal + 安(curUnit) + '）</summary>';
+        if (sh.desc) h += '<div class="trpg-note" style="margin-top:4px">' + 安(sh.desc) + '</div>';
+        h += '<div class="trpg-row" style="margin-top:6px">';
+        (sh.goods || []).forEach(function (gd) {
+          var gdId = gd && (gd.id || gd.item_id);
+          if (!gdId) return;
+          if (gd.when && !K.匹配条件(gd.when, { state: st, pack: PACK })) return;
+          var itRef = gd.item_id ? ((PACK.道具 || []).filter(function (x) { return x && x.id === gd.item_id; })[0] || null) : null;
+          var gLabel = gd.name || (itRef && itRef.name) || gdId;
+          var gDesc = gd.desc || (itRef && itRef.desc) || '';
+          var soldCnt = 整数(st.shop_sold && st.shop_sold[sh.id + ':' + gdId], 0);
+          var stockMax = 整数(gd.stock, 0);
+          var soldOut = stockMax > 0 && soldCnt >= stockMax;
+          var price = Math.max(0, 整数(gd.price, 0));
+          var cantBuy = soldOut || curBal < price || busy;
+          var isStagedBuy = !!(STATE.pendingAction && STATE.pendingAction.type === 'buy' && STATE.pendingAction.shopId === sh.id && STATE.pendingAction.goodId === gdId);
+          var stockStr = stockMax > 0 ? (' 剩' + Math.max(0, stockMax - soldCnt)) : '';
+          h += '<button type="button" class="trpg-btn-mini' + (isStagedBuy ? ' on' : '') + '" data-trpg-buy-shop="' + 安(sh.id) + '" data-trpg-buy-good="' + 安(gdId) + '"' + (cantBuy ? ' disabled' : '') + ' title="' + 安(gDesc) + '">' +
+            '🪙 ' + 安(gLabel) + ' · ' + price + 安(curUnit) + stockStr + (soldOut ? '[售罄]' : '') + '</button>';
+        });
+        var sRate = (sh.sell_rate > 0 && sh.sell_rate <= 1) ? sh.sell_rate : 0.5;
+        usableItems.forEach(function (it) {
+          if (it.consume_mode === 'infinite' || it.sellable === false || 整数(it.price, 0) <= 0) return;
+          var sellGain = Math.max(1, Math.floor(整数(it.price, 0) * sRate));
+          var isStagedSell = !!(STATE.pendingAction && STATE.pendingAction.type === 'buy' && STATE.pendingAction.mode === 'sell' && STATE.pendingAction.shopId === sh.id && STATE.pendingAction.goodId === it.id);
+          h += '<button type="button" class="trpg-btn-mini' + (isStagedSell ? ' on' : '') + '" data-trpg-sell-shop="' + 安(sh.id) + '" data-trpg-sell-item="' + 安(it.id) + '"' + disBusy + '>💰 售出 ' + 安(it.name) + ' (+' + sellGain + ')</button>';
+        });
+        h += '</div></details>';
+      });
     }
 
     h += '</div>';
@@ -1726,7 +1948,10 @@
 
     if (tab === 'sheet') {
       if (STATE.pcBio) hd += '<div class="trpg-card">' + 安(STATE.pcBio) + '</div>';
-      hd += '<div class="trpg-card"><b>资财状况</b>：' + 安(typeof K.财富档位名 === 'function' ? K.财富档位名(st.wealth) : '手头拮据') + '</div>';
+      var sheetWealth = (PACK.规则 && PACK.规则.currency && PACK.规则.currency.name && st.money != null)
+        ? (安(PACK.规则.currency.name) + ' ' + 整数(st.money, 0) + 安(PACK.规则.currency.unit || ''))
+        : 安(typeof K.财富档位名 === 'function' ? K.财富档位名(st.wealth) : '手头拮据');
+      hd += '<div class="trpg-card"><b>资财状况</b>：' + sheetWealth + '</div>';
       hd += '<div class="trpg-grid">';
       (PACK.属性 || []).forEach(function (a) {
         hd += '<div class="trpg-kv"><b>' + 安(a.name) + '</b>' + 安(st.attrs ? st.attrs[a.id] : a.init) + '</div>';
@@ -1909,7 +2134,13 @@
         '<label class="trpg-setting-lbl">题材视觉风格</label><select id="trpg-pref-theme">' +
         '<option value=""' + (!PREFS.themeOverride ? ' selected' : '') + '>随当前模组默认</option>' +
         themes.map(function (th) { return '<option value="' + 安(th.id) + '"' + (PREFS.themeOverride === th.id ? ' selected' : '') + '>' + 安(th.name) + '</option>'; }).join('') +
-        '</select></div>';
+        '</select>' +
+        '<div class="trpg-row" style="margin-top:8px">' +
+        '<button type="button" class="trpg-btn-mini' + (PREFS.stageBg !== false ? ' on' : '') + '" data-pref-stage-bg="1">' + (PREFS.stageBg !== false ? '🖼 场景底图：开' : '🖼 场景底图：关') + '</button>' +
+        '<button type="button" class="trpg-btn-mini' + (PREFS.bgmEnabled ? ' on' : '') + '" data-pref-bgm="1">' + (PREFS.bgmEnabled ? '🔊 纯器乐BGM：开' : '🔇 纯器乐BGM：关') + '</button>' +
+        '</div>' +
+        '<label class="trpg-setting-lbl">BGM 音量（' + Math.round((PREFS.bgmVol != null ? PREFS.bgmVol : 0.45) * 100) + '%）<input type="range" id="trpg-pref-bgm-vol" min="0" max="100" step="5" value="' + Math.round((PREFS.bgmVol != null ? PREFS.bgmVol : 0.45) * 100) + '"></label>' +
+        '</div>';
 
       hd += '<div class="trpg-card"><b>🎯 检定与技能触发方式</b>' +
         '<div class="trpg-note" style="margin:4px 0 8px">默认自动识别你描述中的行动、移动与危险信号并结算骰点，无需每轮点选技能；仅在你想强制指定某技能时再显示底部技能栏。</div><div class="trpg-row">' +
@@ -1960,6 +2191,10 @@
         PREFS.themeOverride = tgt.value || '';
         写本地偏好();
         同步主题属性();
+      } else if (tgt.id === 'trpg-pref-bgm-vol') {
+        PREFS.bgmVol = Math.max(0, Math.min(1, Number(tgt.value || 45) / 100));
+        写本地偏好();
+        同步舞台背景与声效();
       }
     }
   }
@@ -2036,6 +2271,21 @@
       PREFS.mode = pm.getAttribute('data-pref-mode') || 'dark';
       写本地偏好();
       同步主题属性();
+      渲染弹窗(true);
+      return;
+    }
+    if (t.closest('[data-pref-stage-bg]')) {
+      PREFS.stageBg = PREFS.stageBg === false;
+      写本地偏好();
+      同步舞台背景与声效();
+      渲染弹窗(true);
+      return;
+    }
+    if (t.closest('[data-pref-bgm]')) {
+      PREFS.bgmEnabled = !PREFS.bgmEnabled;
+      写本地偏好();
+      同步舞台背景与声效();
+      渲染顶栏HUD();
       渲染弹窗(true);
       return;
     }
@@ -2258,6 +2508,17 @@
       var abOut = K.执行效果(wSt, PACK, ab.effects || [], { skillId: ab.skill || '' });
       abOut.contractHints.unshift('施放特技「' + ab.name + '」');
       提交并发送AI(abOut.nextState, { degree: 'success', degreeLabel: '施展特技', complications: [] }, abOut.contractHints, txt || ('施展「' + ab.name + '」'));
+      return true;
+    }
+    if (act.type === 'buy' && typeof K.执行交易 === 'function') {
+      var trOut = K.执行交易(st, PACK, act.shopId, act.goodId, act.mode || 'buy');
+      if (!trOut.ok) {
+        STATE.statusTip = trOut.reason || '交易未能成行';
+        渲染UI();
+        return false;
+      }
+      var actVerb = txt || trOut.receipt;
+      提交并发送AI(trOut.state, { degree: 'success', degreeLabel: '银货两讫', complications: [] }, [trOut.contractHint], actVerb);
       return true;
     }
     渲染UI();
@@ -2496,6 +2757,48 @@
       执行并准备提交('寻找破绽伺机脱离「' + (STATE.ckpt.state.encounter.custom_name || (escTh && escTh.name) || '强敌') + '」', escHz, escSkill);
       return true;
     }
+    if ((el = target.closest('[data-trpg-zone]')) && STATE.ckpt && STATE.ckpt.state && STATE.ckpt.state.encounter) {
+      var zStep = el.getAttribute('data-trpg-zone');
+      var zTh = (PACK.威胁 || []).filter(function (x) { return x && x.id === STATE.ckpt.state.encounter.threat_id; })[0];
+      var zSkill = STATE.encSkillOverride || (zTh && zTh.resist_skill) || (PACK.技能 && PACK.技能[0] && PACK.技能[0].id) || '';
+      var zHz = { id: 'enc_zone_' + zStep, label: zStep === 'closer' ? '迫近身位' : '拉开距离', skill: zSkill, difficulty: 'regular', dc: 10, threat_id: zTh && zTh.id, _isEncounterAction: true, _isZoneStep: zStep, outcomes: {} };
+      执行并准备提交(zStep === 'closer' ? '趁隙压步迫近对方身位' : '敏锐撤步拉开双方距离', zHz, zSkill);
+      return true;
+    }
+    if ((el = target.closest('[data-trpg-buy-shop]')) && STATE.ckpt && STATE.ckpt.state) {
+      var bsId = el.getAttribute('data-trpg-buy-shop');
+      var bgId = el.getAttribute('data-trpg-buy-good');
+      var bShop = (PACK.商店 || []).filter(function (s) { return s && s.id === bsId; })[0];
+      var bGood = bShop && (bShop.goods || []).filter(function (g) { return g && (g.id === bgId || g.item_id === bgId); })[0];
+      if (bGood) {
+        var bIt = (PACK.道具 || []).filter(function (x) { return x && x.id === (bGood.item_id || bgId); })[0];
+        if (STATE.pendingAction && STATE.pendingAction.type === 'buy' && STATE.pendingAction.mode === 'buy' && STATE.pendingAction.shopId === bsId && STATE.pendingAction.goodId === bgId) {
+          STATE.pendingAction = null;
+        } else {
+          STATE.pendingAction = { type: 'buy', mode: 'buy', shopId: bsId, goodId: bgId, label: '购入「' + (bGood.name || (bIt && bIt.name) || bgId) + '」' };
+        }
+        STATE.statusTip = '';
+        刷新输入框占位();
+        渲染UI();
+      }
+      return true;
+    }
+    if ((el = target.closest('[data-trpg-sell-shop]')) && STATE.ckpt && STATE.ckpt.state) {
+      var ssId = el.getAttribute('data-trpg-sell-shop');
+      var siId = el.getAttribute('data-trpg-sell-item');
+      var sItem = (PACK.道具 || []).filter(function (x) { return x && x.id === siId; })[0];
+      if (sItem) {
+        if (STATE.pendingAction && STATE.pendingAction.type === 'buy' && STATE.pendingAction.mode === 'sell' && STATE.pendingAction.shopId === ssId && STATE.pendingAction.goodId === siId) {
+          STATE.pendingAction = null;
+        } else {
+          STATE.pendingAction = { type: 'buy', mode: 'sell', shopId: ssId, goodId: siId, label: '出让「' + (sItem.name || siId) + '」' };
+        }
+        STATE.statusTip = '';
+        刷新输入框占位();
+        渲染UI();
+      }
+      return true;
+    }
     if ((el = target.closest('[data-trpg-item]'))) {
       var iid = el.getAttribute('data-trpg-item');
       var it = (PACK.道具 || []).filter(function (x) { return x && x.id === iid; })[0];
@@ -2522,7 +2825,8 @@
       if (iv2) {
         var r = K.执行干涉(iv2.state, PACK, iv2.resolution, op, Object.assign({
           rollSpec: iv2.built.spec,
-          difficulty: iv2.built.targetSpec && iv2.built.targetSpec.difficulty
+          difficulty: iv2.built.targetSpec && iv2.built.targetSpec.difficulty,
+          oppTotal: iv2.built.targetSpec && iv2.built.targetSpec.oppTotal
         }, iv2.built.opts || {}));
         if (r.ok) {
           记骰录与锁(iv2.lockKey, r.resolution, {

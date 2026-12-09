@@ -912,7 +912,11 @@ export function 编总页(选项) {
   const 普通状态栏 = 解析?.id === 'pokemon' ? null : o.普通状态栏;
   const 普通消息流 = 解析?.id !== 'pokemon' && (o.普通消息流 || 普通状态栏 || 普通剧情图);
   const 媒体资源 = [...跑团资源];
-  const 场景音表 = 普通消息流 && 普通状态栏?.音频 !== false
+  if (跑团 && Object.keys(媒体.表).length) {
+    媒体资源.push({ 名: 'trpg-media.js', 据: Buffer.from('window.__TRPG_MEDIA = ' + 安全JSON(媒体.表) + ';\n') });
+    页文 = 页文.replace('</head>', () => '<script src="trpg-media.js"></script>\n</head>');
+  }
+  const 场景音表 = !跑团 && 普通消息流 && 普通状态栏?.音频 !== false
     ? Object.fromEntries(Object.entries(媒体.表).filter(([,条]) => ['BGM', '环境音'].includes(条.类别))) : {};
   const 场景音码 = Object.keys(场景音表);
   if (场景音码.length) {

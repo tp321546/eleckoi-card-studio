@@ -33,6 +33,7 @@
     input: '',
     worldMode: 'auto',
     cardType: 'auto',
+    trpgFramework: 'coc7e',
     tier: 'standard',
     enableCouncil: true,
     builtinScenePack: '',
@@ -240,6 +241,7 @@
       input: txt,
       worldMode: state.worldMode,
       cardType: state.cardType,
+      trpgFramework: state.cardType === 'trpg' ? state.trpgFramework : '',
       tier: state.tier,
       enableCouncil: state.enableCouncil,
       builtinScenePack: state.cardType === 'galgame' || state.cardType === 'auto' ? state.builtinScenePack : '',
@@ -533,10 +535,22 @@
       { id: 'cultivation', t: '修仙' },
       { id: 'galgame', t: 'Galgame' },
       { id: 'pokemon', t: '宝可梦' },
+      { id: 'trpg', t: '🎲 跑团' },
       { id: 'plain', t: '纯剧情' },
     ].map(function (x) {
       return '<button type="button" class="ms-pill' + (state.cardType === x.id ? ' active' : '') + '" data-ct="' + x.id + '">' + x.t + '</button>';
     }).join('');
+
+    var trpgFwPills = state.cardType === 'trpg'
+      ? ('<div class="ms-opt-label">跑团规则框架（程序硬结算 + 零剧透线索隔离）</div><div class="ms-pills">' + [
+        { id: 'coc7e', t: '🐙 调查惊悚 CoC 7e' },
+        { id: 'dnd5e', t: '⚔️ 奇幻冒险 D&D 5e' },
+        { id: 'bitd_horror', t: '🕯️ 规则怪谈 BitD' },
+        { id: 'pbta_mystery', t: '🔍 轻叙事悬疑 PbtA' },
+      ].map(function (x) {
+        return '<button type="button" class="ms-pill' + (state.trpgFramework === x.id ? ' active' : '') + '" data-trpg-fw="' + x.id + '">' + x.t + '</button>';
+      }).join('') + '</div>')
+      : '';
 
     var inputCard = '<section class="ms-card">' +
       '<div class="ms-card-title"><span>✨ 一键制卡</span><span class="ms-safe-badge">绝不覆盖已有角色</span></div>' +
@@ -547,6 +561,7 @@
       '<div class="ms-pills">' + tierPills + '</div>' +
       '<div class="ms-opt-label">卡型偏好</div>' +
       '<div class="ms-pills">' + ctPills + '</div>' +
+      trpgFwPills +
       ((state.cardType === 'galgame' || state.cardType === 'auto')
         ? '<div class="ms-opt-label">内置自由场景包（按需地点 0 常驻膨胀 · PC 完整版自动挂载实图）</div>' +
           '<select id="ms-scene-pack-sel" class="ms-select" style="margin-bottom:8px">' +
@@ -637,12 +652,19 @@
       doneHtml = '<section class="ms-card" style="border-color:#c7d2fe;background:#fafbff">' +
         '<div class="ms-card-title"><span>' + (errors.length ? '校验未通过：' : '🎉 成卡已就绪：') + esc(rp.workName) + '</span><span class="ms-status-pill ok">' + (rp.mode === 'create_new_world' ? '全新世界' : '世界扩展') + '</span></div>' +
         '<div class="ms-stats">' +
-          '<span class="ms-stat">职业 ' + (st.职业 || 0) + '</span>' +
-          '<span class="ms-stat">招式 ' + (st.招式 || 0) + '（特殊规则 ' + (st.特殊规则招式 || 0) + '）</span>' +
-          '<span class="ms-stat">功法 ' + (st.功法 || 0) + '</span>' +
-          '<span class="ms-stat">装备 ' + (st.装备 || 0) + '</span>' +
-          '<span class="ms-stat">道具 ' + (st.道具 || 0) + '</span>' +
-          '<span class="ms-stat">人物 ' + (st.人物 || 0) + '</span>' +
+          (rp.isTrpg
+            ? ('<span class="ms-stat">场景 ' + (st.跑团场景 || st.地点 || 0) + '</span>' +
+               '<span class="ms-stat">线索 ' + (st.跑团线索 || st.事件 || 0) + '</span>' +
+               '<span class="ms-stat">人物 ' + (st.跑团人物 || st.人物 || 0) + '</span>' +
+               '<span class="ms-stat">道具 ' + (st.道具 || 0) + '</span>' +
+               '<span class="ms-stat">商铺 ' + (st.跑团商铺 || 0) + '</span>' +
+               '<span class="ms-stat">状态 ' + (st.状态 || 0) + '</span>')
+            : ('<span class="ms-stat">职业 ' + (st.职业 || 0) + '</span>' +
+               '<span class="ms-stat">招式 ' + (st.招式 || 0) + '（特殊规则 ' + (st.特殊规则招式 || 0) + '）</span>' +
+               '<span class="ms-stat">功法 ' + (st.功法 || 0) + '</span>' +
+               '<span class="ms-stat">装备 ' + (st.装备 || 0) + '</span>' +
+               '<span class="ms-stat">道具 ' + (st.道具 || 0) + '</span>' +
+               '<span class="ms-stat">人物 ' + (st.人物 || 0) + '</span>')) +
         '</div>' +
         (warnings.length ? '<div class="ms-error-box ms-result-detail"><strong>工程校验提醒</strong>\n' + esc(warnings.join('\n')) + '</div>' : '') +
         (rp.tokenAudit && rp.tokenAudit.摘要胶囊
@@ -897,6 +919,9 @@
     });
     shell.querySelectorAll('[data-ct]').forEach(function (b) {
       b.addEventListener('click', function () { state.cardType = b.getAttribute('data-ct'); render(); });
+    });
+    shell.querySelectorAll('[data-trpg-fw]').forEach(function (b) {
+      b.addEventListener('click', function () { state.trpgFramework = b.getAttribute('data-trpg-fw') || 'coc7e'; render(); });
     });
     var chk = shell.querySelector('#ms-council-chk');
     if (chk) chk.addEventListener('change', function () { state.enableCouncil = !!chk.checked; });

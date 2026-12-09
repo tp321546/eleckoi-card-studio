@@ -1671,4 +1671,204 @@ check('Test 42: 跑团进卡公开词条防泄密与 编总页 更新包零污�
   assert.equal(normalFiles.includes('trpg-ui.js'), false);
 });
 
+check('Test 43: 对抗骰 push_reroll 透传 oppTotal（P3 修复）与 解析威胁反击效果', () => {
+  const pk = 跑团规则库.取框架('dnd5e', { 含示例: false });
+  pk.规则.comparator = 'opposed';
+  pk.规则.intervention = { push_reroll: true, spend_to_boost: false, spend_to_shift_tier: false, flashback_setup: false };
+  const sk0 = pk.技能[0];
+  const st = {
+    pc: { id: 'pc', name: '探险者', role: '战士' },
+    scene: 'sc1', phase: 'encounter',
+    attrs: { [pk.属性[0].id]: 14 },
+    skills: { [sk0.id]: 4 },
+    resources: { hp: { cur: 10, max: 10 } },
+    tags: [], items: {}, clues: {}, flags: {}, clocks: {}, clocks_fired: {}, decks: {},
+    encounter: { threat_id: 'th_op', hp_cur: 3, hp_max: 3, turn: 1, range: 'engaged' }
+  };
+  const oppTotal = 16;
+  const b1 = 跑团内核.构造检定(st, pk, sk0.id, { skill: sk0.id, difficulty: 'regular' }, { oppTotal });
+  assert.equal(b1.targetSpec.oppTotal, oppTotal);
+  const res1 = 跑团内核.判定({ total: 10, dice: [6], critical: null }, b1.targetSpec, pk.规则, pk.规则.degree_labels);
+  assert.equal(res1.degree, 'failure');
+  const ivs = 跑团内核.可用干涉(st, pk, res1);
+  assert.ok(ivs.some((x) => x.op === 'push_reroll'), 'push_reroll op should be offered');
+  const rerollRes = 跑团内核.执行干涉(st, pk, res1, 'push_reroll', {
+    oppTotal,
+    rng: makeRng([0.95]),
+    rollSpec: b1.spec,
+    flat_mod: b1.opts.flat_mod
+  });
+  assert.equal(rerollRes.ok, true);
+  assert.equal(rerollRes.resolution.oppTotal, oppTotal);
+  assert.equal(rerollRes.resolution.degree, 'success');
+  const thMelee = { id: 'th_m', name: '猎犬', prefer_range: 'engaged', intents: [{ telegraph: '扑咬', effects: [{ op: 'mod_resource', target: 'hp', delta: -2 }] }] };
+  const react = 跑团内核.解析威胁反击效果(st, pk, thMelee, thMelee.intents[0]);
+  assert.ok(Array.isArray(react.effects) && react.effects.length >= 1);
+});
+
+check('Test 44: 遭遇距离带 engaged/near/far（set_zone / o.e[7]补位与o.e[8] 0安全 / 逃跑与远程修正）', () => {
+  const pk = 跑团规则库.取框架('coc7e', { 含示例: true });
+  const th = pk.威胁[0];
+  th.init_range = 'far';
+  th.prefer_range = 'engaged';
+  const abFar = { id: 'ab_snipe', name: '远距点射', kind: 'combat', skill: pk.技能[0].id, range: 'far', flat_mod: 10 };
+  pk.特技.push(abFar);
+  const st = {
+    pc: { id: 'pc', name: '猎手', role: '哨兵' },
+    scene: pk.场景[0].id, phase: 'explore',
+    attrs: pk.建角.presets[0].attrs, skills: pk.建角.presets[0].skills,
+    resources: { hp: { cur: 10, max: 10 }, san: { cur: 60, max: 60 }, luck: { cur: 50, max: 50 }, mp: { cur: 10, max: 10 } },
+    tags: [], items: {}, clues: {}, flags: {}, clocks: {}, clocks_fired: {}, decks: {},
+    abilities: [abFar.id]
+  };
+  const sw = 跑团内核.执行效果(st, pk, [{ op: 'switch_phase', phase: 'encounter', threat_id: th.id }], {});
+  assert.equal(sw.nextState.encounter.range, 'far');
+  const zNear = 跑团内核.执行效果(sw.nextState, pk, [{ op: 'set_zone', step: 'closer' }], {});
+  assert.equal(zNear.nextState.encounter.range, 'near');
+  const zEngaged = 跑团内核.执行效果(zNear.nextState, pk, [{ op: 'set_zone', step: 'closer' }], {});
+  assert.equal(zEngaged.nextState.encounter.range, 'engaged');
+  // 0-falsy check: range='engaged' -> o.e[8]=0 must roundtrip as 'engaged', and custom_name absent -> o.e[7] padded
+  const ckpt = 跑团内核.编码检查点({ state: zEngaged.nextState, baseAid: 'a1', evtAid: 'a1', openId: 'o1' }, 'salt', pk);
+  assert.ok(Buffer.byteLength(ckpt, 'utf8') < 1500);
+  const dec = 跑团内核.解码检查点(ckpt, 'salt', pk);
+  assert.equal(dec.state.encounter.range, 'engaged');
+  assert.ok(!dec.state.encounter.custom_name, 'P0-B: range index 0 must not shift into custom_name');
+  // Escaping at far gets +15 bonus; far ability at engaged gets -10 penalty (d100_tier folds flatMod into targetSpec.target)
+  const baseCheck = 跑团内核.构造检定(sw.nextState, pk, pk.技能[0].id, {}, {});
+  const farCheck = 跑团内核.构造检定(sw.nextState, pk, pk.技能[0].id, { label: '趁机脱身脱离缠斗', _isEscape: true }, {});
+  assert.equal(farCheck.targetSpec.target, Math.min(95, baseCheck.targetSpec.target + 15));
+  const engagedFarAb = 跑团内核.构造检定(zEngaged.nextState, pk, pk.技能[0].id, {}, { abilityRange: 'far' });
+  assert.equal(engagedFarAb.targetSpec.target, Math.max(5, baseCheck.targetSpec.target - 10));
+});
+
+check('Test 45: 货币与商铺系统（执行交易 / 防刷禁售 / @@EVT财力 / 零数字契约 / <1500B）', () => {
+  const pk = 跑团规则库.取框架('coc7e', { 含示例: true });
+  pk.规则.currency = { name: '银元', init: 10, unit: '块' };
+  const buyIt = { id: 'it_med', name: '应急绷带', consume_mode: 'charges', init_charges: 1, price: 4, sellable: true, start_owned: false, effects: [] };
+  const relicIt = { id: 'it_inf_key', name: '传家铜匙', consume_mode: 'infinite', sellable: false, price: 20, start_owned: true, effects: [] };
+  pk.道具.push(buyIt, relicIt);
+  pk.商店 = [{
+    id: 'shop_1', name: '码头货铺', scene_id: pk.场景[0].id, sell_rate: 0.5,
+    goods: [{ item_id: buyIt.id, price: 4, stock: 1 }]
+  }];
+  const st = {
+    pc: { id: 'pc', name: '来客', role: '行商' },
+    scene: pk.场景[0].id, phase: 'explore',
+    attrs: pk.建角.presets[0].attrs, skills: pk.建角.presets[0].skills,
+    resources: { hp: { cur: 10, max: 10 }, san: { cur: 60, max: 60 }, luck: { cur: 50, max: 50 }, mp: { cur: 10, max: 10 } },
+    tags: [], items: { [relicIt.id]: { mode: 'infinite', charges: 1 } }, clues: {}, flags: {}, clocks: {}, clocks_fired: {}, decks: {},
+    money: 10, shop_sold: {}
+  };
+  assert.equal(跑团内核.匹配条件('money>=10', { state: st, pack: pk }), true);
+  assert.equal(跑团内核.匹配条件('money>=12', { state: st, pack: pk }), false);
+  const buyRes = 跑团内核.执行交易(st, pk, 'shop_1', buyIt.id, 'buy');
+  assert.equal(buyRes.ok, true);
+  assert.equal(buyRes.state.money, 6);
+  assert.equal(buyRes.state.shop_sold['shop_1:' + buyIt.id], 1);
+  // Out of stock blocks second buy
+  const buyAgain = 跑团内核.执行交易(buyRes.state, pk, 'shop_1', buyIt.id, 'buy');
+  assert.equal(buyAgain.ok, false);
+  // Non-sellable infinite item cannot be sold
+  const sellRelic = 跑团内核.执行交易(buyRes.state, pk, 'shop_1', relicIt.id, 'sell');
+  assert.equal(sellRelic.ok, false);
+  // Valid sell refunds Math.floor(price * sell_rate) = 2
+  const sellMed = 跑团内核.执行交易(buyRes.state, pk, 'shop_1', buyIt.id, 'sell');
+  assert.equal(sellMed.ok, true);
+  assert.equal(sellMed.state.money, 8);
+  // @@EVT 财富 + delta_money + zero-digit contract (with credit vs anti-cheat cap)
+  const evtsMoney = 跑团内核.解析AI协议('@@EVT 财富|+5|酬劳@@').evts;
+  const stCapped = 跑团内核.应用白名单事件(sellMed.state, pk, evtsMoney, { hadCausal: true });
+  assert.equal(stCapped.money, 11, 'Without credit, +5 is capped at smallCap=3 -> 8+3=11');
+  const stCred = Object.assign({}, sellMed.state, { credit: 1 });
+  const evtMoney = 跑团内核.应用白名单事件(stCred, pk, evtsMoney, { hadCausal: true });
+  assert.equal(evtMoney.money, 13);
+  const dm = 跑团内核.执行效果(evtMoney, pk, [{ op: 'delta_money', delta: -3 }], {});
+  assert.equal(dm.nextState.money, 10);
+  const ct = 跑团内核.生成契约(dm.nextState, pk, { resolution: { degree: 'success', degreeLabel: '顺利' }, hints: [] }, '采买');
+  assert.equal(/[0-9０-９]/.test(Object.values(ct).join('')), false, 'Contract with currency must stay zero-digit');
+  // Checkpoint roundtrip & diff
+  const ck = 跑团内核.编码检查点({ state: buyRes.state, baseAid: 'a1', evtAid: 'a1', openId: 'o1' }, 'salt', pk);
+  assert.ok(Buffer.byteLength(ck, 'utf8') < 1500);
+  const dec = 跑团内核.解码检查点(ck, 'salt', pk);
+  assert.equal(dec.state.money, 6);
+  assert.equal(dec.state.shop_sold['shop_1:' + buyIt.id], 1);
+  const diff = 跑团内核.计算状态差分(st, buyRes.state);
+  assert.equal(diff.money, 6);
+  assert.ok(diff.shop_sold && diff.shop_sold.__mapDiff && diff.shop_sold.entries['shop_1:' + buyIt.id] === 1);
+  const gate = 跑团内核.校验全部(pk, 跑团进卡.计划(pk, { 含公开场景词条: true }).entries, { strictExport: true });
+  assert.equal(gate.ok, true);
+  // P1-1 & P1-2 regressions: item_id-only goods normalize + frontend match + clue:id shorthand & Gate 2 orphan check
+  const pkNorm = 跑团内核.规范化别名(pk).pack;
+  assert.equal(pkNorm.商店[0].goods[0].id, buyIt.id, '规范化别名 backfills gd.id from gd.item_id');
+  const pgSrc = fs.readFileSync(path.join(ROOT, 'frontend', '总页', '跑团页.js'), 'utf8');
+  assert.ok(pgSrc.includes('g.item_id === bgId'), '跑团页.js matches shop good by item_id as well as id');
+  const stClue = Object.assign({}, st, { clues: { cl_x: { state: 'truth' } } });
+  assert.equal(跑团内核.匹配条件('clue:cl_x', { state: stClue, pack: pk }), true);
+  assert.equal(跑团内核.匹配条件('!clue:cl_x', { state: stClue, pack: pk }), false);
+  const pkBadEnd = JSON.parse(JSON.stringify(pk));
+  pkBadEnd.结局 = (pkBadEnd.结局 || []).concat([{ id: 'end_bad_ref', title: '坏引用', type: 'ruin', when: 'clue:missing_id', summary: 'x' }]);
+  const badEndGate = 跑团内核.校验全部(pkBadEnd, [], { strictExport: false });
+  assert.equal(badEndGate.ok, false, 'Gate 2 catches dangling clue:missing_id');
+});
+
+check('Test 46: 跑团场景图片与纯器乐BGM（Gate 6 人声提醒 / 编总页独占注入 trpg-media.js）', () => {
+  const pk = 跑团规则库.取框架('coc7e', { 含示例: true });
+  pk.场景[0].bg = '#B1';
+  pk.场景[0].bgm = 'qing-bgm-op-kimi-vocal';
+  pk.场景[0].ambient = '#A2';
+  const gCheck = 跑团内核.校验全部(pk, 跑团进卡.计划(pk, { 含公开场景词条: false }).entries, { strictExport: true });
+  assert.ok(gCheck.issues.some((x) => x.gate === 6 && x.level === 'yellow'), 'Gate 6 should flag vocal BGM warning on TRPG');
+  pk.场景[0].bgm = '#A1';
+
+  const trpgMedia = 编总页({
+    卡: { character: { name: '声景测试卡', desc: '' }, 跑团模组: pk },
+    写: false,
+    条目们: 跑团进卡.计划(pk, { 含公开场景词条: true }).entries,
+    媒体: {
+      表: { '#B1': { 类型: 'image', src: 'assets/media/bg.webp' }, '#A1': { 类型: 'audio', src: 'assets/media/bgm.mp3' } },
+      文件: [{ 名: 'assets/media/bg.webp', 据: Buffer.from('x') }, { 名: 'assets/media/bgm.mp3', 据: Buffer.from('y') }]
+    }
+  });
+  const mFiles = listZipEntries(trpgMedia.包);
+  assert.ok(mFiles.includes('trpg-media.js'), 'TRPG with media embeds trpg-media.js');
+  assert.equal(mFiles.includes('normal-scene-audio.js'), false, 'P0-A: TRPG must exclude normal-scene-audio.js');
+  assert.ok(readZipEntryText(trpgMedia.包, 'trpg-media.js').includes('window.__TRPG_MEDIA'));
+});
+
+await checkAsync('Test 47: 手机端 ?mobile=1 跑团四层构建 + 盘存 YAML 键对齐检查', async () => {
+  const { 自动纠偏与构建跑团包 } = await import('../lib-world-council.mjs');
+  for (const fw of ['coc7e', 'dnd5e', 'bitd_horror', 'pbta_mystery']) {
+    const res = 自动纠偏与构建跑团包(fw, { workName: '移动团_' + fw }, { 地点们: [{ id: 's_a', 名: '雨夜站台3号', atmo: '第4节车厢灯光闪烁' }] }, { 开场白: '雨夜站台灯影摇晃。', 人物们: [], trpgPatch: {} }, {});
+    assert.equal(res.check.ok, true, `Mobile TRPG ${fw} check failed`);
+    assert.ok(res.check.ckptBytes < 1500);
+    assert.ok(res.plan.entries.some((e) => e.content && e.content.mode === 'ejs'));
+  }
+  const serverSrc = fs.readFileSync(path.join(ROOT, 'server.mjs'), 'utf8');
+  assert.ok(serverSrc.includes('meta.selection_hint = item.hint'), 'saveMobileEntry must write selection_hint');
+  assert.ok(serverSrc.includes('meta.selection_hint_use = item.hintUse'), 'saveMobileEntry must write selection_hint_use');
+  assert.ok(serverSrc.includes('meta.content_type = { mode:'), 'saveMobileEntry must write content_type');
+  const mobSrc = fs.readFileSync(path.join(ROOT, 'lib-mobile-studio.mjs'), 'utf8');
+  assert.ok(mobSrc.includes("cardType: 'normal'") && mobSrc.includes('hard-trpg-'), 'lib-mobile-studio must keep normal host type and TRPG diagnosis');
+  const mobUiSrc = fs.readFileSync(path.join(ROOT, 'prototype', '手机极简工作台.js'), 'utf8');
+  assert.ok(mobUiSrc.includes('rp.isTrpg'), '手机极简工作台 renders TRPG stats branch when rp.isTrpg is true');
+  const wcSrc = fs.readFileSync(path.join(ROOT, 'lib-world-council.mjs'), 'utf8');
+  assert.equal(wcSrc.includes('"when":"clue:cl_1"'), false, 'Mobile prompt template must use valid clue.cl_1==truth syntax');
+  const clampRes = 自动纠偏与构建跑团包('dnd5e', { workName: 'D20钳回测试' }, { 地点们: [{ id: 's_d', 名: '地窖入口', atmo: '石阶幽暗' }] }, { 开场白: '石阶幽暗。', 人物们: [], trpgPatch: { addScenes: [{ id: 's_d', name: '地窖入口', atmo: '石阶幽暗', hotzones: [{ id: 'hz_d', label: '推开石门', skill: 'athletics', dc: 60 }] }] } }, {});
+  assert.equal(clampRes.check.ok, true, 'D20 dc=60 impossible hotzone is clamped back to pass strictExport');
+  const clampedHz = clampRes.pack.场景[0].hotzones.find((h) => h.id === 'hz_d');
+  assert.ok(clampedHz && clampedHz.dc <= 20, 'Clamped dc stays within valid D20 range');
+  assert.ok(clampRes.repairLog.some((m) => m.includes('已自动钳回常规难度')), 'repairLog records clamped zero-prob hotzone');
+});
+
+check('Test 48: Galgame 错峰语音行位-1回归 + 日语配音防方言串台校验', () => {
+  const a = fs.readFileSync(path.join(ROOT, 'galgame前端项目', '页面', 'index.html'), 'utf8');
+  const b = fs.readFileSync(path.join(ROOT, 'galgame', '页面', 'index.html'), 'utf8');
+  assert.equal(a, b, 'galgame前端项目/页面/index.html and galgame/页面/index.html must be byte-identical');
+  assert.ok(a.includes('触发台词语音(行, 行队, 行位 - 1)'), '播下一行 must pass 行位 - 1 to 触发台词语音');
+  assert.equal(a.includes('触发台词语音(行, 行队, 行位);'), false, 'Old off-by-one call must not exist');
+  assert.ok(a.includes('含中文虚词') && a.includes('x-tts-translate-fallback') && a.includes('直连日译回退'), 'Frontend direct translator checks mixed-kana particles, fallback header and non-qwen fallback');
+  const py = fs.readFileSync(path.join(ROOT, 'prototype', '内置语音包', '本地服务', 'galgame_api_server.py'), 'utf8');
+  assert.ok(py.includes('1.8.3') && py.includes('_ZH_ONLY_RE') && py.includes('_PURE_KANJI_JA_KANA') && py.includes('translate_fallback') && py.includes('expose_headers=["*"]') && py.includes('Access-Control-Expose-Headers'), 'galgame_api_server.py v1.8.3 carries anti-dialect Japanese translation fixes and CORS Expose-Headers');
+});
+
 console.log(`\nALL ${passed} TRPG SELFTEST CHECKS PASSED.`);

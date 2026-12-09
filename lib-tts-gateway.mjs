@@ -1026,7 +1026,11 @@ async function 按需转译配音台词(台词, 源语, 目标语, 角色名, �
   }
   if (译) {
     if (目标语 === 'ja') {
-      译 = 译.replace(/(?<=[\u3040-\u30ff\u4e00-\u9fff])\s+(?=[\u3040-\u30ff\u4e00-\u9fff])/g, '')
+      if (/[的了吗呢吧啊嘛这那们没别给还把被着过呀啦哦哇嗯呃啥咋哪谁怎让从跟往对为您请谢]/.test(译)) return 台词
+      if ((译 === String(台词 || '').trim() && !/[\u3040-\u30ff]/.test(译)) || (!/[\u3040-\u30ff]/.test(译) && /[\u4e00-\u9fff]/.test(译))) return 台词
+      译 = 译.replace(/(?<=[\u3040-\u30ff\u4e00-\u9fff])\s+(?=[\u3040-\u30ff\u4e00-\u9fff])/g, '').replace(/，/g, '、')
+    } else if (目标语 === 'en' && /[\u4e00-\u9fff]/.test(译)) {
+      return 台词
     }
     if (_译缓存.size >= 500) _译缓存.delete(_译缓存.keys().next().value)
     _译缓存.set(键, 译)

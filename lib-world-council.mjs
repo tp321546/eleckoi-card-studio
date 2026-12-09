@@ -11,8 +11,35 @@
    ============================================================ */
 
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import vm from 'node:vm'
 import { dirname, join } from 'node:path'
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, randomBytes, webcrypto } from 'node:crypto'
+import { fileURLToPath } from 'node:url'
+
+const COUNCIL_DIR = dirname(fileURLToPath(import.meta.url))
+let _trpgMods = null
+
+export function 加载跑团模块() {
+  if (_trpgMods) return _trpgMods
+  const protoDir = join(COUNCIL_DIR, 'prototype')
+  const sandbox = {
+    console, Math, JSON, Number, String, Boolean, Array, Object,
+    isFinite, isNaN, RegExp, Date, parseInt, parseFloat, Set, Map, Error, TypeError,
+    crypto: webcrypto, TextEncoder, TextDecoder, Buffer, URL,
+  }
+  sandbox.globalThis = sandbox
+  sandbox.window = sandbox
+  const ctx = vm.createContext(sandbox)
+  for (const fn of ['跑团内核.js', '跑团规则库.js', '跑团进卡.js']) {
+    vm.runInContext(readFileSync(join(protoDir, fn), 'utf8'), ctx, { filename: fn })
+  }
+  _trpgMods = {
+    跑团内核: sandbox.跑团内核,
+    跑团规则库: sandbox.跑团规则库,
+    跑团进卡: sandbox.跑团进卡,
+  }
+  return _trpgMods
+}
 
 /* ============================================================
    一、权威效果原子表（严格对齐 prototype/效果库.js 已接线 40 项）
@@ -552,10 +579,18 @@ export function 创建事务任务仓(storeFile) {
     }
   }
 
-  function 新建任务({ 输入, 世界模式 = 'auto', 卡型 = 'auto', 档位 = 'standard', 开启深度评审 = true, 内置场景包 = '', 模型信息 = null }) {
+  function 新建任务({ 输入, 世界模式 = 'auto', 卡型 = 'auto', 跑团框架 = '', 档位 = 'standard', 开启深度评审 = true, 内置场景包 = '', 模型信息 = null }) {
     const 旧 = 读取()
     const generation = (旧 && Number.isInteger(旧.generation) ? 旧.generation : 0) + 1
-    const params = { 输入, 世界模式, 卡型, 档位, 开启深度评审, 内置场景包 }
+    const params = {
+      输入,
+      世界模式,
+      卡型,
+      ...(卡型 === 'trpg' ? { 跑团框架: 跑团框架 || 'coc7e' } : {}),
+      档位,
+      开启深度评审,
+      内置场景包,
+    }
     const inputHash = 算输入指纹(params)
     const job = {
       jobId: 'mw_' + randomBytes(6).toString('hex'),
@@ -956,33 +991,41 @@ export function 构造效果原子速查文本() {
 }
 
 export function 构造步骤提示词(stepId, ctx) {
-  const { 输入, 世界模式, 卡型, 档位, 内置场景包 = '', 前置 = {} } = ctx
+  const { 输入, 世界模式, 卡型, 跑团框架 = '', 档位, 内置场景包 = '', 前置 = {} } = ctx
   const 底线 = 世界体量底线表[档位] || 世界体量底线表.standard
   const 原子表文 = 构造效果原子速查文本()
   const 场景包偏好 = 内置场景包 && 内置场景包 !== 'none'
     ? `用户选择了内置场景包「${内置场景包}」。原文地点照常保留，内置地图由工作台另行挂载。`
     : ''
+  const 是强制TRPG = 卡型 === 'trpg'
+  const 决策卡型 = 前置.world_decision?.cardType || 卡型
+  const 是TRPG = 决策卡型 === 'trpg'
 
   if (stepId === 'world_decision') {
     return {
       system: '你是【世界总架构师·立项组】。根据用户的故事/设想，准确决策应当复用相似世界观扩展还是全新造一个世界，并判定最贴合的文风题材档。即使用户只输入短短几个字或一句话，也严禁反问、严禁寒暄、严禁列 Markdown 清单，必须直接自行合理补全判定并严格只输出一个以 { 开头、以 } 结尾的 JSON 对象。',
       prompt: [
-        `用户偏好：世界模式=${世界模式}（auto 表示由你判断，expand_similar 表示强制相似世界观扩展，create_new_world 表示强制全新造世界），卡型偏好=${卡型}，体量档位=${底线.名}。`,
+        `用户偏好：世界模式=${世界模式}（auto 表示由你判断，expand_similar 表示强制相似世界观扩展，create_new_world 表示强制全新造世界），卡型偏好=${卡型}${是强制TRPG ? `（已锁定跑团TRPG，首选框架=${跑团框架 || 'coc7e'}）` : ''}，体量档位=${底线.名}。`,
         ...(场景包偏好 ? [场景包偏好] : []),
         `用户原文/想法：\n${输入.slice(0, 6000)}`,
         '',
         '请直接输出严格 JSON（不要反问或附加任何 JSON 以外的说明）：',
         '{',
         '  "mode": "expand_similar" 或 "create_new_world",',
-        '  "cardType": "generic"|"cultivation"|"galgame"|"pokemon"|"plain",',
+        ...(是强制TRPG
+          ? [
+              '  "cardType": "trpg",',
+              `  "trpgFramework": "${跑团框架 || 'coc7e'}", // 可选: coc7e | dnd5e | bitd_horror | pbta_mystery`,
+            ]
+          : ['  "cardType": "generic"|"cultivation"|"galgame"|"pokemon"|"trpg"|"plain",']),
         '  "styleGenre": "anime"|"urban_cn"|"cultivation"|"fantasy_magic",',
-        '  "baseArchetype": "修仙"|"通用战斗"|"现代校园Galgame"|"现代国内都市"|"西幻魔法"|"宝可梦"|"纯剧情"|"原创全新世界",',
+        '  "baseArchetype": "修仙"|"通用战斗"|"现代校园Galgame"|"现代国内都市"|"西幻魔法"|"宝可梦"|"克苏鲁跑团"|"奇幻跑团"|"纯剧情"|"原创全新世界",',
         '  "workName": "简短好记的作品/角色卡名（2~12字）",',
         '  "tagline": "一句话卖点",',
         '  "reason": "为什么选扩展或全新创世（40~100字）",',
         '  "coreThemes": ["核心关键词1", "核心关键词2", "核心关键词3"]',
         '}',
-        '提示：styleGenre 四选一：anime=二次元/校园/轻小说/Galgame/宝可梦；urban_cn=现代国内都市/现实向；cultivation=修仙/仙侠/古风；fantasy_magic=西幻/剑与魔法/异界冒险。',
+        '提示：styleGenre 四选一：anime=二次元/校园/轻小说/Galgame/宝可梦；urban_cn=现代国内都市/现实向/民国悬疑；cultivation=修仙/仙侠/古风；fantasy_magic=西幻/剑与魔法/异界冒险。',
       ].join('\n'),
     }
   }
@@ -991,6 +1034,26 @@ export function 构造步骤提示词(stepId, ctx) {
     const 决策 = 前置.world_decision || {}
     const 实际卡型 = 决策.cardType || 卡型
     const 要战斗 = 是否需要战斗数值设计(实际卡型)
+    if (实际卡型 === 'trpg') {
+      const fw = 决策.trpgFramework || 跑团框架 || 'coc7e'
+      return {
+        system: '你是【跑团舞台与模组架构师】。当前作品属于独立「跑团板块 (TRPG)」，绝不生成 RPG 战斗属性/元素表，严禁在总纲与地点简介里剧透任何幕后真相或技能数字，只输出精确自洽的世界总纲、连通地点图谱与货币底座。严禁反问或输出说明散文，严格只输出一个以 { 开头、以 } 结尾的合法 JSON 对象。',
+        prompt: [
+          `立项决策：${JSON.stringify(决策)}（选用底层框架：${fw}）`,
+          `体量要求（${底线.名}）：探索场景地点 ≥ ${Math.max(3, 底线.地点)}。`,
+          `用户原文/想法：\n${输入.slice(0, 4000)}`,
+          '',
+          '输出严格 JSON（严禁写 // 注释或附加额外解释）：',
+          '{',
+          '  "summary": "跑团舞台总纲（180~320字，确立时代、压迫感与玩家调查/冒险动机，绝不剧透真凶与线索真相）",',
+          '  "世界定义": { "格式": "eleckoi.free-world", "版本": 1, "id": "trpg_world", "名": "跑团模组舞台名", "一句话": "一句话定位" },',
+          '  "货币": { "name": "若故事涉及银元/金币/信用点可填写，否则留空对象", "unit": "枚", "init": 12 },',
+          '  "地点们": [{"id":"sc_1","名":"场景名","atmo":"公开环境氛围（无真相无数字）","npc_tell":"在场NPC外在神态征兆","连通":["sc_2"],"safe_rest":true}],',
+          '  "核心规则说明": "供守密人/DM与剧本遵循的 3~4 条基调、时代限制与零剧透铁律"',
+          '}',
+        ].join('\n'),
+      }
+    }
     if (!要战斗) {
       return {
         system: '你是【世界与舞台架构师】。当前作品属于非通用/修仙战斗卡（Galgame / 纯剧情 / 宝可梦），严禁编造 RPG 战斗属性、元素克制或职业表，只需给出精炼自洽的世界总纲、核心硬规则与连通地点。严禁反问或输出说明散文，严格只输出一个以 { 开头、以 } 结尾的合法 JSON 对象。',
@@ -1092,6 +1155,50 @@ export function 构造步骤提示词(stepId, ctx) {
       input: 输入,
       styleGenre: 决策.styleGenre,
     })
+    if (是TRPG) {
+      const fw = 决策.trpgFramework || 跑团框架 || 'coc7e'
+      const { 跑团规则库: L } = 加载跑团模块()
+      const basePack = L.取框架(fw, { 含示例: false })
+      return {
+        system: '你是【跑团首席守密人 / DM 与叙事架构师】。所有 NPC 都不是复读设定的对话机器，必须有血肉口癖与顾虑；严禁把数字或幕后真相写进公开场景/人物正文/aura_text/telegraph。严格只输出一个以 { 开头、以 } 结尾的合法 JSON 对象。',
+        prompt: [
+          `作品：${决策.workName || '未命名'}（框架：${fw}｜基调：${决策.tagline || ''}）`,
+          `世界总纲：${架构.summary || ''}`,
+          `地点草稿：${JSON.stringify(架构.地点们 || [])}`,
+          `框架预设资源/技能 id 供引用：技能=${JSON.stringify((basePack.技能 || []).map(x => x.id))}，属性=${JSON.stringify((basePack.属性 || []).map(x => x.id))}，资源=${JSON.stringify((basePack.资源 || []).map(x => x.id))}`,
+          `货币建议：${JSON.stringify(架构.货币 || null)}`,
+          `用户原始素材：\n${输入.slice(0, 3200)}`,
+          '',
+          '跑团硬约束（程序校验必查）：',
+          '1. 核心线索（core_clue: true）在对应热点的 outcomes.success 解锁 truth 层，且 outcomes.failure/partial 必须保底解锁 surface 层（Gumshoe 不卡死规则）；',
+          '2. 允许的效果 op：mod_resource, unlock_clue, pollute_clue, heal_polluted, tick_clock, add_tag, remove_tag, grant_item, consume_item, move_scene, switch_phase, set_zone, delta_money, damage_threat, interrupt_intent, grant_ability, set_flag, draw_deck, trigger_ending, enqueue_followup, emit_contract；',
+          '3. 所有 surface/truth/polluted/aura_text/telegraph 文案禁止出现阿拉伯数字；人物须写「性别」「年龄段」以配声。',
+          '',
+          '输出严格 JSON（字符串换行用 \\n 转义，勿加注释）：',
+          '{',
+          '  "简介": "80~160字简介",',
+          '  "玩家身份": "开局身份与手头状况",',
+          '  "开场白": "350~650字第一人称/第二人称沉浸开场（禁任何属性/骰子数字，不强锁三选一，结尾自然留白）",',
+          '  "开场白列表": [{"标题":"主开场","正文":"同上沉浸开场"}],',
+          '  "人物们": [{"id":"npc_1","名":"...","性别":"女"|"男","年龄段":"幼童"|"少年"|"青年"|"中年"|"老年","定位":"关键NPC"|"潜在队友","常驻地点":"...","外貌":"...","声口与习气":"...","传闻":"...","正文":"120~200字公开人物风貌（禁剧透）"}],',
+          '  "trpgPatch": {',
+          '    "currency": {"name":"可选货币名","unit":"枚","init":10},',
+          '    "addClues": [{"id":"cl_1","title":"...","core_clue":true,"surface":"表层线索","truth":"幕后真相","polluted":"误导假线索"}],',
+          '    "addTags": [{"id":"tg_1","name":"...","exclusiveGroup":"trait","duration":-1,"mod":{"flat":5},"aura_text":"纯定性光环文案"}],',
+          '    "addItems": [{"id":"it_1","name":"...","consume_mode":"charges","init_charges":2,"price":4,"sellable":true,"start_owned":true,"desc":"用途说明","effects":[]}],',
+          '    "addAbilities": [{"id":"ab_1","name":"...","kind":"boost","skill":"引用技能id","cost_res":"引用资源id","cost_val":1,"flat_mod":10,"unlocked_by_default":true,"desc":"定性说明"}],',
+          '    "addClocks": [{"id":"clk_1","name":"危局倒计时","segments":4,"on_full":[{"op":"emit_contract","text":"局势陡然恶化"}]}],',
+          '    "addThreats": [{"id":"th_1","name":"威胁名","hp_tiers":3,"resist_skill":"引用技能id","init_range":"near","prefer_range":"engaged","intents":[{"telegraph":"敌方低伏蓄势的征兆","interruptible":true,"effects":[{"op":"mod_resource","target":"引用生命资源id","delta":-1}]}],"on_defeat":[]}],',
+          '    "addScenes": [{"id":"sc_1","name":"场景名","atmo":"氛围","npc_tell":"外在征兆","exits":["sc_2"],"safe_rest":true,"hotzones":[{"id":"hz_1","label":"热点交互名","skill":"引用技能id","difficulty":"regular","keywords":["关键词"],"core_clue":"cl_1","outcomes":{"success":[{"op":"unlock_clue","target":"cl_1","tier":"truth"}],"failure":[{"op":"unlock_clue","target":"cl_1","tier":"surface"}]}}]}],',
+          '    "addNpcs": [{"id":"npc_1","name":"...","role":"...","public_appearance":"...","voice_and_manner":"...","known_gossip":"...","assist_skill":"引用技能id","assist_text":"出手相助","assist_effects":[]}],',
+          '    "addShops": [{"id":"shop_1","name":"商铺名","scene_id":"sc_1","npc_id":"npc_1","sell_rate":0.5,"goods":[{"item_id":"it_1","price":4,"stock":-1}]}],',
+          '    "addEndings": [{"id":"end_1","title":"结局标题","type":"triumph","when":"clue.cl_1==truth","summary":"结局总结"}],',
+          '    "addPresets": [{"id":"pc_1","name":"调查员名","role":"职业","bio":"一句话人设","init_tags":["tg_1"],"init_abilities":["ab_1"],"init_items":["it_1"],"init_money":10}]',
+          '  }',
+          '}',
+        ].join('\n'),
+      }
+    }
     const 是Gal = (决策.cardType || 卡型) === 'galgame'
     return {
       system: `你是【叙事与活人编剧】。所有人物都不是复读设定的对话机器：写台词和开场前必须先入戏，绝不照抄任何其他作品的人名、校名或跨时代道具。本卡严格遵守对应题材极简演法：${演法.正文} 严格只输出一个以 { 开头、以 } 结尾的合法 JSON 对象。`,
@@ -1127,6 +1234,28 @@ export function 构造步骤提示词(stepId, ctx) {
     const 架构 = 前置.world_architect || {}
     const 战斗 = 前置.combat_designer || {}
     const 叙事 = 前置.narrative_writer || {}
+    if ((决策.cardType || 卡型) === 'trpg') {
+      const fw = 决策.trpgFramework || 跑团框架 || 'coc7e'
+      const pre = 自动纠偏与构建跑团包(fw, 决策, 架构, 叙事, {})
+      return {
+        system: '你是【跑团规则与防剧透终审官】。核查程序硬门禁结果、Gumshoe 核心线索防卡死、零数字红线与人物活人度，若有红/黄门禁问题则在 fixedTrpgPatch 给出最小增量修正，若开场剧透或生硬则在 fixedOpening 给出润色版。严格只输出一个以 { 开头、以 } 结尾的合法 JSON 对象。',
+        prompt: [
+          `跑团程序门禁预览：${JSON.stringify({ ok: pre.check.ok, redCount: pre.check.redCount, yellowCount: pre.check.yellowCount, ckptBytes: pre.check.ckptBytes, issues: (pre.check.issues || []).slice(0, 8) })}`,
+          `场景数=${(pre.pack.场景 || []).length}，线索数=${(pre.pack.线索 || []).length}，人物数=${(pre.pack.人物 || []).length}`,
+          `开场白前 360 字：${String(叙事.开场白 || '').slice(0, 360)}`,
+          '',
+          '输出严格 JSON：',
+          '{',
+          '  "verdict": "pass" | "patched",',
+          '  "councilDiscussion": ["门禁与核心线索闭环核查...", "防剧透与人物口癖复核..."],',
+          '  "fixedMoves": [],',
+          '  "fixedTrpgPatch": null,',
+          '  "fixedOpening": "",',
+          '  "extraNotes": "给作者的建议"',
+          '}',
+        ].join('\n'),
+      }
+    }
     const 要战斗 = 是否需要战斗数值设计(决策.cardType || 卡型)
     const 草案 = {
       模式: 要战斗 ? 决策.mode : undefined,
@@ -1173,4 +1302,266 @@ export function 构造步骤提示词(stepId, ctx) {
   }
 
   throw new Error('未知步骤：' + stepId)
+}
+
+function 删数字定性(str, fallback = '略有异动') {
+  const s = String(str || '').replace(/[0-9０-９]+/g, '').trim()
+  return s || fallback
+}
+
+export function 自动纠偏与构建跑团包(框架Id, 决策 = {}, 架构 = {}, 叙事 = {}, 评审 = {}) {
+  const { 跑团内核: K, 跑团规则库: L, 跑团进卡: I } = 加载跑团模块()
+  const allowedFw = ['coc7e', 'dnd5e', 'bitd_horror', 'pbta_mystery']
+  const fw = allowedFw.includes(框架Id) ? 框架Id : 'coc7e'
+  let pack = L.取框架(fw, { 含示例: false })
+  const repairLog = []
+
+  // Layer A: Scaffold base pack & merge patch layers (architect scenes -> narrative trpgPatch -> council fixedTrpgPatch)
+  if (决策.workName) pack.名称 = String(决策.workName).trim()
+  const primaryOp = String(评审.fixedOpening || (叙事.开场白列表 && 叙事.开场白列表[0] && (叙事.开场白列表[0].正文 || 叙事.开场白列表[0].content)) || 叙事.开场白 || '').trim()
+  if (primaryOp) pack.开场白 = primaryOp
+
+  const archPatch = {}
+  if (架构.货币 && 架构.货币.name) archPatch.currency = 架构.货币
+  if (Array.isArray(架构.地点们) && 架构.地点们.length) {
+    archPatch.addScenes = 架构.地点们.map((loc, idx) => ({
+      id: String(loc.id || ('sc_' + (idx + 1))).trim(),
+      name: String(loc.名 || loc.name || ('场景' + (idx + 1))).trim(),
+      atmo: String(loc.atmo || loc.简介 || '').trim(),
+      npc_tell: String(loc.npc_tell || '').trim(),
+      exits: Array.isArray(loc.连通) ? loc.连通.map(String) : (Array.isArray(loc.exits) ? loc.exits : []),
+      safe_rest: loc.safe_rest !== false,
+      hotzones: [],
+    }))
+  }
+  if (Object.keys(archPatch).length) {
+    pack = L.应用增量补丁(pack, archPatch).pack
+  }
+
+  if (叙事.trpgPatch && typeof 叙事.trpgPatch === 'object') {
+    pack = L.应用增量补丁(pack, 叙事.trpgPatch).pack
+  }
+  if (评审.fixedTrpgPatch && typeof 评审.fixedTrpgPatch === 'object') {
+    pack = L.应用增量补丁(pack, 评审.fixedTrpgPatch).pack
+    repairLog.push('已应用终审会 fixedTrpgPatch 修正')
+  }
+
+  // Layer A Fallbacks if AI missed essentials
+  if (!Array.isArray(pack.线索) || !pack.线索.length) {
+    pack.线索 = [{
+      id: 'cl_core_1',
+      title: '异常源头线索',
+      core_clue: true,
+      surface: '现场残留着不寻常的湿痕与刻痕',
+      truth: '异常征兆背后隐藏着人为与超常交织的契约仪式',
+      polluted: '似乎只是渔民留下的普通记号',
+    }]
+    repairLog.push('自动补全缺失的核心线索 cl_core_1')
+  } else if (!pack.线索.some(c => c && c.core_clue)) {
+    pack.线索[0].core_clue = true
+    repairLog.push('将首条线索设为 Gumshoe 核心线索')
+  }
+
+  if (!Array.isArray(pack.场景) || !pack.场景.length) {
+    pack.场景 = [{
+      id: 'sc_1',
+      name: String(决策.workName || '起始地') + ' · 入口',
+      atmo: '夜雾低垂，风声在屋檐下打旋。',
+      npc_tell: '远处的灯影微微摇晃',
+      exits: [],
+      safe_rest: true,
+      hotzones: [],
+    }]
+    repairLog.push('自动补全缺失的起始场景 sc_1')
+  }
+
+  // Layer B: Auto-repair Gumshoe fallback, digits in qualitative fields, presets & orphan refs
+  const skill0 = (pack.技能 && pack.技能[0] && pack.技能[0].id) || ''
+  const coreClues = (pack.线索 || []).filter(c => c && c.core_clue)
+  const scIds = (pack.场景 || []).map(s => s.id).filter(Boolean)
+  pack.场景.forEach((sc, idx) => {
+    sc.atmo = 删数字定性(sc.atmo, '夜色沉静')
+    sc.npc_tell = sc.npc_tell ? 删数字定性(sc.npc_tell, '来人神色微敛') : ''
+    if ((!Array.isArray(sc.exits) || !sc.exits.length) && scIds.length > 1) {
+      sc.exits = [scIds[(idx + 1) % scIds.length]]
+    } else if (Array.isArray(sc.exits)) {
+      sc.exits = sc.exits.filter(ex => {
+        const tgt = typeof ex === 'string' ? ex : (ex && ex.target)
+        return tgt && scIds.includes(tgt) && tgt !== sc.id
+      })
+    }
+    if (!Array.isArray(sc.hotzones)) sc.hotzones = []
+  })
+
+  if (!pack.场景.some(s => s.hotzones && s.hotzones.length) && skill0 && coreClues.length) {
+    const c0 = coreClues[0]
+    pack.场景[0].hotzones.push({
+      id: 'hz_core_1',
+      label: '细查现场异状',
+      skill: skill0,
+      difficulty: 'regular',
+      keywords: ['异状', '痕', '检查'],
+      core_clue: c0.id,
+      outcomes: {
+        success: [{ op: 'unlock_clue', target: c0.id, tier: 'truth' }],
+        failure: [{ op: 'unlock_clue', target: c0.id, tier: 'surface' }],
+      },
+    })
+    repairLog.push('为首幕场景自动生成核心线索热点')
+  }
+
+  coreClues.forEach((cc) => {
+    let linkedHz = null
+    for (const sc of pack.场景) {
+      for (const hz of (sc.hotzones || [])) {
+        const hasTruth = (hz.outcomes?.success || []).some(e => e && e.op === 'unlock_clue' && e.target === cc.id)
+        if (hasTruth || hz.core_clue === cc.id) { linkedHz = hz; break }
+      }
+      if (linkedHz) break
+    }
+    if (!linkedHz && pack.场景[0] && skill0) {
+      linkedHz = {
+        id: 'hz_gum_' + cc.id,
+        label: '查访「' + cc.title + '」',
+        skill: skill0,
+        difficulty: 'regular',
+        keywords: [cc.title],
+        core_clue: cc.id,
+        outcomes: {
+          success: [{ op: 'unlock_clue', target: cc.id, tier: 'truth' }],
+          failure: [{ op: 'unlock_clue', target: cc.id, tier: 'surface' }],
+        },
+      }
+      pack.场景[0].hotzones.push(linkedHz)
+      repairLog.push(`为核心线索「${cc.title}」补全热区`)
+    } else if (linkedHz) {
+      linkedHz.outcomes = linkedHz.outcomes || {}
+      linkedHz.outcomes.success = linkedHz.outcomes.success || [{ op: 'unlock_clue', target: cc.id, tier: 'truth' }]
+      const hasFallback = ['partial', 'failure', 'crit_failure'].some(deg =>
+        (linkedHz.outcomes[deg] || []).some(e => e && e.op === 'unlock_clue' && e.target === cc.id)
+      )
+      if (!hasFallback) {
+        linkedHz.outcomes.failure = [{ op: 'unlock_clue', target: cc.id, tier: 'surface' }, ...(linkedHz.outcomes.failure || [])]
+        repairLog.push(`为核心线索「${cc.title}」补全失败保底表层解锁`)
+      }
+    }
+  })
+
+  ;(pack.线索 || []).forEach((cl) => {
+    cl.surface = 删数字定性(cl.surface, '留有细微痕迹')
+    cl.truth = 删数字定性(cl.truth, '背后藏着隐秘干系')
+    cl.polluted = 删数字定性(cl.polluted, '一时看走了眼')
+  })
+  ;(pack.标签 || []).forEach((tg) => { tg.aura_text = 删数字定性(tg.aura_text, '状态悄然生变') })
+  ;(pack.特技 || []).forEach((ab) => { ab.desc = 删数字定性(ab.desc, '凝神发力稳住阵脚') })
+  ;(pack.威胁 || []).forEach((th) => {
+    th.intents = Array.isArray(th.intents) && th.intents.length ? th.intents : [{ telegraph: '逼近压低身形', interruptible: true, effects: [] }]
+    th.intents.forEach(it => { it.telegraph = 删数字定性(it.telegraph, '势头渐紧') })
+  })
+  if (Array.isArray(pack.人物) && pack.人物.length && pack.技能?.length) {
+    pack.人物.forEach(n => { if (!n.assist_skill) n.assist_skill = skill0 })
+  }
+
+  pack.建角 = pack.建角 || { mode: 'preset', presets: [] }
+  if (!Array.isArray(pack.建角.presets) || !pack.建角.presets.length) {
+    const attrs = {}
+    const skills = {}
+    ;(pack.属性 || []).forEach(a => { attrs[a.id] = a.init ?? 50 })
+    ;(pack.技能 || []).forEach(s => { skills[s.id] = s.base ?? 20 })
+    pack.建角.presets = [{
+      id: 'pc_1',
+      name: '调查员',
+      role: '旅人',
+      bio: String(叙事.玩家身份 || '踏入未知迷局的外乡来客。').slice(0, 60),
+      attrs,
+      skills,
+      init_tags: (pack.标签 || []).filter(t => t.duration === -1).slice(0, 1).map(t => t.id),
+      init_abilities: (pack.特技 || []).filter(a => a.unlocked_by_default).slice(0, 1).map(a => a.id),
+      init_items: (pack.道具 || []).filter(i => i.start_owned !== false).slice(0, 2).map(i => i.id),
+    }]
+    repairLog.push('自动补全预设开团角色 pc_1')
+  }
+
+  // Strip any dangling orphan refs safely so Gate 3 never red-blocks on minor LLM typos
+  const idMaps = {
+    skill: new Set((pack.技能 || []).map(x => x.id)),
+    attr: new Set((pack.属性 || []).map(x => x.id)),
+    resource: new Set((pack.资源 || []).map(x => x.id)),
+    item: new Set((pack.道具 || []).map(x => x.id)),
+    tag: new Set((pack.标签 || []).map(x => x.id)),
+    scene: new Set((pack.场景 || []).map(x => x.id)),
+    clue: new Set((pack.线索 || []).map(x => x.id)),
+    threat: new Set((pack.威胁 || []).map(x => x.id)),
+    clock: new Set((pack.时钟 || []).map(x => x.id)),
+    deck: new Set((pack.牌堆 || []).map(x => x.id)),
+    ability: new Set((pack.特技 || []).map(x => x.id)),
+    npc: new Set((pack.人物 || []).map(x => x.id)),
+    ending: new Set((pack.结局 || []).map(x => x.id)),
+  }
+  const cleanEff = (arr) => (Array.isArray(arr) ? arr.filter(ef => {
+    if (!ef || !ef.op) return false
+    if (ef.op === 'mod_resource') return idMaps.resource.has(ef.target)
+    if (ef.op === 'tick_clock') return idMaps.clock.has(ef.target)
+    if (ef.op === 'unlock_clue' || ef.op === 'pollute_clue') return idMaps.clue.has(ef.target)
+    if (ef.op === 'add_tag' || ef.op === 'remove_tag') return idMaps.tag.has(ef.target)
+    if (ef.op === 'grant_item' || ef.op === 'consume_item') return idMaps.item.has(ef.target)
+    if (ef.op === 'move_scene') return idMaps.scene.has(ef.target)
+    if (ef.op === 'grant_ability') return idMaps.ability.has(ef.target)
+    if (ef.op === 'draw_deck') return idMaps.deck.has(ef.target)
+    if (ef.op === 'trigger_ending') return idMaps.ending.has(ef.target)
+    if (ef.op === 'enqueue_followup') return idMaps.skill.has(ef.skill || ef.target)
+    if (ef.op === 'switch_phase' && (ef.phase || ef.target) === 'encounter' && ef.threat_id) return idMaps.threat.has(ef.threat_id)
+    return true
+  }) : [])
+  ;(pack.场景 || []).forEach(sc => {
+    sc.on_enter = cleanEff(sc.on_enter)
+    ;(sc.hotzones || []).forEach(hz => {
+      if (hz.skill && !idMaps.skill.has(hz.skill)) hz.skill = skill0
+      if (hz.core_clue && !idMaps.clue.has(hz.core_clue)) delete hz.core_clue
+      if (hz.outcomes) Object.keys(hz.outcomes).forEach(dg => { hz.outcomes[dg] = cleanEff(hz.outcomes[dg]) })
+      if (!hz.impossible && Array.isArray(pack.建角?.presets) && pack.建角.presets.length) {
+        const bestP = pack.建角.presets.reduce((mx, pr) => Math.max(mx, K.估算热区胜率(pack, hz, pr)), 0)
+        const maxFace = (Number(pack.规则?.count) || 1) * (Number(pack.规则?.sides) || 20)
+        const overMaxDc = pack.规则?.comparator === 'gte_dc' && hz.dc != null && Number(hz.dc) > maxFace + 10
+        if (bestP <= 0 || overMaxDc) {
+          if (pack.规则?.comparator === 'gte_dc') {
+            hz.dc = Number(pack.规则?.default_dc) || 12
+          } else {
+            hz.difficulty = 'regular'
+          }
+          repairLog.push(`热区「${hz.label || hz.id}」原难度/胜率越界，已自动钳回常规难度`)
+        }
+      }
+    })
+  })
+  ;(pack.道具 || []).forEach(it => {
+    it.effects = cleanEff(it.effects)
+    if (it.passive_tag && !idMaps.tag.has(it.passive_tag)) delete it.passive_tag
+  })
+  ;(pack.特技 || []).forEach(ab => {
+    ab.effects = cleanEff(ab.effects)
+    if (ab.skill && !idMaps.skill.has(ab.skill)) delete ab.skill
+    if (ab.cost_res && !idMaps.resource.has(ab.cost_res)) delete ab.cost_res
+  })
+  ;(pack.威胁 || []).forEach(th => {
+    if (th.resist_skill && !idMaps.skill.has(th.resist_skill)) th.resist_skill = skill0
+    if (th.weakness_tag && !idMaps.tag.has(th.weakness_tag)) delete th.weakness_tag
+    th.on_defeat = cleanEff(th.on_defeat)
+    ;(th.intents || []).forEach(it => { it.effects = cleanEff(it.effects) })
+  })
+  ;(pack.商店 || []).forEach(sh => {
+    if (sh.scene_id && !idMaps.scene.has(sh.scene_id)) sh.scene_id = ''
+    if (sh.npc_id && !idMaps.npc.has(sh.npc_id)) sh.npc_id = ''
+    sh.goods = (sh.goods || []).filter(g => g && idMaps.item.has(g.item_id))
+  })
+  ;(pack.建角.presets || []).forEach(pr => {
+    if (Array.isArray(pr.init_tags)) pr.init_tags = pr.init_tags.filter(id => idMaps.tag.has(id))
+    if (Array.isArray(pr.init_abilities)) pr.init_abilities = pr.init_abilities.filter(id => idMaps.ability.has(id))
+    if (Array.isArray(pr.init_items)) pr.init_items = pr.init_items.filter(id => idMaps.item.has(id))
+  })
+
+  // Layer C: Static 6-gate check
+  const plan = I.计划(pack, { 含公开场景词条: true })
+  const check = K.校验全部(pack, plan.entries, { strictExport: true })
+  return { pack, plan, check, repairLog }
 }

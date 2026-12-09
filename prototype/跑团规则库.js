@@ -1106,6 +1106,7 @@
     base.时钟 = [];
     base.牌堆 = [];
     base.人物 = [];
+    base.商店 = [];
     base.开场路线 = {};
     var keepEndIds = Object.create(null);
     (base.资源 || []).forEach(function (rs) {
@@ -1140,8 +1141,8 @@
   function 应用增量补丁(pack, patch) {
     var next = 深(pack || 取框架('coc7e', { 含示例: false }));
     var p = 是对象(patch) ? patch : {};
-    var added = { attrs: 0, derived: 0, resources: 0, skills: 0, items: 0, tags: 0, abilities: 0, clues: 0, threats: 0, clocks: 0, decks: 0, scenes: 0, npcs: 0, endings: 0, presets: 0 };
-    var updated = { attrs: 0, derived: 0, resources: 0, skills: 0, items: 0, tags: 0, abilities: 0, clues: 0, threats: 0, clocks: 0, decks: 0, scenes: 0, npcs: 0, endings: 0, presets: 0 };
+    var added = { attrs: 0, derived: 0, resources: 0, skills: 0, items: 0, tags: 0, abilities: 0, clues: 0, threats: 0, clocks: 0, decks: 0, scenes: 0, npcs: 0, endings: 0, shops: 0, presets: 0 };
+    var updated = { attrs: 0, derived: 0, resources: 0, skills: 0, items: 0, tags: 0, abilities: 0, clues: 0, threats: 0, clocks: 0, decks: 0, scenes: 0, npcs: 0, endings: 0, shops: 0, presets: 0 };
 
     function 并表(key, patchKey, statKey) {
       var inc = p[patchKey];
@@ -1166,12 +1167,30 @@
     并表('场景', 'addScenes', 'scenes');
     并表('人物', 'addNpcs', 'npcs');
     并表('结局', 'addEndings', 'endings');
+    并表('商店', 'addShops', 'shops');
     if (是对象(p.patchRules)) {
       var prevRules = next.规则 || {};
       var nextIv = 是对象(p.patchRules.intervention)
         ? Object.assign({}, prevRules.intervention || {}, p.patchRules.intervention)
         : (prevRules.intervention || {});
+      var nextCur = 是对象(p.patchRules.currency)
+        ? Object.assign({}, prevRules.currency || {}, p.patchRules.currency)
+        : prevRules.currency;
       next.规则 = Object.assign({}, prevRules, p.patchRules, { intervention: nextIv });
+      if (nextCur) next.规则.currency = nextCur;
+    }
+    if (是对象(p.currency)) {
+      next.规则 = next.规则 || {};
+      next.规则.currency = p.currency.name ? 深(p.currency) : null;
+    }
+    if (是对象(p.patchSceneMedia)) {
+      (next.场景 || []).forEach(function (sc) {
+        var sm = sc && p.patchSceneMedia[sc.id];
+        if (!sm) return;
+        if (sm.bg != null) sc.bg = 文(sm.bg);
+        if (sm.bgm != null) sc.bgm = 文(sm.bgm);
+        if (sm.ambient != null) sc.ambient = 文(sm.ambient);
+      });
     }
     if (是数组(p.addPresets) && p.addPresets.length) {
       next.建角 = next.建角 || { mode: 'preset', presets: [] };

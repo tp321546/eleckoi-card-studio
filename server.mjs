@@ -2768,23 +2768,33 @@ function 保存手机条目(vaultDir, items) {
       : item.short ? e.data.short === item.short : item.id && e.data.id === item.id)
     if (hits.length > 1 || (!hits.length && (item.file || item.short))) throw new Error('无法唯一定位原条目：' + item.title)
     const found = hits[0]
-    const board = item.category === '剧情事件' ? 'event' : 'entity'
+    const board = item.board || (item.category === '剧情事件' ? 'event' : 'entity')
     const meta = found ? found.data : {
-      schema: 1, id: newId(), short: (board === 'event' ? 'E' : 'I') + (++maxN),
+      schema: 1, id: newId(), short: (board === 'concept' ? 'C' : (board === 'event' ? 'E' : 'I')) + (++maxN),
       board, sub: item.category || '设定', importance: 5, visibility: 'public',
       flags: ['ondemand', 'public'], _from: 新来源('手机工作台')
     }
     if (found && meta.locked) throw new Error('条目已锁定：' + meta.title)
     meta.title = String(item.title || meta.title || meta.short)
     const flags = Array.isArray(meta.flags) ? meta.flags : entryToModel(meta, '', null).flags
-    if (!found || (item.mode && (item.mode === 'constant') !== flags.includes('always'))) {
+    if (Array.isArray(item.flags) && item.flags.length) {
+      meta.flags = item.flags.slice()
+    } else if (!found || (item.mode && (item.mode === 'constant') !== flags.includes('always'))) {
       meta.flags = [item.mode === 'constant' ? 'always' : 'ondemand',
         ...flags.filter(k => !['always', 'keyword', 'ondemand'].includes(k))]
     }
-    if (Array.isArray(item.keywords)) {
+    if (item.board) meta.board = String(item.board)
+    if (item.sub) meta.sub = String(item.sub)
+    if (typeof item.hint === 'string') meta.selection_hint = item.hint
+    if (typeof item.hintUse === 'boolean') meta.selection_hint_use = item.hintUse
+    if (item.importance != null) meta.importance = Number(item.importance)
+    if (item.contentMode) meta.content_type = { mode: String(item.contentMode), role: String(item.contentRole || 'standard') }
+    if (Array.isArray(item.aliases)) meta.aliases = item.aliases.slice()
+    const kwArr = Array.isArray(item.keywords) ? item.keywords : (!found && Array.isArray(item.aliases) ? item.aliases : null)
+    if (Array.isArray(kwArr)) {
       const old = entryToModel(meta, '', null).cond
-      if (JSON.stringify(old.keywords) !== JSON.stringify(item.keywords)) {
-        meta.condition = { ...meta.condition, mode: item.keywords.length ? (old.mode === 'none' ? 'any' : old.mode) : 'none', keywords: item.keywords }
+      if (JSON.stringify(old.keywords) !== JSON.stringify(kwArr)) {
+        meta.condition = { ...meta.condition, mode: kwArr.length ? (old.mode === 'none' ? 'any' : old.mode) : 'none', keywords: kwArr }
       }
     }
     const file = found?.file || (meta.short + '-' + safeName(meta.title).slice(0, 28) + '.md')
@@ -6035,7 +6045,19 @@ function 媒体引用收集(文本们) {
 }
 
 function 开场素材文本(卡) {
-  return cList(JSON.parse(卡.character_openings || '{}').openingMessages).map(x => x.content)
+  const msgs = cList(JSON.parse(卡.character_openings || '{}').openingMessages).map(x => x.content)
+  const trpg = 卡?.跑团模组
+  if (trpg && trpg.启用) {
+    for (const sc of cList(trpg.场景)) {
+      if (sc?.bg) msgs.push(String(sc.bg))
+      if (sc?.bgm) msgs.push(String(sc.bgm))
+      if (sc?.ambient) msgs.push(String(sc.ambient))
+    }
+    for (const th of cList(trpg.威胁)) {
+      if (th?.bgm) msgs.push(String(th.bgm))
+    }
+  }
+  return msgs
 }
 
 function 交付素材(收集) {
@@ -19518,13 +19540,16 @@ async function 助手兼容模型目录(cfg) {
                   const variables = data.variables.map((v, i) => ({
                     id: v.id || newId('v'), title: v.title || v.name, objectId: '', enabled: true,
                     type: 规整变量文字类型(v.type) || 'string', defaultValue: String(v.defaultValue ?? v.initial ?? ''),
-                    description: v.description || '', updateRule: v.updateRule || '', readMode: 'on_demand',
-                    order: i, treeViewOrder: i, writers: [], gates: [], conds: [], kind: 'made', updateRuleManual: false
+                    description: v.description || '', updateRule: v.updateRule || '', readMode: v.readMode || 'on_demand',
+                    order: i, treeViewOrder: i, writers: [], gates: [], conds: [], kind: 'made', updateRuleManual: !!v.updateRuleManual
                   }))
                   writeFileSync(file, JSON.stringify(带格式('variables', {
                     name: (data.card?.name || '') + ' 的状态', schemaCode: '', objects: [], variables
                   }), null, 2) + '\n')
                 }
+              }
+              if (Array.isArray(data.regex)) {
+                writeFileSync(join(vaultDir, 'regex.json'), JSON.stringify(带格式('regex', { rules: data.regex }), null, 2) + '\n', 'utf8')
               }
               if (Array.isArray(data.entries)) 保存手机条目(vaultDir, data.entries)
             },

@@ -34,6 +34,10 @@ os.environ.setdefault("HF_HOME", r"G:\Qwen3-TTS\cache\hf")
 import soundfile as sf
 import torch
 import uvicorn
+try:
+    import httpx
+except Exception:
+    httpx = None
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response, StreamingResponse
@@ -162,13 +166,14 @@ MOOD_INSTRUCT = {
     "害羞": "声音放轻，带着不好意思和轻微停顿地说",
 }
 
-app = FastAPI(title="Qwen3-TTS Local Galgame API", version="1.8.2")
+app = FastAPI(title="Qwen3-TTS Local Galgame API", version="1.8.3")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["*"],
 )
 
 
@@ -181,11 +186,13 @@ async def _pna_cors_middleware(request: Request, call_next):
                 "Access-Control-Allow-Origin": "*",
                 "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
                 "Access-Control-Allow-Headers": "*",
+                "Access-Control-Expose-Headers": "*",
                 "Access-Control-Allow-Private-Network": "true",
             },
         )
     resp = await call_next(request)
     resp.headers["Access-Control-Allow-Origin"] = "*"
+    resp.headers["Access-Control-Expose-Headers"] = "*"
     resp.headers["Access-Control-Allow-Private-Network"] = "true"
     return resp
 
@@ -206,88 +213,238 @@ _custom_clone_meta = {}
 _trans_cache: dict[tuple[str, str], str] = {}
 _trans_lock = threading.Lock()
 _trans_pool = ThreadPoolExecutor(max_workers=6)
+_http_client_lock = threading.Lock()
+_http_client = None
+
+_ZH_ONLY_RE = re.compile(r"[的了吗呢吧啊嘛这那们没别给还把被着过呀啦哦哇嗯呃啥咋哪谁怎让从跟往对为您请谢]")
+_PURE_KANJI_JA_KANA = {
+    "了解": "りょうかい",
+    "大丈夫": "だいじょうぶ",
+    "無理": "むり",
+    "本当": "ほんとう",
+    "当然": "とうぜん",
+    "問題": "もんだい",
+    "残念": "ざんねん",
+    "最高": "さいこう",
+    "素敵": "すてき",
+    "馬鹿": "ばか",
+    "絶対": "ぜったい",
+    "承知": "しょうち",
+    "結構": "けっこう",
+    "秘密": "ひみつ",
+    "約束": "やくそく",
+    "危険": "きけん",
+    "安心": "あんしん",
+    "感謝": "かんしゃ",
+    "覚悟": "かくご",
+    "邪魔": "じゃま",
+    "失敗": "しっぱい",
+    "成功": "せいこう",
+    "準備": "じゅんび",
+    "確認": "かくにん",
+    "連絡": "れんらく",
+}
+
+
+def _get_http_client():
+    global _http_client
+    if httpx is None:
+        return None
+    if _http_client is None:
+        with _http_client_lock:
+            if _http_client is None:
+                _http_client = httpx.Client(
+                    http2=False,
+                    trust_env=True,
+                    timeout=httpx.Timeout(4.5, connect=3.5),
+                    limits=httpx.Limits(max_connections=16, max_keepalive_connections=8),
+                    headers={"User-Agent": "Mozilla/5.0"},
+                )
+    return _http_client
+
+
+def _http_get_json(url: str, timeout_s: float = 4.5):
+    cl = _get_http_client()
+    if cl is not None:
+        r = cl.get(url, timeout=timeout_s)
+        r.raise_for_status()
+        return r.json()
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+        return json.loads(resp.read().decode("utf-8"))
 
 
 def _needs_auto_translate(text: str, lang: str) -> Optional[str]:
     if not text:
         return None
-    has_hanzi = bool(re.search(r"[\u4e00-\u9fff]", text))
-    has_kana = bool(re.search(r"[\u3040-\u30ff]", text))
-    if lang == "Japanese" and has_hanzi and not has_kana:
-        return "ja"
-    if lang == "English" and has_hanzi:
+    hanzi = re.findall(r"[\u4e00-\u9fff]", text)
+    kana = re.findall(r"[\u3040-\u30ff]", text)
+    if lang == "Japanese" and hanzi:
+        if (not kana) or _ZH_ONLY_RE.search(text) or (len(kana) < 2 and len(hanzi) >= 2):
+            return "ja"
+    if lang == "English" and hanzi:
         return "en"
     return None
 
 
-def _auto_translate_for_tts(text: str, lang: str) -> str:
-    """Fast cached zh->ja / zh->en translator so 中字日配 & 中字英配 speak genuine target language instead of reading Chinese Hanzi as dialect."""
+def _is_valid_translation(src: str, out: str, tl: str) -> bool:
+    clean_out = (out or "").strip()
+    if not clean_out:
+        return False
+    if tl == "ja":
+        if _ZH_ONLY_RE.search(clean_out):
+            return False
+        has_kana = bool(re.search(r"[\u3040-\u30ff]", clean_out))
+        if clean_out == src.strip() and not has_kana:
+            return False
+        if not has_kana and bool(re.search(r"[\u4e00-\u9fff]", clean_out)):
+            return False
+    elif tl == "en":
+        if bool(re.search(r"[\u4e00-\u9fff]", clean_out)):
+            return False
+    return True
+
+
+def _postprocess_translated(translated: str, tl: str) -> str:
+    if tl == "ja":
+        translated = re.sub(r"(?<=[\u3040-\u30ff\u4e00-\u9fff])\s+(?=[\u3040-\u30ff\u4e00-\u9fff])", "", translated)
+        translated = translated.replace("...", "、").replace("……", "、").replace("，", "、").replace(",", "、")
+        stripped = re.sub(r"[。！？!?、\s]+$", "", translated)
+        if stripped in _PURE_KANJI_JA_KANA:
+            suffix = translated[len(stripped):] or "。"
+            translated = _PURE_KANJI_JA_KANA[stripped] + suffix
+    return _sanitize_tts_text(translated, "Japanese" if tl == "ja" else "English") or translated
+
+
+def _translate_raw_text(text: str, tl: str) -> tuple[str, bool]:
+    """Call resilient HTTP Keep-Alive 3-tier translation endpoints."""
+    q = urllib.parse.quote(text)
+    urls = [
+        ("google", f"https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl={tl}&dt=t&q={q}", 4.0),
+        ("google", f"https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl={tl}&dt=t&q={q}", 4.5),
+        ("google", f"https://translate.google.com/translate_a/single?client=dict-chrome-ex&sl=zh-CN&tl={tl}&dt=t&q={q}", 4.5),
+        ("mymemory", f"https://api.mymemory.translated.net/get?q={q}&langpair=zh-CN|{tl}", 4.8),
+    ]
+    for kind, u, tout in urls:
+        try:
+            data = _http_get_json(u, timeout_s=tout)
+            cand = ""
+            if kind == "google":
+                if isinstance(data, list) and data and isinstance(data[0], list):
+                    cand = "".join(seg[0] for seg in data[0] if isinstance(seg, list) and seg and seg[0]).strip()
+            else:
+                raw_c = (data.get("responseData") or {}).get("translatedText") or ""
+                if raw_c and "MYMEMORY WARNING" not in raw_c.upper():
+                    cand = raw_c.strip()
+            if cand:
+                return cand, True
+        except Exception:
+            continue
+    return "", False
+
+
+def _auto_translate_with_status(text: str, lang: str) -> tuple[str, bool]:
+    """Fast cached zh->ja / zh->en translator returning (text, ok) without caching untranslated Chinese failures."""
     tl = _needs_auto_translate(text, lang)
     if not tl:
-        return text
+        return _sanitize_tts_text(text, lang) or text, True
     key = (tl, text)
     with _trans_lock:
         hit = _trans_cache.get(key)
     if hit:
-        return hit
+        return hit, True
 
-    translated = ""
-    # 1) Google Translate lightweight endpoint (fast & accurate for zh->ja/en)
-    try:
-        url = (
-            "https://translate.googleapis.com/translate_a/single?client=gtx"
-            f"&sl=zh-CN&tl={tl}&dt=t&q={urllib.parse.quote(text)}"
-        )
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(req, timeout=4.5) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        if isinstance(data, list) and data and isinstance(data[0], list):
-            parts = [seg[0] for seg in data[0] if isinstance(seg, list) and seg and seg[0]]
-            translated = "".join(parts).strip()
-    except Exception:
-        translated = ""
-
-    # 2) Fallback: MyMemory free translation API
-    if not translated:
-        try:
-            url2 = (
-                "https://api.mymemory.translated.net/get"
-                f"?q={urllib.parse.quote(text)}&langpair=zh-CN|{tl}"
-            )
-            req2 = urllib.request.Request(url2, headers={"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(req2, timeout=4.5) as resp2:
-                data2 = json.loads(resp2.read().decode("utf-8"))
-            cand = (data2.get("responseData") or {}).get("translatedText") or ""
-            if cand and "MYMEMORY WARNING" not in cand.upper():
-                translated = cand.strip()
-        except Exception:
-            translated = ""
-
-    if translated:
-        if tl == "ja":
-            # Strip stray ASCII spaces inserted between Japanese katakana/kanji tokens
-            translated = re.sub(r"(?<=[\u3040-\u30ff\u4e00-\u9fff])\s+(?=[\u3040-\u30ff\u4e00-\u9fff])", "", translated)
-            translated = translated.replace("...", "、").replace("……", "、")
-        translated = _sanitize_tts_text(translated) or translated
+    raw_cand, fetched = _translate_raw_text(text, tl)
+    if fetched and _is_valid_translation(text, raw_cand, tl):
+        out = _postprocess_translated(raw_cand, tl)
         with _trans_lock:
             if len(_trans_cache) > 4096:
                 _trans_cache.clear()
-            _trans_cache[key] = translated
-        print(f"[TTS] AutoTranslate({tl}): {text[:24]} -> {translated[:36]}", flush=True)
-        return translated
-    return text
+            _trans_cache[key] = out
+        print(f"[TTS] AutoTranslate({tl}): {text[:24]} -> {out[:36]}", flush=True)
+        return out, True
+
+    # Also salvage pure-kanji dictionary words even if translation timed out
+    if tl == "ja":
+        stripped = re.sub(r"[。！？!?、，,\s]+$", "", text.strip())
+        if stripped in _PURE_KANJI_JA_KANA:
+            suffix = text.strip()[len(stripped):] or "。"
+            out = _PURE_KANJI_JA_KANA[stripped] + suffix
+            out = _sanitize_tts_text(out, "Japanese") or out
+            with _trans_lock:
+                _trans_cache[key] = out
+            return out, True
+
+    return text, False
+
+
+def _auto_translate_for_tts(text: str, lang: str) -> str:
+    out, _ = _auto_translate_with_status(text, lang)
+    return out
 
 
 def _translate_specs_parallel(specs: list[dict]) -> None:
-    tasks = [(i, s["text"], s["lang"]) for i, s in enumerate(specs) if _needs_auto_translate(s["text"], s["lang"])]
-    if not tasks:
-        return
-    futs = [(i, _trans_pool.submit(_auto_translate_for_tts, txt, lg)) for i, txt, lg in tasks]
-    for i, f in futs:
-        try:
-            specs[i]["text"] = f.result(timeout=6.0)
-        except Exception:
-            pass
+    """Batch uncached same-language lines into 1 HTTP request when possible, falling back per-line and finally switching failed JA lines to Chinese to prevent dialect bleed."""
+    tasks_by_tl: dict[str, list[tuple[int, str, str]]] = {}
+    for i, s in enumerate(specs):
+        tl = _needs_auto_translate(s["text"], s["lang"])
+        if not tl:
+            continue
+        key = (tl, s["text"])
+        with _trans_lock:
+            hit = _trans_cache.get(key)
+        if hit:
+            s["text"] = hit
+            s["translated_ok"] = True
+            continue
+        tasks_by_tl.setdefault(tl, []).append((i, s["text"], s["lang"]))
+
+    # 1) Try 1-shot batch translation per target language on persistent Keep-Alive connection
+    remaining: list[tuple[int, str, str]] = []
+    sep = "\n###SEG###\n"
+    for tl, items in tasks_by_tl.items():
+        if len(items) >= 2:
+            joined = sep.join(txt for _, txt, _ in items)
+            raw_cand, fetched = _translate_raw_text(joined, tl)
+            if fetched and raw_cand:
+                parts = re.split(r"\s*###\s*SEG\s*###\s*", raw_cand.strip())
+                if len(parts) == len(items):
+                    all_ok = True
+                    for (idx_s, orig_t, _), part in zip(items, parts):
+                        p_clean = part.strip()
+                        if _is_valid_translation(orig_t, p_clean, tl):
+                            out = _postprocess_translated(p_clean, tl)
+                            with _trans_lock:
+                                if len(_trans_cache) > 4096:
+                                    _trans_cache.clear()
+                                _trans_cache[(tl, orig_t)] = out
+                            specs[idx_s]["text"] = out
+                            specs[idx_s]["translated_ok"] = True
+                        else:
+                            all_ok = False
+                            remaining.append((idx_s, orig_t, specs[idx_s]["lang"]))
+                    if all_ok:
+                        print(f"[TTS] BatchTranslate({tl}) x{len(items)} OK", flush=True)
+                    continue
+        remaining.extend(items)
+
+    if remaining:
+        futs = [(i, txt, lg, _trans_pool.submit(_auto_translate_with_status, txt, lg)) for i, txt, lg in remaining]
+        for i, txt, lg, f in futs:
+            try:
+                out, ok = f.result(timeout=12.0)
+                if ok:
+                    specs[i]["text"] = out
+                    specs[i]["translated_ok"] = True
+                elif lg == "Japanese" and _needs_auto_translate(specs[i]["text"], "Japanese"):
+                    specs[i]["lang"] = "Chinese"
+                    specs[i]["translate_fallback"] = True
+                    print(f"[TTS] AutoTranslate(ja) failed -> fallback lang=Chinese: {txt[:24]}", flush=True)
+            except Exception:
+                if lg == "Japanese" and _needs_auto_translate(specs[i]["text"], "Japanese"):
+                    specs[i]["lang"] = "Chinese"
+                    specs[i]["translate_fallback"] = True
+                    print(f"[TTS] AutoTranslate(ja) timeout -> fallback lang=Chinese: {txt[:24]}", flush=True)
 
 # Preemptive latest-wins scheduler state
 _live_seq: int = 0
@@ -316,13 +473,20 @@ def _talker_stream_post_hook(module, args, output):
     cb(hs[1])
 
 
-def _sanitize_tts_text(raw: str) -> str:
+def _sanitize_tts_text(raw: str, lang: str = "Auto") -> str:
     """Normalize punctuation that commonly triggers Qwen3-TTS 12Hz EOS misses/loops."""
     s = (raw or "").strip()
+    is_ja = str(lang or "").strip().lower() in ("japanese", "ja", "jp")
+    sep = "、" if is_ja else "，"
     s = re.sub(r"^[…\.—─\-~～、，,：:\s]+", "", s)
-    s = re.sub(r"[…]{1,}|[.]{3,}|[—─]{2,}", "，", s)
-    s = re.sub(r"[，,]{2,}", "，", s)
-    s = re.sub(r"([。！？!?])[，,]+", r"\1", s)
+    s = re.sub(r"[…]{1,}|[.]{3,}|[—─]{2,}", sep, s)
+    if is_ja:
+        s = s.replace("，", "、")
+        s = re.sub(r"[、,]{2,}", "、", s)
+        s = re.sub(r"([。！？!?])[、，,]+", r"\1", s)
+    else:
+        s = re.sub(r"[，,]{2,}", "，", s)
+        s = re.sub(r"([。！？!?])[，,]+", r"\1", s)
     s = re.sub(r"\s+", " ", s).strip()
     if not re.search(r"[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7afA-Za-z0-9]", s):
         return ""
@@ -908,7 +1072,7 @@ def health():
         pack_counts[pk] = pack_counts.get(pk, 0) + 1
     return {
         "ok": True,
-        "version": "1.8.2",
+        "version": "1.8.3",
         "cudagraph_accelerated": True,
         "auto_translate": True,
         "batch_supported": True,
@@ -1091,13 +1255,20 @@ def _run_tts_sync(req: SpeechRequest, text: str, lang: str, instruct: str, mode:
 @app.post("/v1/audio/speech")
 async def synthesize(req: SpeechRequest, request: Request):
     global _async_gpu_sem, _live_seq, _prefetch_seq, _preempt_count, _completed_count
-    text = _sanitize_tts_text(req.input or "")
+    lang = LANG_MAP.get((req.language or "Auto").strip().lower(), req.language or "Auto")
+    text = _sanitize_tts_text(req.input or "", lang)
     if not text:
         raise HTTPException(400, "Empty input text")
 
-    lang = LANG_MAP.get((req.language or "Auto").strip().lower(), req.language or "Auto")
+    translate_fallback = False
     if _needs_auto_translate(text, lang):
-        text = await asyncio.to_thread(_auto_translate_for_tts, text, lang)
+        t_out, t_ok = await asyncio.to_thread(_auto_translate_with_status, text, lang)
+        if t_ok:
+            text = t_out
+        elif lang == "Japanese" and _needs_auto_translate(text, "Japanese"):
+            lang = "Chinese"
+            translate_fallback = True
+            print(f"[TTS] AutoTranslate(ja) failed -> fallback lang=Chinese: {text[:24]}", flush=True)
     instruct = (req.instruct or "").strip()
     if not instruct and req.mood:
         instruct = MOOD_INSTRUCT.get(req.mood.strip(), "")
@@ -1171,6 +1342,8 @@ async def synthesize(req: SpeechRequest, request: Request):
             "X-QwenTTS-Latency-Ms": str(elapsed_ms),
             "X-QwenTTS-Sample-Rate": str(sr),
             "X-QwenTTS-Max-Tokens": str(max_toks),
+            "X-TTS-Translate-Fallback": "1" if translate_fallback else "0",
+            "X-TTS-Effective-Lang": lang,
         },
     )
 
@@ -1249,6 +1422,7 @@ def _run_tts_batch_sync(items_spec: list[dict], mode: str, job: dict):
             "mime": "audio/wav",
             "audio_b64": base64.b64encode(buf.getvalue()).decode("ascii"),
             "duration_sec": round(dur_s, 2),
+            "translate_fallback": bool(items_spec[idx].get("translate_fallback")) if idx < len(items_spec) else False,
         })
     return out, sr, elapsed_ms, tot_dur
 
@@ -1263,10 +1437,10 @@ async def synthesize_batch(req: SpeechBatchRequest, request: Request):
     req_model = (req.model or "").lower()
     specs = []
     for orig_idx, it in enumerate(capped):
-        txt = _sanitize_tts_text(it.input or "")
+        lang = LANG_MAP.get((it.language or "Auto").strip().lower(), it.language or "Auto")
+        txt = _sanitize_tts_text(it.input or "", lang)
         if not txt:
             continue
-        lang = LANG_MAP.get((it.language or "Auto").strip().lower(), it.language or "Auto")
         inst = (it.instruct or "").strip()
         if not inst and it.mood:
             inst = MOOD_INSTRUCT.get(it.mood.strip(), "")
@@ -1419,6 +1593,8 @@ def _run_tts_batch_stream_sync(items_spec: list[dict], mode: str, job: dict, emi
                             codes_2d = torch.stack(row_codes[r_i], dim=0)
                             orig_idx = items_spec[r_i].get("orig_index", r_i)
                             payload = _decode_single_codes_item(mdl, codes_2d, ref_codes[r_i], orig_idx, t0)
+                            if items_spec[r_i].get("translate_fallback"):
+                                payload["translate_fallback"] = True
                             row_codes[r_i].clear()
                             emit_cb(payload)
                         except Exception as exc_early:
@@ -1474,6 +1650,7 @@ def _run_tts_batch_stream_sync(items_spec: list[dict], mode: str, job: dict, emi
             "audio_b64": base64.b64encode(buf.getvalue()).decode("ascii"),
             "duration_sec": round(dur_s, 2),
             "elapsed_ms": elapsed_ms,
+            "translate_fallback": bool(items_spec[idx].get("translate_fallback")) if idx < len(items_spec) else False,
         })
     return len(emitted_rows), elapsed_ms
 
@@ -1488,10 +1665,10 @@ async def synthesize_batch_stream(req: SpeechBatchRequest, request: Request):
     req_model = (req.model or "").lower()
     specs = []
     for orig_idx, it in enumerate(capped):
-        txt = _sanitize_tts_text(it.input or "")
+        lang = LANG_MAP.get((it.language or "Auto").strip().lower(), it.language or "Auto")
+        txt = _sanitize_tts_text(it.input or "", lang)
         if not txt:
             continue
-        lang = LANG_MAP.get((it.language or "Auto").strip().lower(), it.language or "Auto")
         inst = (it.instruct or "").strip()
         if not inst and it.mood:
             inst = MOOD_INSTRUCT.get(it.mood.strip(), "")
@@ -1586,5 +1763,5 @@ async def synthesize_batch_stream(req: SpeechBatchRequest, request: Request):
 
 
 if __name__ == "__main__":
-    print(f"[Qwen3-TTS API v1.8.2] Listening on http://127.0.0.1:{PORT} (default_mode={DEFAULT_MODE}, seeds={len(SEED_VOICES)}, dual-cudagraph=ON, auto-translate=ON, same-lang-icl=ON, dual-anchor-ja=ON, seed-preview=ON, stream-batch=ON)", flush=True)
+    print(f"[Qwen3-TTS API v1.8.3] Listening on http://127.0.0.1:{PORT} (default_mode={DEFAULT_MODE}, seeds={len(SEED_VOICES)}, dual-cudagraph=ON, auto-translate=ON, same-lang-icl=ON, dual-anchor-ja=ON, seed-preview=ON, stream-batch=ON, keepalive-batch-trans=ON)", flush=True)
     uvicorn.run(app, host="0.0.0.0", port=PORT, log_level="warning")
