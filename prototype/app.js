@@ -5202,6 +5202,7 @@ var 面板表 = [
    ['tplmake', 'params'],
    ['world', 'params'],
    ['battle', 'params'],
+   ['trpg', 'params'],
    ['daily', 'params'],
    ['apps', 'params']
 ];
@@ -5799,6 +5800,11 @@ function render() {
   if (STATE.mode === 'battle') {
     safe('战斗模组页', 'battle', function () {
       if (typeof 战斗模组页 !== 'undefined' && 战斗模组页 && typeof 战斗模组页.进入 === 'function') 战斗模组页.进入('battle');
+    });
+  }
+  if (STATE.mode === 'trpg') {
+    safe('跑团板块页', 'trpg', function () {
+      if (typeof 跑团模组页 !== 'undefined' && 跑团模组页 && typeof 跑团模组页.进入 === 'function') 跑团模组页.进入('trpg');
     });
   }
   /* 日常模组页（2026-10-21 夜）：galgame 专用，和战斗模组平行。

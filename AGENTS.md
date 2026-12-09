@@ -1,12 +1,12 @@
 
-# ⚡ AI 第一眼速查 · 一键制卡（6 步世界构筑）与无损诊断改卡（v2.01.00293 · PC & 手机通用）
+# ⚡ AI 第一眼速查 · 一键制卡（6 步世界构筑）、TRPG 跑团板块与无损诊断改卡（v2.01.00326 · PC & 手机通用）
 
-> **无论你是 ElecKoi 创作工作室 AI 还是外部 Agent，以下即为本制卡器的一键制卡、世界构筑与无损改卡主入口：**
-> - **极简一键制卡 / 诊断改卡页**：`http://127.0.0.1:7317/?mobile=1`（PC 完整工作台顶栏亦常驻显眼按钮 **`✨ 一键制卡 / 诊断改卡`**，点一下直接切换）。
+> **无论你是 ElecKoi 创作工作室 AI 还是外部 Agent，以下即为本制卡器的一键制卡、跑团创卡与无损改卡主入口：**
+> - **极简一键制卡 / 诊断改卡页**：`http://127.0.0.1:7317/?mobile=1`（PC 完整工作台顶栏常驻 **`✨ 一键制卡 / 诊断改卡`**，也提供 **「🎲 跑团板块」** 制作 TRPG 角色卡；注意手机 `?mobile=1` 暂未接入跑团创卡，仅桌面/Web 工作台可用）。
 > - **一键制卡 6 步流水线**：`POST /api/mobile/world-job/start`（1.判定世界策略[相似世界观扩展 / 全新造一个世界] → 2.世界总架构师 → 3.战斗与数值设计师[40种真实引擎效果原子] → 4.叙事与活人编剧 → 5.四角色世界评审会质检 → 6.写入工程并体检；支持 `POST /api/mobile/world-job/retry` 断点续跑与 `/reset` 重来）。
 > - **已有卡无损诊断与对话改卡（原卡 0 覆盖）**：`GET /api/mobile/characters` → `POST /load` → `POST /diagnose`（AI 辅助诊断方框）→ `POST /chat-edit` → `POST /undo` → `POST /import-new`（强制另存新角色并校验新 ID）。
 > - **DSH 原生模型与各模型真实思考等级**：`GET /api/mobile/models` · `POST /api/mobile/models/select`。
-> - **全部 39 份分卡型流程与创世 Skill 直读**：`GET /api/ai/workflow-guide?format=md`（加 `&doc=SKILL.md` 读 `skills/eleckoi-world-architect/SKILL.md`，加 `&doc=世界构筑与多AI协作制卡流程.md` 读完整流程）；探活 `GET /api/state` 顶部亦自带以上全部入口清单。
+> - **分卡型流程与全部 Skill 直读**：`GET /api/ai/workflow-guide?format=md`（加 `&doc=SKILL.md` 读 `eleckoi-world-architect`，`&doc=trpg-skill` 读 `trpg-card-architect`，`&doc=trpg-guide` 读 `跑团模组制作指南.md`，`&doc=pokemon-skill` / `&doc=galgame-skill` / `&doc=living-narrative` / `&doc=bgm-skill` 读各专属规范）；探活 `GET /api/state` 顶部亦自带以上全部入口清单。
 
 ## 宝可梦测试轮换与合法随机（用户2026-11-13明确要求）
 

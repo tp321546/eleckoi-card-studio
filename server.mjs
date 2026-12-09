@@ -1513,6 +1513,10 @@ import { 查关键词独特长句 } from './kwcheck.mjs'
    **真源不在 tools 里** —— 要改判据，改 prototype 那份。（2026-11-02 搬过一次家：
    判据原来长在 tools 里，而那份工具要 fs / vm，浏览器侧 import 不到。） */
 import { 有战斗模组 } from './tools/出战斗前端.mjs'
+import './prototype/跑团判据.js'
+import './prototype/跑团内核.js'
+import './prototype/跑团进卡.js'
+const 有跑团模组 = 卡 => !!(globalThis.跑团判据 && globalThis.跑团判据.有跑团模组(卡))
 import { 解析卡包, 规整界面样式按卡型 as 主题规整界面样式, 主题信息随模式 as 按模式取主题 } from './tools/出总页.mjs'
 import { 编修仙舞台, 修仙舞台资源 } from './tools/装Galgame修仙.mjs'
 import { 装旧场入口 } from './tools/装旧场入口.mjs'
@@ -4962,7 +4966,7 @@ function 使用剧情奖励回执(card, 模组) {
     配置 !== null && typeof 配置 === 'object' && !Array.isArray(配置) && 配置.启用 !== false
 }
 
-function settingLibrarySnapshot(characterId, 来源, op, 模组, 阶段启用 = false, 卡参数 = null, 信号图 = null, 普通卡 = false, 素材原图 = null, 有普通剧情图 = false, 雷劫条目 = [], 边界视图 = null, 仅作者ID = new Set(), 普通剧情图 = null) {
+function settingLibrarySnapshot(characterId, 来源, op, 模组, 阶段启用 = false, 卡参数 = null, 信号图 = null, 普通卡 = false, 素材原图 = null, 有普通剧情图 = false, 雷劫条目 = [], 边界视图 = null, 仅作者ID = new Set(), 普通剧情图 = null, 跑团条目 = []) {
   const now = new Date().toISOString()
   const entries = []
   const 卡对象 = 卡参数 || readJson(CARDJSON, {}) || {}
@@ -4994,6 +4998,7 @@ function settingLibrarySnapshot(characterId, 来源, op, 模组, 阶段启用 = 
      ============================================================ */
   const groups = cardGroups([
     ...雷劫条目.map(e => ({board: e.板, sub: e.子})),
+    ...跑团条目.map(e => ({board: e.board, sub: e.sub})),
     ...(边界视图?.条目.filter(边界视图.是机器条目) || [])
   ])
   /* 改名清单挂在 exportCard 上，调用方读完自己清。判据见 排重名() 上面那段。 */
@@ -5016,11 +5021,17 @@ function settingLibrarySnapshot(characterId, 来源, op, 模组, 阶段启用 = 
         (正文.includes('var 演出角色 = ') || 正文.includes('现场.专属表情')))
   }
   const 雷劫ID = new Set(雷劫条目.map(e => e.id))
+  const 跑团ID = new Set(跑团条目.map(e => e.id).filter(Boolean))
+  const 跑团标题 = new Set(跑团条目.map(e => e.title).filter(Boolean))
   const 可出 = e => 玩家可发布设定(e) && !仅作者ID.has(e?.id)
-  const 工程条目 = (边界视图?.条目 || loadAll()).filter(e => 可出(e) && !是Gal本场目标条目(e) && !旧自动素材说明(e) && !雷劫ID.has(e.id))
+  const 工程条目 = (边界视图?.条目 || loadAll()).filter(e => 可出(e) && !是Gal本场目标条目(e) && !旧自动素材说明(e) && !雷劫ID.has(e.id) && !跑团ID.has(e.id) && !跑团标题.has(e.title))
   for (const e of 雷劫条目) {
     工程条目.push({id: e.id, title: e.标题, board: e.板, sub: e.子, body: e.正文,
       content: e.内容, flags: e.flags, 别名: e.别名, hint: e.hint, hintUse: true, enabled: true})
+  }
+  for (const e of 跑团条目) {
+    工程条目.push({id: e.id, short: e.short, title: e.title, board: e.board, sub: e.sub, body: e.body,
+      content: e.content, flags: e.flags, aliases: e.aliases || [], hint: e.hint || '', hintUse: e.hintUse !== false, importance: e.importance, enabled: true})
   }
   const 排好的 = 排重名(工程条目)
   exportCard.改名 = 排好的.改名
@@ -5569,6 +5580,25 @@ function variableConfigSnapshot(characterId, 来源, 普通剧情图, 卡参数 
       }
     }
   } catch (e) { /* 导图读不到时保持原变量配置，不阻断导出 */ }
+  if (有跑团模组(卡对象) && globalThis.跑团进卡) {
+    v.variables = Array.isArray(v.variables) ? v.variables : []
+    for (const row of globalThis.跑团进卡.变量定义()) {
+      const hit = v.variables.find(x => x && String(x.title || '') === row.title && !x.objectId && !x.object_id)
+      if (hit) {
+        hit.type = 'string'
+        hit.readMode = 'on_demand'
+        hit.enabled = true
+        hit.updateRule = row.updateRule
+      } else {
+        v.variables.push({
+          id: row.id, title: row.title, objectId: '', enabled: true, type: 'string',
+          defaultValue: '', description: row.说明, updateRule: row.updateRule,
+          updateRuleManual: true, readMode: 'on_demand',
+          order: v.variables.length + 1, treeViewOrder: v.variables.length + 1, conds: []
+        })
+      }
+    }
+  }
   const pv = ENGINE.projectVariablesCore(v, 卡对象.name)
   /* ============================================================
      **初始状态和 schema 优先用卡里存的那一份。**
@@ -6825,7 +6855,7 @@ async function 更新完整卡前端(卡, 现成编译, 取成品, 作者快照 
   const 普通开局需编译 = 作者快照.卡型 === 'normal' && !有战斗模组(卡) && 用工作台普通开局前端(前端) &&
     !工作台项目?.files.some(file => file.path === 'index.html' &&
       (file.encoding === 'base64' ? Buffer.from(file.content, 'base64').toString('utf8') : String(file.content)).includes('等当前玩家开局'))
-  const 原来需要编译 = 普通开局需编译 || 面板视频需编译 || 开场需制作文件 || 配置了宝可梦开场 || !!Galgame需要战斗 || !!原有修仙舞台 || !!剧情 || !!作者快照.事件信号图 || !!(原图 && 旧剧情) ||
+  const 原来需要编译 = 普通开局需编译 || 面板视频需编译 || 开场需制作文件 || 配置了宝可梦开场 || !!Galgame需要战斗 || !!有跑团模组(卡) || !!原有修仙舞台 || !!剧情 || !!作者快照.事件信号图 || !!(原图 && 旧剧情) ||
     !!普通连续消息 || !!原有剧情媒体 || !!原有普通消息历史 || !!有可交付素材 ||
     !!需要更新生成战斗前端(项目, 卡, 旧源) || !!原生?.文字已改
   const 规布局 = 作者快照.卡型 === 'galgame' && 布局 != null ? 规整布局或报错(布局, 'Galgame 布局') : null
@@ -7252,7 +7282,12 @@ function exportCard(作者快照, 作者试玩 = false) {
      和关系阶段表现同一条规矩：有就原样进 01-卡.json，没有就不写空壳。
      别人（ElecKoi）不认识它也无害：它只是多一个根键。 */
   校验导出战斗配置(card.战斗模组) // 在schema类型修正前严核新作者元数据，不能错型归null假成功。
+  if (globalThis.跑团判据) {
+    const 互斥结果 = globalThis.跑团判据.校验互斥(card)
+    if (!互斥结果.ok) throw new 战斗包导出错误(互斥结果.错)
+  }
   const 战斗模组数据 = (card.战斗模组 && typeof card.战斗模组 === 'object') ? 卡schema迁移(card.战斗模组, '战斗模组') : null
+  const 跑团模组数据 = (有跑团模组(card) && card.跑团模组 && typeof card.跑团模组 === 'object') ? 卡schema迁移(card.跑团模组, '跑团模组') : null
   const 原模式 = card.战斗模组?.模式
   const 世界模式 = globalThis.战斗模组判据.世界战斗模式(card.战斗模组)
   let 成长解析 = null
@@ -7594,6 +7629,31 @@ function exportCard(作者快照, 作者试玩 = false) {
     补Galgame图变量声明(变量配置, 玩家资料开场, Gal本场目标现场变量)
   }
   保护剧情程序布尔(变量配置, 信号图, 关系阶段原图, 普通剧情图)
+  const 跑团条目 = []
+  if (跑团模组数据 && globalThis.跑团内核 && globalThis.跑团进卡) {
+    if (当前卡型() !== 'normal') {
+      throw new 战斗包导出错误('跑团板块目前仅支持「普通剧情卡」卡型，请先切回普通卡型或关闭跑团板块。')
+    }
+    const 跑团核心条目 = [globalThis.跑团进卡.守密人演法词条(跑团模组数据), globalThis.跑团进卡.EJS契约词条()]
+    跑团条目.push(...跑团核心条目)
+    const 跑团核心标题 = new Set(跑团核心条目.map(x => x.title))
+    const 校验条目 = 条目们.filter(x => x && !跑团核心标题.has(x.title)).concat(跑团核心条目)
+    const 跑团门禁 = globalThis.跑团内核.校验全部(跑团模组数据, 校验条目, { strictExport: true })
+    if (!跑团门禁.ok) {
+      throw new 战斗包导出错误('跑团导出门禁未通过：' + 跑团门禁.issues.filter(x => x.level === 'red').map(x => x.msg).join('；'))
+    }
+    const 跑团变量表 = globalThis.跑团进卡.变量定义()
+    变量配置 = 补Galgame图变量声明(变量配置, items.concat([...原生开场表.values()]), 跑团变量表)
+    for (const 版 of [变量配置, ...(变量配置.versions || [])]) {
+      for (const row of 跑团变量表) {
+        const 字段 = 版.variables?.find(v => v.title === row.名 && !v.object_id && !v.objectId)
+        if (字段) 字段.update_rule = row.更新规则
+      }
+    }
+    if (typeof 跑团模组数据.开场白 === 'string' && 跑团模组数据.开场白.trim() && !items.some(x => String(x.content || '').trim())) {
+      items[0].content = 跑团模组数据.开场白
+    }
+  }
   const 变量快照 = JSON.stringify(变量配置)
   const 开场启用 = o.enabled ?? items.some(x => x.content.trim())
   const 独立开场 = {
@@ -7617,7 +7677,7 @@ function exportCard(作者快照, 作者试玩 = false) {
   }
   // 工作室可编辑的可选根字段只从当前工程取值。其他根扩展随来源卡原样保留。
   const 正式来源 = 原样?.format === 'eleckoi.character-card' ? 原样 : {}
-  const { script_library, 关系阶段表现, 战斗模组, 相性, assets: 来源头像, library_assets: 来源库资产,
+  const { script_library, 关系阶段表现, 战斗模组, 跑团模组, 相性, assets: 来源头像, library_assets: 来源库资产,
     library_folders: 来源库目录, ...原样根字段 } = 正式来源
   const 角色素材库 = 读取角色素材(VAULT,MEDIA,正式来源)
   const 内测素材 = new Set(隐藏开场.flatMap(o => [o.pokemon.封面, o.pokemon.开场视频])
@@ -7700,6 +7760,7 @@ function exportCard(作者快照, 作者试玩 = false) {
     /* 战斗模组：这张卡怎么打（模式 / 规则包 / 作者改过的参数 / 队伍 / 注入预算）。
        只写数据 —— 真正算伤害的还是卡里那套程序；这份是给工作室再编辑 + 给前端读的。 */
     ...(战斗模组导出 ? { 战斗模组: 战斗模组导出 } : {}),
+    ...(跑团模组数据 ? { 跑团模组: 跑团模组数据 } : {}),
     /* 人物相性：数据只有一份（属性表 + 角色 + 阈值），算的部分永远现算，不存中间结果。 */
     ...(相性数据 ? { 相性: 相性数据 } : {}),
     /* 作品标识：工程级持久 UUID，随卡导出/导入保持不变；卡名与内容不参与身份。 */
@@ -7743,7 +7804,7 @@ function exportCard(作者快照, 作者试玩 = false) {
     })(),
     assets: [...导出资产.values()],
     setting_library: 写入回复偏好库(
-      settingLibrarySnapshot(characterId, 原样, 导出开场.length ? { defaultId: dflt.id, items } : null, 战斗模组导出, 关系范围启用, card, 信号图, 普通事件卡, 关系阶段原图, !!普通剧情图, 雷劫条目, 边界视图, 仅作者ID, 普通剧情图),
+      settingLibrarySnapshot(characterId, 原样, 导出开场.length ? { defaultId: dflt.id, items } : null, 战斗模组导出, 关系范围启用, card, 信号图, 普通事件卡, 关系阶段原图, !!普通剧情图, 雷劫条目, 边界视图, 仅作者ID, 普通剧情图, 跑团条目),
       回复偏好, entryToCard, 训练家回复),
     variable_config: 变量快照,
     /* 正则：**每条以来源卡里的同 id 规则打底** —— 我们不认识的那些字段
@@ -7857,6 +7918,7 @@ function exportCard(作者快照, 作者试玩 = false) {
       const 已有编号 = new Set(保留规则.map(r => r.id))
       const 生成规则 = 阶段规则.concat(附件由前端提供 ? [] : 旧词条附件规则(条目们), 代号规则, 人物词条显示规则(条目们, 导出卡型), 对话规则)
       if (普通事件卡 && 有正式路线发放(普通剧情图)) 生成规则.push(正式路线前缀显示规则())
+      if (跑团模组数据 && globalThis.跑团进卡) 生成规则.push(globalThis.跑团进卡.协议剥离正则())
       for (const r of 生成规则) {
         if (Object.hasOwn(底表, r.id) && !阶段规则编号.has(r.id)) continue
         if (已有编号.has(r.id)) continue
@@ -11736,6 +11798,7 @@ function elekToEntries(d) {
   /* 人物相性：和关系阶段表现一样，是「卡级扩展键」，原样带过去 */
   out.相性 = (d && d.相性 && typeof d.相性 === 'object') ? d.相性 : null
   out.战斗模组 = d.战斗模组 || null
+  out.跑团模组 = (d && d.跑团模组 && typeof d.跑团模组 === 'object') ? d.跑团模组 : null
   out.name = String((d.character && d.character.name) || '').trim() || '导入的卡'
 
   /* v2/v3 使用独立开场白，v1 使用设定库的旧开场白。 */
@@ -13371,6 +13434,7 @@ function 解码自造卡(card) {
     scriptLibrary: null,
     原卡: card,
     战斗模组: card.战斗模组 || null,
+    跑团模组: (card.跑团模组 && typeof card.跑团模组 === 'object') ? card.跑团模组 : null,
     warnings: warn,
     关系阶段表现: (card.关系阶段表现 && typeof card.关系阶段表现 === 'object') ? card.关系阶段表现 : null,
     相性: (card.相性 && typeof card.相性 === 'object') ? card.相性 : null,
@@ -13795,6 +13859,7 @@ function decodeCard(card) {
   }
   return { character: card.character || {}, characterOpenings, assets: assets, library: sl, variables: vc, rules: rules,
     scriptLibrary: scriptLibrary, 原卡: 原样, warnings: warn, 战斗模组: card.战斗模组 || null,
+    跑团模组: (card.跑团模组 && typeof card.跑团模组 === 'object') ? card.跑团模组 : null,
     /* 2026-10-19 私有点：好感度阶段表现的结构化数据（卡级扩展键，ElecKoi 不认识就忽略）。
        导出时原样写回 01-卡.json，导入时落到 card.json —— 「喂出去、再吃回来」一字不差。 */
     关系阶段表现: (card.关系阶段表现 && typeof card.关系阶段表现 === 'object') ? card.关系阶段表现 : null }
@@ -14403,6 +14468,7 @@ function 写Gal模板视频(页面, 引用们, 卡, 媒体, 落盘) {
 
 async function 现编前端(布局, 卡, 作者快照, 普通事件路径) {
   const 有模组 = 有战斗模组(卡)
+  const 有跑团 = 有跑团模组(卡)
   const 快照 = 作者快照 || 抓作者快照()
   const 卡型 = 快照.卡型 || 当前卡型()
   const Gal布局 = 卡型 === 'galgame' ? 布局 : null
@@ -14416,7 +14482,10 @@ async function 现编前端(布局, 卡, 作者快照, 普通事件路径) {
   const Galgame需要战斗 = 有模组 && 卡型 === 'galgame'
   const 附件 = 收词条附件(卡, 卡型)
   const 普通素材 = 卡型 === 'normal' ? 媒体引用收集(开场素材文本(卡)) : null
-  if (卡型 === 'normal' && (用工作台普通开局前端(卡.frontends) || 有模组 || 普通剧情图 || 普通信号图 ||
+  if (有跑团 && 卡型 !== 'normal') {
+    throw new Error('跑团板块目前仅支持「普通剧情卡」卡型，请先切回普通卡型再编译前端。')
+  }
+  if (卡型 === 'normal' && (用工作台普通开局前端(卡.frontends) || 有模组 || 有跑团 || 普通剧情图 || 普通信号图 ||
     普通状态栏 || 每轮剧情候选 || 附件.附件规则.length || 普通素材?.总页)) {
     try {
       const 普通声音 = !有模组 || 解析卡包(卡).id !== 'pokemon'
@@ -14428,12 +14497,13 @@ async function 现编前端(布局, 卡, 作者快照, 普通事件路径) {
         }
       }
       const 普通短程同行 = 有模组 && 普通声音 ? 普通短程同行授权(快照.原图 ?? 快照.原生?.图, 普通剧情图, loadAll().filter(玩家可发布设定)) : []
-      const 果 = 模.编总页({ 卡, 普通剧情图, 普通信号图, 普通事件路径, 普通短程同行, 普通状态栏, 普通消息流: true, 媒体, 写: false, 自动开战: 有模组,
+      const 条目列表 = loadAll().filter(玩家可发布设定)
+      const 果 = 模.编总页({ 卡, 普通剧情图, 普通信号图, 普通事件路径, 普通短程同行, 普通状态栏, 普通消息流: true, 媒体, 写: false, 自动开战: 有模组, 跑团模式: 有跑团, 条目们: 条目列表,
         效果库路径: { 作者: EFFECT_AUTHOR_LIB, 快照: EFFECTLIB } })
       const 战 = 果.解析
       return {
         字节: 果.包,
-        来源: 战 ? '现编 · 总页（战斗包 ' + 战.名 + '）' : '现编 · 普通卡消息流',
+        来源: 有跑团 ? ('现编 · 跑团独立前端（' + (卡.跑团模组?.名称 || 卡.跑团模组?.框架 || 'TRPG') + '）') : (战 ? '现编 · 总页（战斗包 ' + 战.名 + '）' : '现编 · 普通卡消息流'),
         链: join(HERE, 'tools', '出总页.mjs'),
         过: true,
         报告: { 卡名: 卡.character?.name || '', 条目: 0, 变量: 0,
@@ -16644,6 +16714,10 @@ const server = createServer(async (req, res) => {
            否则被拒绝的配置已经落盘，后面的 400 只是事后报错。 */
         try {
           校验宝可梦原作底层保护(body && body.card && body.card.战斗模组)
+          if (body && body.card && globalThis.跑团判据) {
+            const 互斥结果 = globalThis.跑团判据.校验互斥(body.card)
+            if (!互斥结果.ok) throw new Error(互斥结果.错)
+          }
           if (body?.card && typeof body.card === 'object') {
             Object.assign(body.card, 验证回复偏好(body.card))
             if (body.card.战斗模组?.修仙学招 != null) {
@@ -17593,6 +17667,17 @@ if (body && body.commit) {
                 try { 补.战斗模组 = 卡schema迁移(got.战斗模组, '战斗模组') || 补.战斗模组 } catch (e) {}
                 if (来源作者开场 && typeof 来源作者开场 === 'object' && !Array.isArray(来源作者开场)) {
                   补.战斗模组 = { ...(补.战斗模组 || {}), [战斗模组作者开场键]: 来源作者开场 }
+                }
+              }
+              /* 跑团模组：同一套规矩（只在空工程里落，不覆盖作者手上这份，且防与战斗模组冲突双开）。 */
+              if (got.跑团模组 && typeof got.跑团模组 === 'object' && !现卡.跑团模组) {
+                补.跑团模组 = got.跑团模组
+                try { 补.跑团模组 = 卡schema迁移(got.跑团模组, '跑团模组') || 补.跑团模组 } catch (e) {}
+                if (globalThis.跑团判据 && typeof globalThis.跑团判据.校验互斥 === 'function') {
+                  const 互斥检 = globalThis.跑团判据.校验互斥({ ...现卡, ...补 })
+                  if (!互斥检.ok && 补.跑团模组) {
+                    补.跑团模组 = { ...补.跑团模组, 启用: false }
+                  }
                 }
               }
               /* T29 纯普通作者目录：导入的原生卡若带顶层 剧情事件 / 物品绑定 / 队伍，
@@ -19538,6 +19623,9 @@ async function 助手兼容模型目录(cfg) {
                     if (JSON.stringify(edited.战斗模组) !== JSON.stringify(original.战斗模组)) {
                       throw new Error('战斗配置已变更，需要完整工作台重新编译前端后才能交付')
                     }
+                    if (JSON.stringify(edited.跑团模组) !== JSON.stringify(original.跑团模组)) {
+                      throw new Error('跑团配置已变更，需要完整工作台重新编译前端后才能交付')
+                    }
                     // 复用正式导出的版本化设定库、开场和变量绑定，媒体与原生前端沿用原包。
                     const card = { ...original, character: { ...original.character, name: edited.character.name,
                       description: edited.character.description }, character_openings: edited.character_openings,
@@ -20440,7 +20528,7 @@ async function 助手兼容模型目录(cfg) {
           const 普通剧情 = 当前卡型() === 'normal' && !!(作者快照.剧情 || 作者快照.事件信号图)
           const 战斗Galgame = 作者快照.卡型 === 'galgame' && !!有战斗模组(卡)
           const 保留自选 = 战斗Galgame && !!卡.frontends?.projects?.length && 卡.frontends?.selectedProjectId !== 完整卡生成前端ID
-          const 完整卡前端 = 普通剧情 || (战斗Galgame && !保留自选)
+          const 完整卡前端 = 普通剧情 || 有跑团模组(卡) || (战斗Galgame && !保留自选)
           /* ---------- ① 前端 ZIP：先按当前工程现编 ---------- */
           const 编的 = await 现编前端(布局入, 卡, 作者快照)
           核对导出工程(导出快照)
@@ -21141,6 +21229,8 @@ async function 助手兼容模型目录(cfg) {
              但同一个接口还给别的调用方用。） */
           aliases: body.aliases || [],
           digest: body.digest || '',
+          hint: body.hint || '',
+          hintUse: body.hintUse !== false,
           body: body.body || '',
           scene_anchor: body.scene_anchor || { locations: [], carriers: [] },
           links: body.links || [], vars: body.vars || [],
@@ -23609,6 +23699,15 @@ async function 助手兼容模型目录(cfg) {
         if (typeof 来源工程 !== 'string' || typeof 来源库 !== 'string') {
           return json(res, 409, { ok: false, code: 'PROJECT_CHANGED',
             error: '请带上打开表单时的工程与库，确认没有切换后重试' })
+        }
+        const 现卡组合 = readJson(CARDJSON, null)
+        if (有跑团模组(现卡组合) && body && body.作品配置) {
+          const 切卡型 = String(body.作品配置.呈现 || body.作品配置.卡型 || body.作品配置.cardType || 'normal').trim()
+          const 切玩法 = String(body.作品配置.玩法 || body.作品配置.gameplay || '').trim()
+          const 开战 = (切玩法 && !['none', 'plain', 'off', '无', '普通'].includes(切玩法)) || !!body.作品配置.战斗包
+          if (切卡型 !== 'normal' || 开战) {
+            return json(res, 409, { ok: false, error: '当前作品已启用「跑团板块」，与战斗模组/Galgame卡型互斥；请先在「🎲 跑团板块」关闭跑团后再切换作品组合。' })
+          }
         }
         const 结果 = 切换响应({
           项目根: PROJECT,

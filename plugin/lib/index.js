@@ -2616,7 +2616,7 @@ export function apply(ctx) {
     log('[界面] 注册注入行 · webserver/index-inject')
     let 触发过 = 0
     /* **纯 ASCII。** 改这一行的时候注意别把中文写进去。 */
-    const 引导 = '(function(){var n=0;function go(){try{'
+    const 引导 = '(function(){if(typeof URL==="function"&&typeof URL.canParse!=="function"){URL.canParse=function(u,b){try{new URL(u,b);return true}catch(e){return false}}}var n=0;function go(){try{'
       + 'var d=document.body||document.head||document.documentElement;'
       + 'if(!d){if(n++<40)setTimeout(go,250);return}'
       /* **官方客户端插件已经在挂按钮了，我就不掺和**（免得出现两个按钮）。

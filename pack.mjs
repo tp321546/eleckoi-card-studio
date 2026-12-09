@@ -89,7 +89,7 @@ for (const f of 服务器模块) {
 for (const f of ['傻瓜教程.md', 'AI制卡说明书.md', '制卡避坑.md',
   '制卡问题详录.md', '给下一个AI.md', '给ElecKoi开发者的反馈.md',
    'galgame一句话制卡·AI作业手册.md', 'galgame面板制作教程.md',
-   '制卡说明书.md', '分卡型制卡流程.md', '前端美化制作流程.md', '战斗模组分步制作流程.md',
+   '制卡说明书.md', '分卡型制卡流程.md', '前端美化制作流程.md', '战斗模组分步制作流程.md', '跑团模组制作指南.md',
    '剧情变量分类与演出对照.md', '剧情交付、同行与程序演出.md', '开放世界制卡流程.md',
    '世界构筑与多AI协作制卡流程.md',
    'skills/eleckoi-world-architect/SKILL.md',

@@ -1,6 +1,6 @@
 # AI 制卡说明书 · ElecKoi 卡制作器（AI 专用）
 
-> **⚡ 一眼速查 · 插件 0% 参与游玩、默认 WebP/MP3 轻量化出图、防烧额度精简一键制卡、双层零重复诊断与 36 声型双锚点/85-Token 演法（v2.01.00325 · PC & 手机通用）**
+> **⚡ 一眼速查 · 插件 0% 参与游玩、独立 TRPG 跑团板块（自动判定/双端运行）、默认 WebP/MP3 轻量化出图、防烧额度精简一键制卡、双层零重复诊断与 36 声型双锚点/85-Token 演法（v2.01.00326 · PC & 手机通用）**
 > - **页面入口**：`http://127.0.0.1:7317/?mobile=1`（PC 完整工作台顶栏常驻 **`✨ 一键制卡 / 诊断改卡`** 按钮，手机端默认直入；长篇 1万～6万字原文走桌面「故事制卡」全量分批流水线）。
 > - **默认制图与音频格式规范（强制）**：所有制卡配图默认一代出图存高质量 **WebP**（场景/CG `q=85`、透明立绘 RGBA `q=85~88` 完整保留透明底，体积比 PNG 小 85%~90% 且肉眼几乎无损），BGM/环境音一律 **128 kbps MP3** 禁裸 WAV；**3 条例外红线**：① 角色卡封面（`portrait`）与玩家卡 `.png` 载体本身保持真 PNG；② 像素风/1px 图标用无损 WebP 或 PNG；③ 严禁反复二次重压有损 WebP。
 > - **插件 0% 参与游玩红线（强制）**：制卡器插件仅负责制卡与改卡工作台，**默认不挂任何游玩期钩子或语音桥接路由**；成品卡前端 100% 脱离插件独立运行（12 引擎全直连 + 打包自动按本卡角色精简内嵌 `assets/voice_pack.json` 供离线双语试听与 Fish 直连克隆 + 配套独立免插件 `Qwen3-TTS 8088 v1.8.2` 与防 QuickEdit 冻结启动器）。
@@ -8,7 +8,7 @@
 > - **无损双层零重复诊断与对话改卡（绝不覆盖原卡）**：`GET /api/mobile/characters` → `POST /load` → `POST /diagnose`（先毫秒级跑完 **0-Token 全量硬检**：40 原子契约/`A27~A33`/`B47` WAV/违常识雪景/36 声型年龄错配/演法胖瘦/Token 预算 → 再由 **1 位同级深度诊断官**专查剧情/OOC/AI 味/节奏，不复述已知硬伤）→ `POST /chat-edit` → `POST /undo` → `POST /import-new`。
 > - **按体量最优 Agent 数（文学与架构严守同级 `Model: "inherit"`）**：轻快单线=2 步；标准 Gal=2 专职+1 终审；标准战斗=3 专职+1 终审；长篇开放世界=1 主控+2~4 路同级并行+1 数值+终审；已有卡诊断=0-Token 硬检+1 诊断官+定点改卡。
 > - **DSH 原生模型与真实思考等级**：`GET /api/mobile/models` · `POST /api/mobile/models/select`。
-> - **创世技能书与全部流程**：`GET /api/ai/workflow-guide?format=md`（`?doc=SKILL.md` / `?doc=galgame-skill` / `?doc=pokemon-skill` / `?doc=living-narrative` / `?doc=世界构筑与多AI协作制卡流程.md` / `?doc=分卡型制卡流程.md` / `?doc=开放世界制卡流程.md`）。
+> - **创世技能书与全部流程**：`GET /api/ai/workflow-guide?format=md`（`?doc=SKILL.md` / `?doc=trpg-guide` / `?doc=pokemon-skill` / `?doc=galgame-skill` / `?doc=living-narrative` / `?doc=世界构筑与多AI协作制卡流程.md` / `?doc=分卡型制卡流程.md` / `?doc=开放世界制卡流程.md`）。制作跑团（TRPG）卡请在桌面/网页完整工作台启用「🎲 跑团板块」并读取 `?doc=trpg-guide`（内置 CoC 7e / D&D 5e / 规则怪谈 / PbtA 四套开箱即用框架，并支持 Layer 2 增量表/AI JSON 补丁与 Layer 3 零代码规则积木定制）。
 
 > 作者：**tp321546**（GitHub · 与 LICENSE / README 署名一致）
 > 你（AI）要用这本说明把「一段故事 / 一张旧卡」变成一张符合 ElecKoi 契约的卡。

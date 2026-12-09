@@ -45,6 +45,8 @@ import { 页面资源路径 } from './工作室导出资源.mjs';
 import { 规范作品标识, 作品标识自卡, 作品标识入卡, 确保工程作品标识 } from '../lib-work-identity.mjs';
 import { 装效果环境, 从路径, 默认效果库路径 } from './效果库导出.mjs';
 import { 投影玩家战斗模组, 投影玩家战斗规则包 } from '../lib-player-png-projection.mjs';
+import '../prototype/跑团判据.js';
+import '../prototype/跑团内核.js';
 
 const 根 = dirname(dirname(fileURLToPath(import.meta.url)));
 const 源 = join(根, 'frontend/总页/index.html');
@@ -778,6 +780,8 @@ function 说明文(解析) {
    ============================================================ */
 export function 编总页(选项) {
   const o = 选项 || {};
+  const 跑团 = !!(globalThis.跑团判据 && globalThis.跑团判据.有跑团模组(o.卡)) && o.跑团模式 !== false;
+  if (跑团 && 有战斗包(o.卡)) throw 编不出('跑团模组与战斗模组互斥，请先关闭其中一项');
   if (o.自动开战 === true && o.卡?.战斗模组?.启用 === false) throw 编不出('战斗模组已关闭，不能导出可建场的战斗前端；请先在作者配置中明确启用');
   if (有战斗包(o.卡) && o.自动开战 !== true) throw 编不出('旧总页战斗入口已停用；含战斗模组请使用实际战斗页的正式战斗前端（自动开战:true），由完整AI信号进入战斗');
   const 出 = o.出目录 ? resolve(o.出目录) : 默认出;
@@ -798,7 +802,7 @@ export function 编总页(选项) {
     校验原生声明(o.卡, 普通剧情图);
   }
   const 普通剧情凭据 = 普通剧情图 ? 普通剧情凭据身份(o.卡) : null;
-  if (o.卡 && !有战斗包(o.卡) && !普通剧情图 && !o.普通状态栏 && !o.媒体?.附件规则?.length && !o.普通消息流) {
+  if (o.卡 && !跑团 && !有战斗包(o.卡) && !普通剧情图 && !o.普通状态栏 && !o.媒体?.附件规则?.length && !o.普通消息流) {
     throw 编不出('这张卡没有战斗模组（没有战斗模组的卡应该走 galgame 页面，不该出总页）');
   }
 
@@ -832,11 +836,31 @@ export function 编总页(选项) {
      只换中间那七个字的话，拼进来的函数会落在外层 `/* … *\/` 注释里 ——
      而函数自己的 JSDoc 里有 `*\/`，注释会提前闭合，页面直接语法错
      （2026-10-26 踩过：`总页` 一打开就白屏，Node 报 `Unexpected token ';'`）。 */
+  const 跑团标 = '<script>/* __跑团注入__ */</script>';
+  let 跑团标签串 = '';
+  const 跑团资源 = [];
+  if (跑团) {
+    const 跑团配置 = o.卡.跑团模组;
+    const 门禁 = globalThis.跑团内核.校验全部(跑团配置, Array.isArray(o.条目们) ? o.条目们 : []);
+    if (!门禁.ok) {
+      throw 编不出('跑团门禁未通过：' + 门禁.issues.filter(x => x.level === 'red').map(x => x.msg).join('；'));
+    }
+    const 归一包 = globalThis.跑团内核.规范化别名(跑团配置).pack;
+    const 跑团运行路 = join(根, 'prototype/data/跑团运行时.js');
+    const 跑团页路 = join(根, 'frontend/总页/跑团页.js');
+    if (!fs.existsSync(跑团运行路)) throw 编不出('缺少跑团运行时产物 prototype/data/跑团运行时.js（请先运行 node tools/生成TRPG运行时.mjs）');
+    if (!fs.existsSync(跑团页路)) throw 编不出('缺少跑团前端控制器 frontend/总页/跑团页.js');
+    跑团资源.push({ 名: 'trpg-runtime.js', 据: fs.readFileSync(跑团运行路) });
+    跑团资源.push({ 名: 'trpg-ui.js', 据: fs.readFileSync(跑团页路) });
+    跑团标签串 = '<script>window.__TRPG_PACK = ' + 安全JSON(归一包).replace(/asset:\/\//gi, 'asset:\\u002f\\u002f') + ';</script>\n' +
+      '<script src="trpg-runtime.js"></script>\n<script src="trpg-ui.js"></script>';
+  }
   let 页文 = 源文
     .replace('__运行时__', () => 运行逃)
     .replace(内联标, () => 内联)
     .replace(包标, () => 注入)
     .replace(剧情标, () => 剧情源)
+    .replace(跑团标, () => 跑团标签串)
     .replace(协议显示标, () => '<script>' + 协议显示源 + '</script>');
   // 正式导出复用消息、首发和自动开战页面；总页手动试打可以独立使用。
   if (o.自动开战) {
@@ -887,7 +911,7 @@ export function 编总页(选项) {
     ? 媒体.节点背景 : {};
   const 普通状态栏 = 解析?.id === 'pokemon' ? null : o.普通状态栏;
   const 普通消息流 = 解析?.id !== 'pokemon' && (o.普通消息流 || 普通状态栏 || 普通剧情图);
-  const 媒体资源 = [];
+  const 媒体资源 = [...跑团资源];
   const 场景音表 = 普通消息流 && 普通状态栏?.音频 !== false
     ? Object.fromEntries(Object.entries(媒体.表).filter(([,条]) => ['BGM', '环境音'].includes(条.类别))) : {};
   const 场景音码 = Object.keys(场景音表);
@@ -1114,7 +1138,8 @@ function 命令行() {
       const 工程目录 = basename(卡目录) === 'vault' ? dirname(卡目录) : 卡目录;
       效果库路径 = 默认效果库路径(根, 工程目录);
     }
-    const 果 = 编总页({ 卡, 作品标识, 出目录, 效果库路径 });
+    let 条目们 = Array.isArray(卡 && 卡.entries) ? 卡.entries : (Array.isArray(卡 && 卡.setting_library && 卡.setting_library.entries) ? 卡.setting_library.entries : []);
+    const 果 = 编总页({ 卡, 条目们, 作品标识, 出目录, 效果库路径 });
     console.log('✓ 写了 ' + join(果.出目录, '前端包.zip') + '（' + (果.包.length / 1024).toFixed(1) + ' KB）');
     console.log('✓ 页面 ' + (果.页.length / 1024).toFixed(1) + ' KB（源 ' + (果.大小.源 / 1024).toFixed(1) +
       ' KB + 运行时 ' + (果.大小.运行时 / 1024).toFixed(1) + ' KB + 内联函数 ' +

@@ -11,7 +11,7 @@ var 制作流程 = (function () {
   }
   登记('project', 'create');
   登记('author', 'setting');
-  登记('vars code regex scripts battle daily world', 'rules');
+  登记('vars code regex scripts battle trpg daily world', 'rules');
   登记('openings story timeline', 'story');
   登记('apps tplmake', 'appearance');
   登记('preview eleckoi', 'delivery');

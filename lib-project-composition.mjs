@@ -135,7 +135,10 @@ function formatEntry(row) {
     (/^initial-format-\d+$/.test(row.entry.id) || formats.has(row.entry.title))
 }
 
+const TRPG_PROTECTED_VARS = new Set(['契约_动作', '契约_档', '契约_必写', '契约_禁写', '契约_场景', '契约_现状', '_trpg_ckpt'])
+
 function gameplayVariable(row, baselineIds) {
+  if (/^trpg-var-/.test(String(row.id || '')) || TRPG_PROTECTED_VARS.has(String(row.title || '').trim())) return false
   return baselineIds.has(row.id) || /^initial-var-\d+$/.test(row.id) ||
     String(row.updateRule || '').startsWith('由程序维护。AI 不得调用 eleckoi_apply_variable_patch')
 }

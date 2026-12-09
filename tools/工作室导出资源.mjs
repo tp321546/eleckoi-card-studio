@@ -71,9 +71,11 @@ const 总页件 = [
   ['frontend/总页/节点视频.js', 'frontend/总页/节点视频.js'],
   ['frontend/总页/玩家存档.js', 'frontend/总页/玩家存档.js'],
   ['frontend/总页/玩家开局.js', 'frontend/总页/玩家开局.js'],
+  ['frontend/总页/跑团页.js', 'frontend/总页/跑团页.js'],
   ['tools/出总页.mjs', 'tools/出总页.mjs'],
   ['tools/出战斗前端.mjs', 'tools/出战斗前端.mjs'],
   ['tools/前端包资源拆分.mjs', 'tools/前端包资源拆分.mjs'],
+  ['tools/生成TRPG运行时.mjs', 'tools/生成TRPG运行时.mjs'],
   /* 普通剧情配置静态导入及作者公开样本保留真源相对路径；galgame镜像不能替代这些路径。 */
   ['tools/普通剧情配置.mjs', 'tools/普通剧情配置.mjs'],
   ['galgame前端项目/tools/图适配.mjs', 'galgame前端项目/tools/图适配.mjs'],

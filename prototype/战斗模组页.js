@@ -8680,6 +8680,9 @@
     h.push('<!--bp-nav-slot-->');
 
     /* —— 页头 —— */
+    if (typeof 跑团判据 !== 'undefined' && 跑团判据 && typeof 跑团判据.有跑团模组 === 'function' && 跑团判据.有跑团模组(根.CARDINFO)) {
+      h.push('<div class="trpg-banner bad">⚠ 当前作品已启用「🎲 跑团板块」，与「⚔ 战斗模组」严格互斥；若要改用战斗模组，请先在跑团板块中关闭。</div>');
+    }
     h.push('<div class="bp-head" style="position:relative">' +
       '<div><h1 class="bp-title">战斗模组</h1>' +
       '<p class="bp-sub">这一页管「这一张卡怎么打」：用哪个战斗包、哪些数值能改、本卡的队伍与对手。' +

@@ -42,6 +42,7 @@ if (HERE.includes('plugin') && HERE.includes('工作室')) {
 /* --force：**明确**说「就用 plugin 那份盖掉根目录那份」。 */
 // Regenerate before version stamping and copying. --check must never repair files.
 execFileSync(process.execPath,[join(HERE,'tools','生成战斗运行时.mjs'),...(CHECK?['--check']:[])],{cwd:HERE,stdio:'inherit',windowsHide:true})
+execFileSync(process.execPath,[join(HERE,'tools','生成TRPG运行时.mjs'),...(CHECK?['--check']:[])],{cwd:HERE,stdio:'inherit',windowsHide:true})
 const FORCE = process.argv.includes('--force')
 let 坏 = false
 const 被拦 = []   /* 因为根目录那份更新而没敢覆盖的文档 */
@@ -104,7 +105,7 @@ if (CHECK) {
    **漏在清单外 = 迟早对不上**，所以补进来。
    ============================================================ */
 const 公开作者流程 = [
-  '分卡型制卡流程.md', '前端美化制作流程.md', '战斗模组分步制作流程.md',
+  '分卡型制卡流程.md', '前端美化制作流程.md', '战斗模组分步制作流程.md', '跑团模组制作指南.md',
   '剧情变量分类与演出对照.md', '剧情交付、同行与程序演出.md', '开放世界制卡流程.md',
   '世界构筑与多AI协作制卡流程.md',
 ]
@@ -130,6 +131,7 @@ for (const f of ['AI制卡说明书.md', '制卡说明书.md', 'AGENTS.md', '制
   'skills/eleckoi-world-architect/SKILL.md',
   'skills/pokemon-card-architect/SKILL.md',
   'skills/galgame-anime-architect/SKILL.md',
+  'skills/trpg-card-architect/SKILL.md',
   'skills/galgame-anime-architect/references/anime-character-archetypes.md',
   'skills/galgame-anime-architect/references/anime-galgame-patterns.md',
   'skills/living-character-narrative/SKILL.md',

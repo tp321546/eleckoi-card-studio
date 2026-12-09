@@ -53,7 +53,7 @@
     guide: '新手教程', make: '一键制卡', author: '制卡', story: '思维导图',
     apps: '美化', preview: '卡片展示', openings: '开场白', eleckoi: '设定库',
     vars: '变量', code: '动态条目', regex: '正则', timeline: '时间线',
-    notes: '制作记录', appearance: '外观', media: '素材'
+    notes: '制作记录', appearance: '外观', media: '素材', trpg: '跑团板块'
   };
 
   var 表 = {};          /* 页名 → { 页, 话, 应用, 时间 }（同一页重复记 = 覆盖） */

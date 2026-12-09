@@ -409,6 +409,7 @@
   }
 
   async function 等待(api, 图, 门禁, 内容壳) {
+    if (typeof window !== 'undefined' && window.__TRPG_ACTIVE) return;
     const 表单 = 取('-form');
     if (!表单 || !api?.context?.current || !api.variables?.getState || (!api.messages?.getPage && !api.messages?.list)) return;
     const ctx = await api.context.current(), 号 = 身份(ctx);

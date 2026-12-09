@@ -186,6 +186,34 @@
       },
       旧键: { 战斗包: '包' }
     },
+    '跑团模组': {
+      版本: 1, 版本键: '版本', 说明: 'card.json 的根键：独立跑团（TRPG）配置，与战斗模组严格互斥',
+      字段: {
+        启用: { 类型: 'boolean', 默认: false, 说明: '明确启用时才激活跑团前端与跑团变量契约' },
+        版本: { 类型: 'number', 默认: 1 },
+        格式: { 类型: 'string', 默认: 'eleckoi.trpg-pack', 固定: 'eleckoi.trpg-pack' },
+        框架: { 类型: 'string', 默认: 'coc7e', 说明: '基础框架 id：coc7e / dnd5e / bitd_horror / pbta_mystery / custom' },
+        名称: { 类型: 'string', 默认: '' },
+        简介: { 类型: 'string', 默认: '' },
+        开场白: { 类型: 'string', 可省: true },
+        规则: { 类型: 'object', 默认: {} },
+        建角: { 类型: 'object', 默认: {} },
+        属性: { 类型: 'array', 默认: [] },
+        派生: { 类型: 'array', 默认: [] },
+        资源: { 类型: 'array', 默认: [] },
+        技能: { 类型: 'array', 默认: [] },
+        道具: { 类型: 'array', 默认: [] },
+        标签: { 类型: 'array', 默认: [] },
+        线索: { 类型: 'array', 默认: [] },
+        威胁: { 类型: 'array', 默认: [] },
+        时钟: { 类型: 'array', 默认: [] },
+        牌堆: { 类型: 'array', 默认: [] },
+        场景: { 类型: 'array', 默认: [] },
+        主题: { 类型: 'string', 默认: '', 说明: '前端视觉题材皮肤：lovecraft_dossier / arcane_parchment / noir_transit / mystery_salon；留空按框架自动匹配' },
+        自由度: { 类型: 'object', 默认: {}, 说明: '玩家交互自由度：{ hintMode: "fold"|"hide"|"show", allowFreeMove: true }' },
+        人物: { 类型: 'array', 默认: [], 说明: '零剧透公开在场人物档案：[{ id, name, role, aliases, public_appearance, voice_and_manner, known_gossip }]' }
+      }
+    },
     '媒体': {
       版本: 1, 版本键: 'version', 说明: 'vault/media/manifest.json：{format, version, 条目:[{code,名称,类别,用途,文件,关联,适用}], 序号, 更新时间}',
       字段: {

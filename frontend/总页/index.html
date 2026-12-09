@@ -74,6 +74,8 @@
   /* ③ 面板槽：只有一块。战斗盘和选项**永不并存**，所以共用同一高度 */
   #slot{flex:0 0 auto;max-height:clamp(44px,calc(33.333dvh - 156px),20dvh);overflow-y:auto}
   #slot[data-open="1"]{max-height:50dvh}
+  #slot[data-trpg="1"]{max-height:clamp(112px,34dvh,260px)}
+  #slot[data-trpg="1"][data-open="1"]{max-height:52dvh}
   #msgs{min-height:66.667dvh}
   .unit-detail{font-size:13px;overflow-wrap:anywhere}
   .unit-detail summary{cursor:pointer;min-height:32px}
@@ -1072,6 +1074,7 @@ body:has(#player-profile-form.xc-mode:not([hidden])) {
      ============================================================ -->
 <script>/* __战斗包__ */</script>
 <script>/* __普通剧情桥__ */</script>
+<script>/* __跑团注入__ */</script>
 
 <script data-eleckoi-template-scope="普通总页">
 /* ============================================================
@@ -1245,7 +1248,8 @@ body:has(#player-profile-form.xc-mode:not([hidden])) {
     var 文2 = (x.content != null) ? x.content : (x.text != null ? x.text : x.正文);
     if (文2 && typeof 文2 === 'object') 文2 = 文2.text != null ? 文2.text : (文2.body != null ? 文2.body : 文2.content);
     return { id: 文(x.id != null ? x.id : x.messageId), 角: 角, 文: 文(文2), 状态: 文(x.status), 会话: 文(x.conversationId),
-      发言: 文(x.speakerName), 快照: x.variableState, 附件: !!(x.attachments && x.attachments.length) };
+      发言: 文(x.speakerName), 快照: x.variableState, 附件: !!(x.attachments && x.attachments.length),
+      selectedOpeningId: 文(x.selectedOpeningId) };
   }
   async function 取消息() {
     if (!api || !api.messages) throw new Error('消息接口未连接');
@@ -1273,6 +1277,9 @@ body:has(#player-profile-form.xc-mode:not([hidden])) {
     if (!m || !m.文) return '';
     var 类 = /assistant|ai|bot|model/i.test(m.角) ? 'ai' : (/user|player|me/i.test(m.角) ? 'me' : 'sys');
     var 正文 = 类 === 'ai' ? window.输出协议.剥声明(m.文).replace(new RegExp(window.输出协议.抹除正则(), 'g'), '').trim() : m.文;
+    if (类 === 'ai' && window.__TRPG_ACTIVE && window.跑团前端) {
+      正文 = window.跑团前端.剥协议(正文);
+    }
     if (类 === 'ai' && window.卡回复偏好) {
       正文 = m.状态 === 'complete'
         ? window.卡回复偏好.过滤玩家代言(正文, m.快照?.玩家代言档位)
@@ -1504,8 +1511,14 @@ body:has(#player-profile-form.xc-mode:not([hidden])) {
     if (开局资料门禁) return false;
     t = 文(t).trim();
     var 图票 = (票 && 票.options && Array.isArray(票.options.attachments) && 票.options.attachments.length) ? 票 : null;
-    if (!t && !图票) return false;
+    var 跑团待发 = !已仲裁 && !接续会话 && !图票 && window.__TRPG_ACTIVE && window.跑团前端 && typeof window.跑团前端.有待发 === 'function' && window.跑团前端.有待发();
+    if (!t && !图票 && !跑团待发) return false;
     if (!已仲裁 && !接续会话 && (普通发忙 || 最新消息?.状态 === 'streaming' || 剧情状态()?.宿主?.生成?.active === true)) return false;
+    if (!已仲裁 && !接续会话 && !图票 && window.__TRPG_ACTIVE && window.跑团前端) {
+      var trpgRet = window.跑团前端.发(t);
+      if (trpgRet !== false && 框 && 框.value.trim() === t) 框.value = '';
+      return trpgRet;
+    }
     /* 玩家提交先取序号；等待宿主期间，较晚提交优先，较早提交不得再覆盖其草稿。 */
     var 新意图序号 = 接续会话 == null
       ? (globalThis.__剧情发送意图序号 = (globalThis.__剧情发送意图序号 || 0) + 1)
@@ -1638,7 +1651,7 @@ body:has(#player-profile-form.xc-mode:not([hidden])) {
         本次发送.已请求 = true;
         var 原始 = 图票 ? api.chat.send(实发, 图票.options) : api.chat.send(实发);
         挂普通原始回执(本次发送, 原始, 'chat');
-        r = await 限时(原始, 20000);
+        r = await 限时(原始, window.__TRPG_ACTIVE ? 90000 : 20000);
         if (页.普通发送本次 !== 本次发送) return false;
         if (r && r.accepted === false) { 明确拒绝=true; return false; }
         if (!r || r.accepted !== true || typeof r.conversationId !== 'string' || !r.conversationId.trim() || typeof r.runId !== 'string' || !r.runId.trim() || typeof r.messageId !== 'string') throw new Error('发送回执不完整，需核对消息');
@@ -1648,7 +1661,7 @@ body:has(#player-profile-form.xc-mode:not([hidden])) {
         if (页.普通发送本次 !== 本次发送) return false;
         已请求=true;
         本次发送.已请求 = true;
-        r = await 限时(挂普通原始回执(本次发送, api.input.send(), 'input'), 20000);
+        r = await 限时(挂普通原始回执(本次发送, api.input.send(), 'input'), window.__TRPG_ACTIVE ? 90000 : 20000);
         if (页.普通发送本次 !== 本次发送) return false;
         if (!r || r.submitted !== true) return false;
       } else { var 未发 = new Error('没有正式发送接口'); 未发.未发送 = true; throw 未发; }
@@ -1729,8 +1742,12 @@ body:has(#player-profile-form.xc-mode:not([hidden])) {
     var 原 = 框.value, t = 文(原).trim();
     var 附件 = 普通附件;
     /* 普通发忙不拦截点击：发() 会作废旧页面事务并保留最新意图。
-       战斗中不挂附件；普通文字仍按原路径交给 发()（它会分流到战斗输入）。 */
-    if (!附件 || 页.战斗) { if (t) 发(t); return; }
+       战斗中不挂附件；跑团无图片附件时直接走普通文字发送；否则走原附件准备链路。 */
+    if (!附件 || 页.战斗 || (window.__TRPG_ACTIVE && (!附件.列表 || !附件.列表().length))) {
+      var 有待 = window.__TRPG_ACTIVE && window.跑团前端 && typeof window.跑团前端.有待发 === 'function' && window.跑团前端.有待发();
+      if (t || 有待) 发(t);
+      return;
+    }
     if (!t && !附件.列表().length) return;
     附件.准备().then(function (票) {
       /* 准备期间输入被改过：这次不抢，附件保留，等玩家再点发送。 */
@@ -1871,7 +1888,7 @@ body:has(#player-profile-form.xc-mode:not([hidden])) {
       见.add(键);
       return true;
     });
-    if (条.length === 3) 页.选项 = 条;
+    if (window.__TRPG_ACTIVE ? (条.length >= 1 && 条.length <= 4) : (条.length === 3)) 页.选项 = 条;
   }
 
   /* ============================================================
@@ -1943,6 +1960,9 @@ body:has(#player-profile-form.xc-mode:not([hidden])) {
      **只给门禁用**，玩家路径永远不会调它。 */
   if (typeof window !== 'undefined') {
     window.__入队测试 = function (列) { 消息们 = 列 || []; 扫入队(); return 队伍名们(); };
+    window.__TRPG_HOST_BUSY = function () {
+      return !!(普通发忙 || (最新消息 && 最新消息.状态 === 'streaming') || (剧情状态() && 剧情状态().宿主 && 剧情状态().宿主.生成 && 剧情状态().宿主.生成.active === true));
+    };
   }
 
   function 状态() {
@@ -1957,6 +1977,36 @@ body:has(#player-profile-form.xc-mode:not([hidden])) {
   }
 
   function 刷槽() {
+    if (window.__TRPG_ACTIVE && window.跑团前端) {
+      var th = window.跑团前端.槽HTML();
+      var 锁 = 行动候选锁定();
+      var hintMode = (typeof window.跑团前端.灵感模式 === 'function') ? window.跑团前端.灵感模式() : 'fold';
+      if (!锁 && 页.选项 && 页.选项.length && hintMode !== 'hide') {
+        var optsHtml = '<div class="panel' + (hintMode === 'show' ? ' trpg-hints-open' : '') + '">' + 页.选项.map(function (t, i) {
+          return '<button type="button" data-opt="' + (i + 1) + '">' + 安(t) + '</button>';
+        }).join('') + '</div>';
+        if (hintMode === 'show') th += optsHtml;
+        else th += '<details class="trpg-hints-fold"><summary>💡 行动灵感（可选参考 · 随时可直接打字自由行动）</summary>' + optsHtml + '</details>';
+      }
+      槽.setAttribute('data-trpg', '1');
+      var trpgSt = typeof window.跑团前端.状态 === 'function' ? window.跑团前端.状态() : null;
+      槽.setAttribute('data-open', (trpgSt && (trpgSt.pendingIntervention || trpgSt.pendingFollowups || trpgSt.pendingPrecheck)) ? '1' : '0');
+      if (th !== 槽.__trpgHtml) {
+        var itemsOpen = !!(槽.querySelector && 槽.querySelector('.trpg-items-fold')?.open);
+        var hintsOpen = !!(槽.querySelector && 槽.querySelector('.trpg-hints-fold')?.open);
+        槽.innerHTML = th;
+        槽.__trpgHtml = th;
+        if (itemsOpen) {
+          var foldEl = 槽.querySelector && 槽.querySelector('.trpg-items-fold');
+          if (foldEl) foldEl.open = true;
+        }
+        if (hintsOpen) {
+          var hFoldEl = 槽.querySelector && 槽.querySelector('.trpg-hints-fold');
+          if (hFoldEl) hFoldEl.open = true;
+        }
+      }
+      return;
+    }
     var 种 = 状态(), h = '';
     if (剧情图 || 种 === 'choice') {
       var 剧情 = 剧情状态(), 锁 = 行动候选锁定();
@@ -2529,6 +2579,11 @@ body:has(#player-profile-form.xc-mode:not([hidden])) {
   }
 
   function 同步态() {
+    if (window.__TRPG_ACTIVE && window.跑团前端) {
+      抓选项();
+      window.跑团前端.同步(消息们, api, 发, 刷槽).then(function () { 刷槽(); }).catch(function () {});
+      return;
+    }
     if (剧情图) {
       抓选项(); 初始化剧情桥(); 刷槽();
       剧情桥.刷新().then(function () {
@@ -2574,6 +2629,7 @@ body:has(#player-profile-form.xc-mode:not([hidden])) {
   槽.addEventListener('click', function (e) {
     var t = e.target;
     if (!t || !t.closest) return;
+    if (window.__TRPG_ACTIVE && window.跑团前端 && window.跑团前端.点槽(t)) return;
     var 路线钮 = t.closest('[data-story-route]');
     if (路线钮) {
       if (!非宝可梦 || 开局资料门禁 || 行动候选锁定()) return;
@@ -2746,6 +2802,7 @@ body:has(#player-profile-form.xc-mode:not([hidden])) {
 
   /* ☰ = 开关状态面板（P2）。开了面板就先收起选项 —— 槽只有一块。 */
   document.getElementById('menu').addEventListener('click', function () {
+    if (window.__TRPG_ACTIVE && window.跑团前端) { window.跑团前端.开关抽屉(); return; }
     页.面板 = !页.面板;
     if (页.面板) 读变量().then(刷槽).catch(function () { 刷槽() });
     else 刷槽();

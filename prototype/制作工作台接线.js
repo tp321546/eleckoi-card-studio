@@ -3,7 +3,7 @@ var 制作工作台接线 = (function () {
   'use strict';
   var 导航 = null, 界面 = null;
   var 名称 = {
-    project: '作品配置', author: '人物与世界设定', battle: '战斗规则', daily: '日常与好感度',
+    project: '作品配置', author: '人物与世界设定', battle: '战斗规则', trpg: '🎲 跑团板块', daily: '日常与好感度',
     vars: '变量', code: '动态条目', regex: '正则', scripts: '脚本库', world: '自定义规则包',
     openings: '开场白', story: '剧情导图', timeline: '时间线',
     apps: '界面与素材', tplmake: '模板制作', preview: '作品预览', eleckoi: '设定库检查',
@@ -38,6 +38,9 @@ var 制作工作台接线 = (function () {
   function 默认编辑器(步骤) {
     if (步骤 !== 'rules') return 默认[步骤];
     var 模式 = 当前模式();
+    if (typeof 跑团判据 !== 'undefined' && 跑团判据 && typeof CARDINFO !== 'undefined' && 跑团判据.有跑团模组(CARDINFO)) {
+      return 'trpg';
+    }
     return 模式.玩法 !== 'none' ? 'battle' : (模式.呈现 === 'galgame' ? 'daily' : 'vars');
   }
   function 文本说明(html) {
@@ -461,6 +464,7 @@ var 制作工作台接线 = (function () {
   function 编辑器适用(id) {
     var 模式 = 当前模式();
     if (id === 'battle') return 模式.玩法 !== 'none';
+    if (id === 'trpg') return 模式.呈现 === 'normal';
     return true;
   }
   function 恢复编辑器(id) {
