@@ -221,7 +221,9 @@
       if (npc.assist_effects) 归效果(npc.assist_effects);
     });
     (p.结局 || []).forEach(function (ed) {
-      if (ed && ed.effects) 归效果(ed.effects);
+      if (!ed) return;
+      if (ed.type === 'victory') ed.type = 'triumph';
+      if (ed.effects) 归效果(ed.effects);
     });
     (p.道具 || []).forEach(function (it) {
       if (!it) return;
@@ -231,9 +233,16 @@
     (p.威胁 || []).forEach(function (th) {
       if (!th) return;
       if (th.resist_skill) th.resist_skill = 归(th.resist_skill, skillIdx, '威胁对抗技能');
+      if (th.weakness_tag) th.weakness_tag = 归(th.weakness_tag, tagIdx, '威胁弱点标签');
+      if (是数组(th.alt_skills)) th.alt_skills = th.alt_skills.map(function (s) { return 归(s, skillIdx, '威胁备选技能'); });
       (th.intents || []).forEach(function (it) { 归效果(it && it.effects); });
       if (th.on_defeat) 归效果(th.on_defeat);
     });
+    if (p.开场路线 && 是对象(p.开场路线)) {
+      Object.keys(p.开场路线).forEach(function (ok) {
+        if (p.开场路线[ok]) p.开场路线[ok] = 归(p.开场路线[ok], sceneIdx, '开场路线场景');
+      });
+    }
     (p.建角 && p.建角.presets || []).forEach(function (pr) {
       if (!pr) return;
       if (是数组(pr.init_items)) pr.init_items = pr.init_items.map(function (id) { return 归(id, itemIdx, '预设初始道具'); });
@@ -896,6 +905,18 @@
     return 'regular';
   }
 
+  function 掷对抗值(pack, hotzone, rng) {
+    var rules = (pack && pack.规则) || {};
+    var hz = hotzone || {};
+    if (hz.opp_total != null) return 数(hz.opp_total, 10);
+    var mode = 文(rules.dice_mode) || 'ndm_sum';
+    var count = Math.max(1, 整数(rules.count, 1));
+    var sides = Math.max(2, 整数(rules.sides, mode === 'd100_tier' ? 100 : 20));
+    var oppMod = 整数(hz.opp_mod, 0);
+    var r = 掷骰({ mode: mode === 'd100_tier' ? 'd100_tier' : 'ndm_sum', count: count, sides: sides, fudge: !!rules.fudge }, { flat_mod: oppMod, rng: rng });
+    return 数(r.total, 10);
+  }
+
   function 构造检定(state, pack, skillOrAttrId, hotzone, extraOpts) {
     var p = pack || {};
     var rules = p.规则 || {};
@@ -926,8 +947,9 @@
     var attrMod = (skDef && skDef.attr_mod_derived && derived[skDef.attr_mod_derived] != null) ? 数(derived[skDef.attr_mod_derived], 0) : 0;
     var tagMod = 收集标签修正(st, p, { skillId: skDef ? skDef.id : (dynSk ? dynSk.id : (attrId || rawKey)) });
     var mode = 文(rules.dice_mode) || 'ndm_sum';
+    var comp = 文(rules.comparator) || 'gte_dc';
     var diff = 规范难度(hotzone && hotzone.difficulty);
-    var cappedTagFlat = mode === 'd100_tier' ? 限(tagMod.flatMod, -20, 20) : (mode === 'band' ? 限(tagMod.flatMod, -2, 2) : 限(tagMod.flatMod, -5, 5));
+    var cappedTagFlat = mode === 'd100_tier' ? 限(tagMod.flatMod, -20, 20) : ((comp === 'band' || mode === 'pool_highest') ? 限(tagMod.flatMod, -2, 2) : 限(tagMod.flatMod, -5, 5));
 
     var spec = { mode: mode };
     var opts = {
@@ -956,10 +978,21 @@
       spec.hit_gte = 整数(rules.hit_gte, 5);
       spec.explode_gte = 整数(rules.explode_gte, 0);
       spec.limit = 整数(rules.limit, 0);
+      spec.glitch_rule = 文(rules.glitch_rule) || 'none';
+      spec.danger_dice = 整数(rules.danger_dice, 0);
+      if (rules.danger_crit_face != null) spec.danger_crit_face = 整数(rules.danger_crit_face, 10);
+      if (rules.danger_fail_face != null) spec.danger_fail_face = 整数(rules.danger_fail_face, 1);
       targetVal = hotzone && hotzone.dc != null ? 数(hotzone.dc, 1) : (diff === 'extreme' ? 3 : (diff === 'hard' ? 2 : 1));
+      spec.target_hits = Math.max(1, 整数(targetVal, 1));
     } else if (mode === 'vs_challenge_dice') {
-      spec.mod = ((skDef || dynSk) ? skVal : 0) + attrVal;
+      var vsBase = (skDef || dynSk) ? (skVal + attrMod + (skDef && !skDef.attr_mod_derived && attrId && skVal === 0 ? attrVal : 0)) : (attrDef ? attrVal : 0);
+      spec.mod = vsBase;
       targetVal = 1;
+    } else if (mode === 'usage_die') {
+      spec.chain = (是数组(rules.usage_chain) && rules.usage_chain.length) ? rules.usage_chain.slice() : ['d8', 'd6', 'd4'];
+      spec.current = spec.chain[0];
+      spec.degrade_lte = 整数(rules.degrade_lte, 2);
+      targetVal = 3;
     } else {
       spec.count = 整数(rules.count, 1);
       spec.sides = 整数(rules.sides, 20);
@@ -971,16 +1004,21 @@
       targetVal = hotzone && hotzone.dc != null ? 数(hotzone.dc, defaultDcByDiff) : defaultDcByDiff;
     }
 
+    var tSpec = {
+      target: targetVal,
+      difficulty: diff,
+      blind: !!(hotzone && hotzone.blind),
+      protect_fumble: !!(tagMod.protect_fumble || eo.protect_fumble),
+      shift_degree: 限(整数(tagMod.shift_degree, 0) + 整数(eo.shift_degree, 0), -1, 1)
+    };
+    if (comp === 'opposed') {
+      tSpec.oppTotal = eo.oppTotal != null ? 数(eo.oppTotal, targetVal) : (hotzone && hotzone.opp_total != null ? 数(hotzone.opp_total, targetVal) : targetVal);
+    }
+
     return {
       spec: spec,
       opts: opts,
-      targetSpec: {
-        target: targetVal,
-        difficulty: diff,
-        blind: !!(hotzone && hotzone.blind),
-        protect_fumble: !!(tagMod.protect_fumble || eo.protect_fumble),
-        shift_degree: 限(整数(tagMod.shift_degree, 0) + 整数(eo.shift_degree, 0), -1, 1)
-      },
+      targetSpec: tSpec,
       skillId: skDef ? skDef.id : (dynSk ? dynSk.id : (attrId || rawKey)),
       skillName: (skDef && skDef.name) || (dynSk && dynSk.name) || (attrDef && attrDef.name) || rawKey || '动作'
     };
@@ -1167,7 +1205,8 @@
     var followups = [];
     var clockTriggered = [];
 
-    function 跑单条(ef) {
+    function 跑单条(ef, subDepth) {
+      subDepth = 整数(subDepth, 0);
       if (!ef || !是对象(ef)) return;
       var op = 文(ef.op);
       if (ef.when && !匹配条件(ef.when, { state: next, skillId: c.skillId })) return;
@@ -1220,9 +1259,9 @@
         var shockNeed = Math.max(2, 整数(def && def.shock_gte, 2));
         if (!c.isAbilityCost && actualLoss >= shockNeed) {
           next.credit = 限(整数(next.credit, 0) + 1, 0, 2);
-          if (!isFollowup && def && 是数组(def.on_shock)) {
+          if (subDepth < 2 && def && 是数组(def.on_shock)) {
             def.on_shock.forEach(function (subEf) {
-              if (subEf && !(subEf.op === 'mod_resource' && subEf.target === rid)) 跑单条(subEf);
+              if (subEf && !(subEf.op === 'mod_resource' && subEf.target === rid)) 跑单条(subEf, subDepth + 1);
             });
           }
         }
@@ -1231,9 +1270,9 @@
         if (atLimit && !wasAtLimit && !next.flags['limit_' + rid]) {
           next.flags['limit_' + rid] = true;
           hints.push(rname + (isUpBad ? '已积聚至极限' : '已跌至危殆底线'));
-          if (!isFollowup && def && 是数组(def.on_limit)) {
+          if (subDepth < 2 && def && 是数组(def.on_limit)) {
             def.on_limit.forEach(function (subEf) {
-              if (subEf && !(subEf.op === 'mod_resource' && subEf.target === rid)) 跑单条(subEf);
+              if (subEf && !(subEf.op === 'mod_resource' && subEf.target === rid)) 跑单条(subEf, subDepth + 1);
             });
           }
         } else if (!atLimit) {
@@ -1259,9 +1298,9 @@
           clockTriggered.push(cid);
           next.clocks_fired[cid] = true;
           hints.push('「' + (ckDef.name || cid) + '」已走至尽头并引动局势变化');
-          if (!isFollowup && 是数组(ckDef.on_full)) {
+          if (subDepth < 2 && 是数组(ckDef.on_full)) {
             ckDef.on_full.forEach(function (subEf) {
-              if (subEf && subEf.op !== 'tick_clock') 跑单条(subEf);
+              if (subEf && subEf.op !== 'tick_clock') 跑单条(subEf, subDepth + 1);
             });
           }
         }
@@ -1300,9 +1339,9 @@
         next.decks[did] = resDraw.nextDeckState;
         resDraw.drawn.forEach(function (card) {
           hints.push('触发事件「' + 去数字定性(card.title || card.id) + '」：' + 去数字定性(card.text || ''));
-          if (!isFollowup && 是数组(card.effects)) {
+          if (subDepth < 2 && 是数组(card.effects)) {
             card.effects.forEach(function (ce) {
-              if (ce && ce.op !== 'draw_deck') 跑单条(ce);
+              if (ce && ce.op !== 'draw_deck') 跑单条(ce, subDepth + 1);
             });
           }
         });
@@ -1398,11 +1437,11 @@
           delete next.ext_scene;
           if (prevSid && prevSid !== sid) delete next.flags['rested_' + prevSid];
           hints.push('场景转移至「' + (sDef.name || sid) + '」');
-          if (!c.skipOnEnter && 是数组(sDef.on_enter) && sDef.on_enter.length) {
+          if (!c.skipOnEnter && subDepth < 2 && 是数组(sDef.on_enter) && sDef.on_enter.length) {
             if (!sDef.on_enter_once || !next.flags['entered_' + sid]) {
               if (sDef.on_enter_once) next.flags['entered_' + sid] = true;
               sDef.on_enter.forEach(function (se) {
-                if (se && se.op !== 'move_scene') 跑单条(se);
+                if (se && se.op !== 'move_scene') 跑单条(se, subDepth + 1);
               });
             }
           }
@@ -1445,9 +1484,9 @@
             next.encounter = null;
             Object.keys(next.flags).forEach(function (fk) { if (fk.indexOf('ab_used_') === 0) delete next.flags[fk]; });
             hints.push('已彻底压制并化解「' + thName + '」');
-            if (thD && 是数组(thD.on_defeat)) {
+            if (subDepth < 2 && thD && 是数组(thD.on_defeat)) {
               thD.on_defeat.forEach(function (de) {
-                if (de && de.op !== 'damage_threat' && de.op !== 'enqueue_followup') 跑单条(de);
+                if (de && de.op !== 'damage_threat' && de.op !== 'enqueue_followup') 跑单条(de, subDepth + 1);
               });
             }
           } else {
@@ -1493,7 +1532,7 @@
 
       if (op === 'enqueue_followup') {
         /* 严格深度=1 扁平兄弟队列 [0..2]，子检定绝不再入队！ */
-        if (isFollowup) return;
+        if (isFollowup || subDepth > 0) return;
         if (followups.length < 3) {
           followups.push({
             id: 文(ef.id) || ('fu_' + (followups.length + 1)),
@@ -1514,7 +1553,7 @@
       }
     }
 
-    (effects || []).forEach(跑单条);
+    (effects || []).forEach(function (ef) { 跑单条(ef, 0); });
     next.followup_queue = followups.slice(0, 3);
     return {
       nextState: next,
@@ -1817,7 +1856,12 @@
     if (是数组(o.ab)) st.abilities = o.ab.map(function (x) { return 解键(T.ab, x); });
     if (是数组(o.pt)) st.party = o.pt.map(function (x) { return 解键(T.npc, x); });
     if (是数组(o.af)) o.af.forEach(function (pair) { if (是数组(pair)) st.affinity[解键(T.npc, pair[0])] = 整数(pair[1], 30); });
-    if (是数组(o.dt)) st.dyn_tags = o.dt.map(function (x) { return { id: x[0], name: x[0], flat: x[1] || 0, bd: x[2] || 0, pd: x[3] || 0, mit: x[4] || 0, pf: !!x[5], sd: x[6] || 0 }; });
+    if (是数组(o.dt)) {
+      st.dyn_tags = o.dt.map(function (x) {
+        var suffix = (x[1] < 0 && !x[2] && !x[6]) ? '(负累)' : ((x[1] < 0 && (x[2] > 0 || x[6] > 0)) ? '(双刃)' : '');
+        return { id: x[0], name: x[0], flat: x[1] || 0, bd: x[2] || 0, pd: x[3] || 0, mit: x[4] || 0, pf: !!x[5], sd: x[6] || 0, aura: x[0] + suffix };
+      });
+    }
     if (是数组(o.da)) st.dyn_abilities = o.da.map(function (x) { return { id: x[0], name: x[0], skill: 解键(T.sk, x[1]), cost_res: 解键(T.res, x[2]), cost_val: x[3] || 0, flat: x[4] || 0, bd: x[5] || 0, kind: x[6] || 'boost', dyn: true }; });
     if (是数组(o.ds)) st.dyn_skills = o.ds.map(function (x) { return { id: x[0], name: x[1], base: x[2] || 35 }; });
     if (是数组(o.di)) st.dyn_items = o.di.map(function (x) { return { id: x[0], name: x[0], charges: x[1] || 1 }; });
@@ -2351,13 +2395,18 @@
         next.skills[sDef.id] = 限(prevS + deltaS, 0, isD100 ? 95 : 20);
         return { kind: 'skill', label: sDef.name + (deltaS > 0 ? '精进' : '退步'), desc: desc, canDecline: !isNeg, undo: isNeg ? null : { type: 'restore_skill', key: sDef.id, prev: prevS } };
       }
+      var dynHit = (next.dyn_skills || []).filter(function (ds) { return ds && (ds.id === arg1 || ds.name === arg1); })[0];
+      if (dynHit) {
+        var prevDynS = next.skills[dynHit.id] != null ? 数(next.skills[dynHit.id], 数(dynHit.base, 35)) : 数(dynHit.base, 35);
+        next.skills[dynHit.id] = 限(prevDynS + deltaS, 0, isD100 ? 95 : 20);
+        return { kind: 'skill', label: dynHit.name + (deltaS > 0 ? '精进' : '退步'), desc: desc, canDecline: !isNeg, undo: isNeg ? null : { type: 'restore_skill', key: dynHit.id, prev: prevDynS } };
+      }
       var newName = 文(arg1).slice(0, 8);
       if (!newName || isNeg) return null;
       var baseVal = isD100 ? 35 : 2;
-      if (!next.dyn_skills.some(function (s) { return s && s.name === newName; })) {
-        if (next.dyn_skills.length >= 3) next.dyn_skills.shift();
-        next.dyn_skills.push({ id: newName, name: newName, base: baseVal });
-      }
+      if (next.dyn_skills.length >= 3) next.dyn_skills.shift();
+      next.dyn_skills.push({ id: newName, name: newName, base: baseVal });
+      next.skills[newName] = baseVal;
       return { kind: 'skill', label: '掌握新技艺：' + newName, desc: desc, canDecline: true, undo: { type: 'remove_dyn_skill', key: newName } };
     }
 
@@ -2429,10 +2478,18 @@
         if (ck) next = 执行效果(next, pack, [{ op: 'tick_clock', target: ck.id, delta: 整数(ev.arg2, 1) }], { isFollowup: true }).nextState;
       } else if (tp === 'grant_item' || tp === 'consume_item' || tp === '道具') {
         var it = ((pack && pack.道具) || []).filter(function (x) { return x && (x.id === ev.arg1 || x.name === ev.arg1); })[0];
+        var wantConsume = (tp === 'consume_item' || ev.arg2 === 'consume' || ev.arg2 === '消耗');
         if (it) {
-          var opName = (tp === 'consume_item' || ev.arg2 === 'consume' || ev.arg2 === '消耗') ? 'consume_item' : 'grant_item';
+          var opName = wantConsume ? 'consume_item' : 'grant_item';
           next = 执行效果(next, pack, [{ op: opName, target: it.id }], { isFollowup: true }).nextState;
-        } else if (allowDyn && ev.arg1 && tp !== 'consume_item' && ev.arg2 !== 'consume' && ev.arg2 !== '消耗') {
+        } else if (wantConsume && ev.arg1) {
+          var diKey = 文(ev.arg1);
+          next.dyn_items = (next.dyn_items || []).map(function (di) {
+            if (!di || (di.id !== diKey && di.name !== diKey)) return di;
+            var remCh = Math.max(0, 整数(di.charges, 1) - 1);
+            return remCh > 0 ? Object.assign({}, di, { charges: remCh }) : null;
+          }).filter(Boolean);
+        } else if (allowDyn && ev.arg1 && !wantConsume) {
           var diFb = 文(ev.arg1).slice(0, 10);
           if (!next.dyn_items.some(function (x) { return x && x.name === diFb; })) {
             if (next.dyn_items.length >= 4) next.dyn_items.shift();
@@ -2475,7 +2532,7 @@
           } else {
             if (next.dyn_quests.length >= 2) next.dyn_quests.shift();
             next.dyn_quests.push({ name: qName, done: isDone });
-            if (isDone) next.credit = 限(整数(next.credit, 0) + 1, 0, 2);
+            if (isDone && hadCausal) next.credit = 限(整数(next.credit, 0) + 1, 0, 2);
           }
         }
       } else if (tp === 'join_party' || tp === '入队') {
@@ -2952,9 +3009,30 @@
     (p.威胁 || []).forEach(function (th, idx) {
       if (!th) return;
       if (th.resist_skill) refs.push({ where: '威胁[' + idx + '].resist_skill', kind: 'skill', id: th.resist_skill, set: function (v) { th.resist_skill = v; } });
+      if (th.weakness_tag) refs.push({ where: '威胁[' + idx + '].weakness_tag', kind: 'tag', id: th.weakness_tag, set: function (v) { th.weakness_tag = v; } });
+      (th.alt_skills || []).forEach(function (as, ai) {
+        if (as) refs.push({ where: '威胁[' + idx + '].alt_skills[' + ai + ']', kind: 'skill', id: as, set: function (v) { th.alt_skills[ai] = v; } });
+      });
       (th.intents || []).forEach(function (it, ii) { 扫效果(it && it.effects, '威胁[' + idx + '].意图[' + ii + ']'); });
       扫效果(th.on_defeat, '威胁[' + idx + '].on_defeat');
     });
+    (p.建角 && p.建角.presets || []).forEach(function (pr, idx) {
+      if (!pr) return;
+      (pr.init_items || []).forEach(function (iid, ii) {
+        if (iid) refs.push({ where: '预设[' + idx + '].init_items[' + ii + ']', kind: 'item', id: iid, set: function (v) { pr.init_items[ii] = v; } });
+      });
+      (pr.init_tags || []).forEach(function (tid, ti) {
+        if (tid) refs.push({ where: '预设[' + idx + '].init_tags[' + ti + ']', kind: 'tag', id: tid, set: function (v) { pr.init_tags[ti] = v; } });
+      });
+      (pr.init_abilities || []).forEach(function (aid, ai) {
+        if (aid) refs.push({ where: '预设[' + idx + '].init_abilities[' + ai + ']', kind: 'ability', id: aid, set: function (v) { pr.init_abilities[ai] = v; } });
+      });
+    });
+    if (p.开场路线 && 是对象(p.开场路线)) {
+      Object.keys(p.开场路线).forEach(function (ok) {
+        if (p.开场路线[ok]) refs.push({ where: '开场路线[' + ok + ']', kind: 'scene', id: p.开场路线[ok], set: function (v) { p.开场路线[ok] = v; } });
+      });
+    }
     return refs;
   }
 
@@ -3026,7 +3104,7 @@
       return eff >= 1 ? Math.min(1, eff / 100) : 0;
     }
     if (mode === 'vs_challenge_dice') {
-      var vMod = skillVal + attrVal + 数(hz.mod, 0);
+      var vMod = skillVal + modFromAttr + (!skillDef.attr_mod_derived && skillVal === 0 ? attrVal : 0) + 数(hz.mod, 0);
       var wins = 0;
       for (var a = 1; a <= 6; a++) {
         var sc = Math.min(10, a + vMod);
@@ -3039,6 +3117,34 @@
         }
       }
       return wins / 600;
+    }
+    if (rules.fudge) {
+      var fCount = Math.max(1, 限(整数(rules.count, 4), 1, 8));
+      var fBonus = skillVal + modFromAttr + (!skillDef.attr_mod_derived && skillVal === 0 ? attrVal : 0) + 数(hz.mod, 0);
+      var dist = { 0: 1 };
+      for (var fi = 0; fi < fCount; fi++) {
+        var nxt = {};
+        Object.keys(dist).forEach(function (svKey) {
+          var svNum = Number(svKey);
+          var p0 = dist[svKey] / 3;
+          [-1, 0, 1].forEach(function (face) {
+            nxt[svNum + face] = (nxt[svNum + face] || 0) + p0;
+          });
+        });
+        dist = nxt;
+      }
+      var fProb = 0;
+      var fDc = 数(hz.dc, 1);
+      Object.keys(dist).forEach(function (svKey2) {
+        var totF = Number(svKey2) + fBonus;
+        if (comp === 'band') {
+          var df = 判定({ total: totF }, {}, rules).degree;
+          if (df === 'crit_success' || df === 'success' || df === 'partial') fProb += dist[svKey2];
+        } else {
+          if (totF >= fDc) fProb += dist[svKey2];
+        }
+      });
+      return Math.min(1, Math.max(0, fProb));
     }
     if (mode === 'pool_count') {
       var pool = Math.max(1, skillVal + attrVal + 数(hz.mod, 0));
@@ -3096,9 +3202,16 @@
     /* gte_dc / opposed */
     var sides = Math.max(2, 整数(rules.sides, 20));
     var countD = Math.max(1, 整数(rules.count, 1));
-    var dc = 数(hz.dc, 10);
+    var dc = comp === 'opposed'
+      ? 数(hz.opp_total != null ? hz.opp_total : (hz.dc != null ? hz.dc : Math.round(countD * (sides + 1) / 2) + 整数(hz.opp_mod, 0)), 10)
+      : 数(hz.dc, 10);
     var bonus = skillVal + modFromAttr + (skillVal === 0 && !skillDef.attr_mod_derived ? attrVal : 0) + 数(hz.mod, 0);
     var minRoll = dc - bonus;
+    if (comp === 'opposed' && hz.opp_total == null && hz.dc == null) {
+      var maxPossible = countD * sides + bonus;
+      var minPossibleOpp = countD + 整数(hz.opp_mod, 0);
+      return maxPossible >= minPossibleOpp ? 0.5 : 0;
+    }
     if (rules.nat20_shift && sides === 20 && countD === 1 && minRoll > 20) return 0.05;
     var maxRoll = countD * sides;
     if (minRoll > maxRoll) return 0;
@@ -3276,6 +3389,12 @@
       (sc.exits || []).forEach(function (ex) { if (ex && ex.when) 查无源旗标(ex.when, '场景「' + (sc.name || sc.id) + '」出口'); });
       (sc.hotzones || []).forEach(function (hz) { if (hz && hz.when) 查无源旗标(hz.when, '热点「' + (hz.label || hz.id) + '」'); });
     });
+    (p.结局 || []).forEach(function (ed) {
+      if (ed && ed.when) 查无源旗标(ed.when, '结局「' + (ed.title || ed.id) + '」');
+    });
+    (p.特技 || []).forEach(function (ab) {
+      if (ab && ab.when) 查无源旗标(ab.when, '特技「' + (ab.name || ab.id) + '」');
+    });
 
     /* Gate 5：物理防剧透（含短真相与多切片 + 扫描开场白/场景）+ 契约零数字检查（硬项红灯 / 叙事黄灯） */
     function 切片真相(tr) {
@@ -3392,6 +3511,7 @@
     抽牌: 抽牌,
     塞牌: 塞牌,
     判定: 判定,
+    掷对抗值: 掷对抗值,
     构造检定: 构造检定,
     可用干涉: 可用干涉,
     执行干涉: 执行干涉,

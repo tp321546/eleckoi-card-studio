@@ -1106,6 +1106,14 @@
     base.时钟 = [];
     base.牌堆 = [];
     base.人物 = [];
+    base.开场路线 = {};
+    var keepEndIds = Object.create(null);
+    (base.资源 || []).forEach(function (rs) {
+      (rs && rs.on_limit || []).concat(rs && rs.on_shock || []).forEach(function (ef) {
+        if (ef && ef.op === 'trigger_ending' && 文(ef.target)) keepEndIds[文(ef.target)] = true;
+      });
+    });
+    base.结局 = (base.结局 || []).filter(function (ed) { return ed && keepEndIds[ed.id]; });
     base.开场白 = '';
     return base;
   }
@@ -1114,28 +1122,34 @@
     var list = 是数组(arr) ? arr.slice() : [];
     var idxById = Object.create(null);
     list.forEach(function (x, i) { if (x && x.id) idxById[x.id] = i; });
+    var added = 0, updated = 0;
     (是数组(incoming) ? incoming : []).forEach(function (item) {
       if (!item || !文(item.id)) return;
-      if (idxById[item.id] != null) list[idxById[item.id]] = 深(item);
-      else {
+      if (idxById[item.id] != null) {
+        list[idxById[item.id]] = 深(item);
+        updated++;
+      } else {
         idxById[item.id] = list.length;
         list.push(深(item));
+        added++;
       }
     });
-    return list;
+    return { list: list, added: added, updated: updated };
   }
 
   function 应用增量补丁(pack, patch) {
     var next = 深(pack || 取框架('coc7e', { 含示例: false }));
     var p = 是对象(patch) ? patch : {};
     var added = { attrs: 0, derived: 0, resources: 0, skills: 0, items: 0, tags: 0, abilities: 0, clues: 0, threats: 0, clocks: 0, decks: 0, scenes: 0, npcs: 0, endings: 0, presets: 0 };
+    var updated = { attrs: 0, derived: 0, resources: 0, skills: 0, items: 0, tags: 0, abilities: 0, clues: 0, threats: 0, clocks: 0, decks: 0, scenes: 0, npcs: 0, endings: 0, presets: 0 };
 
     function 并表(key, patchKey, statKey) {
       var inc = p[patchKey];
       if (!是数组(inc) || !inc.length) return;
-      var before = (next[key] || []).length;
-      next[key] = 并入按id(next[key], inc);
-      added[statKey] = Math.max(0, next[key].length - before);
+      var res = 并入按id(next[key], inc);
+      next[key] = res.list;
+      added[statKey] = res.added;
+      updated[statKey] = res.updated;
     }
 
     并表('属性', 'addAttrs', 'attrs');
@@ -1161,15 +1175,22 @@
     }
     if (是数组(p.addPresets) && p.addPresets.length) {
       next.建角 = next.建角 || { mode: 'preset', presets: [] };
-      var b0 = (next.建角.presets || []).length;
-      next.建角.presets = 并入按id(next.建角.presets, p.addPresets);
-      added.presets = Math.max(0, next.建角.presets.length - b0);
+      var resPr = 并入按id(next.建角.presets, p.addPresets);
+      next.建角.presets = resPr.list;
+      added.presets = resPr.added;
+      updated.presets = resPr.updated;
+    }
+    if (是对象(p.openingRoutes)) {
+      next.开场路线 = Object.assign({}, next.开场路线 || {}, p.openingRoutes);
+    }
+    if (是对象(p.freedom)) {
+      next.自由度 = Object.assign({}, next.自由度 || {}, p.freedom);
     }
     if (文(p.opening)) next.开场白 = 文(p.opening);
     if (文(p.name)) next.名称 = 文(p.name);
     if (文(p.desc)) next.简介 = 文(p.desc);
     if (文(p.theme)) next.主题 = 文(p.theme);
-    return { pack: next, added: added };
+    return { pack: next, added: added, updated: updated };
   }
 
   var API = {

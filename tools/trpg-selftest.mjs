@@ -1354,4 +1354,321 @@ await checkAsync('Test 33: Carbon 终审 3 P1 + 2 P2 回归 (干涉扣费与战�
   assert.equal(UI33.状态().armedAbility, null, 'P1-1: commit-iv clears armedAbility after consumption');
 });
 
+check('Test 34: 全局抽样 · 四框架全态 (含示例/仅骨架/清空示例) 过 strictExport 且零悬空结局', () => {
+  for (const fw of ['coc7e', 'dnd5e', 'bitd_horror', 'pbta_mystery']) {
+    for (const demo of [true, false]) {
+      const pk = 跑团规则库.取框架(fw, { 含示例: demo });
+      const plan = 跑团进卡.计划(pk, { 含公开场景词条: true });
+      const ruleEn = plan.entries.find((e) => e.title === '跑团·守密人演法');
+      assert.ok(ruleEn && ruleEn.body.length <= 650, `${fw} rule entry <= 650 (${ruleEn && ruleEn.body.length})`);
+      const res = 跑团内核.校验全部(pk, plan.entries, { strictExport: true });
+      assert.equal(res.ok, true, `${fw} demo=${demo} strictExport fails: ${JSON.stringify(res.issues)}`);
+    }
+    const cleared = 跑团规则库.清空示例故事(跑团规则库.取框架(fw, { 含示例: true }));
+    const planC = 跑团进卡.计划(cleared, { 含公开场景词条: true });
+    const resC = 跑团内核.校验全部(cleared, planC.entries, { strictExport: true });
+    assert.equal(resC.ok, true, `${fw} cleared strictExport fails: ${JSON.stringify(resC.issues)}`);
+    const badEnds = (cleared.结局 || []).filter((e) => e.when && /flag:/.test(e.when));
+    assert.equal(badEnds.length, 0, `${fw} 清空示例故事 leaves no flag endings`);
+  }
+});
+
+check('Test 35: 全局抽样 · Layer 3 六大规则系 (PF2e/Shadowrun/VtM V5/Fate 4dF/Ironsworn/Opposed)', () => {
+  // Shadowrun: 构造检定 forwards glitch_rule & limit & explode_gte
+  const srPk = 跑团规则库.取框架('dnd5e', { 含示例: false });
+  srPk.规则 = { dice_mode: 'pool_count', sides: 6, hit_gte: 5, explode_gte: 6, limit: 3, glitch_rule: 'half_ones', comparator: 'gte_dc' };
+  srPk.属性 = [{ id: 'agi', name: '敏捷', init: 4, min: 1, max: 8 }];
+  srPk.技能 = [{ id: 'firearms', name: '枪械', attr: 'agi', base: 4 }];
+  const srBuilt = 跑团内核.构造检定({ attrs: { agi: 4 }, skills: { firearms: 4 }, resources: {} }, srPk, 'firearms', { dc: 2 }, {});
+  assert.equal(srBuilt.spec.glitch_rule, 'half_ones');
+  const srRoll = 跑团内核.掷骰(srBuilt.spec, { ...srBuilt.opts, rng: () => 0.0 });
+  const srRes = 跑团内核.判定(srRoll, srBuilt.targetSpec, srPk.规则);
+  assert.equal(srRoll.critGlitch, true);
+  assert.equal(srRes.degree, 'crit_failure');
+
+  // VtM V5: 构造检定 forwards danger_dice & triggers messyCrit
+  const vtmPk = 跑团规则库.取框架('dnd5e', { 含示例: false });
+  vtmPk.规则 = { dice_mode: 'pool_count', sides: 10, hit_gte: 6, danger_dice: 2, danger_crit_face: 10, danger_fail_face: 1, comparator: 'gte_dc' };
+  vtmPk.属性 = [{ id: 'str', name: '力量', init: 3, min: 1, max: 5 }];
+  vtmPk.技能 = [{ id: 'brawl', name: '格斗', attr: 'str', base: 2 }];
+  const vtmBuilt = 跑团内核.构造检定({ attrs: { str: 3 }, skills: { brawl: 2 }, resources: {} }, vtmPk, 'brawl', { dc: 2 }, {});
+  assert.equal(vtmBuilt.spec.danger_dice, 2);
+  const vtmRoll = 跑团内核.掷骰(vtmBuilt.spec, { ...vtmBuilt.opts, rng: () => 0.99 });
+  assert.equal(vtmRoll.messyCrit, true);
+
+  // Fate 4dF: exact Gate 3 probability (DC 10 with +2 is mathematically impossible -> 0, DC 4 -> > 0)
+  const fatePk = 跑团规则库.取框架('dnd5e', { 含示例: false });
+  fatePk.规则 = { dice_mode: 'ndm_sum', count: 4, sides: 3, fudge: true, comparator: 'gte_dc', crit_margin: 3 };
+  fatePk.属性 = [{ id: 'f', name: '迅捷', init: 2, min: 0, max: 4 }];
+  fatePk.技能 = [{ id: 'fight', name: '格斗', attr: 'f', base: 2 }];
+  fatePk.建角 = { mode: 'preset', presets: [{ id: 'p1', name: 'A', attrs: { f: 2 }, skills: { fight: 2 } }] };
+  assert.equal(跑团内核.估算热区胜率(fatePk, { skill: 'fight', dc: 10 }, fatePk.建角.presets[0]), 0);
+  assert.ok(跑团内核.估算热区胜率(fatePk, { skill: 'fight', dc: 4 }, fatePk.建角.presets[0]) > 0.1);
+
+  // Ironsworn: no stat double-counting when skVal === attrVal
+  const ironPk = 跑团规则库.取框架('pbta_mystery', { 含示例: false });
+  ironPk.规则 = { dice_mode: 'vs_challenge_dice', comparator: 'band', bands: [{ degree: 'success', min: 2 }, { degree: 'partial', min: 1, max: 1 }, { degree: 'failure', max: 0 }] };
+  ironPk.属性 = [{ id: 'edge', name: '迅捷', init: 2, min: 1, max: 4 }];
+  ironPk.技能 = [{ id: 'face', name: '直面险境', attr: 'edge', base: 2 }];
+  const ironBuilt = 跑团内核.构造检定({ attrs: { edge: 2 }, skills: { face: 2 }, resources: {} }, ironPk, 'face', {}, {});
+  assert.equal(ironBuilt.spec.mod, 2);
+
+  // Opposed comparator: real opponent roll via 掷对抗值
+  const oppPk = 跑团规则库.取框架('dnd5e', { 含示例: false });
+  oppPk.规则.comparator = 'opposed';
+  const oppVal = 跑团内核.掷对抗值(oppPk, { opp_mod: 3 }, makeRng([0.5]));
+  assert.equal(oppVal, 14);
+  const oppBuilt = 跑团内核.构造检定({ attrs: { str: 10 }, skills: { attack: 0 }, resources: {} }, oppPk, 'attack', { opp_total: oppVal }, {});
+  assert.equal(oppBuilt.targetSpec.oppTotal, 14);
+});
+
+check('Test 36: isFollowup:true 子效果不阻塞 on_shock/on_limit/on_full 且 depth=1 仍锁死', () => {
+  const pk = 跑团规则库.取框架('coc7e', { 含示例: true });
+  const st = {
+    scene: 's_dock', phase: 'encounter',
+    resources: { hp: { cur: 5, max: 14 }, san: { cur: 60, max: 99 } },
+    flags: {}, party: [], affinity: {}, tags: [],
+    encounter: { threat_id: 'th_tide_shadow', hp_cur: 3, hp_max: 3, turn: 1, intent_idx: 0 }
+  };
+  const enemyHit = 跑团内核.执行效果(st, pk, [{ op: 'mod_resource', target: 'hp', delta: -5 }], { isFollowup: true });
+  assert.equal(enemyHit.nextState.ending, 'end_coc_fall', 'Lethal encounter enemy hit triggers on_limit ending');
+  assert.ok(enemyHit.nextState.tags.some((t) => t.id === 'chilled_nerves'), 'Shock >= 4 triggers on_shock');
+
+  // Depth=1 queue invariant preserved when isFollowup: true
+  const fuGuard = 跑团内核.执行效果(st, pk, [{ op: 'enqueue_followup', skill: 'dodge', reason: 'banned' }], { isFollowup: true });
+  assert.equal(fuGuard.followups.length, 0, 'isFollowup still forbids nested enqueue_followup');
+
+  // @@EVT 时钟 reaching max fires on_full
+  const bPk = 跑团规则库.取框架('bitd_horror', { 含示例: true });
+  const bSt = { scene: 's_gate', resources: { stress: { cur: 0, max: 9 } }, clocks: { clk_midnight: 5 }, clocks_fired: {}, flags: {} };
+  const evRes = 跑团内核.应用白名单事件详(bSt, bPk, 跑团内核.解析AI协议('@@EVT 时钟|午夜幽灵列车进站|1@@').evts, {});
+  assert.equal(evRes.nextState.resources.stress.cur, 3, '@@EVT tick_clock reaching max executes on_full');
+});
+
+check('Test 37: 全 19 类 @@EVT 防作弊 / dyn_skill 连续升级 / dyn_item 消耗 / victory 归一', () => {
+  const pk = 跑团规则库.取框架('coc7e', { 含示例: true });
+  const st = {
+    scene: 's_dock', phase: 'explore', credit: 0, wealth: 1,
+    attrs: { str: 50, dex: 60, int: 65, pow: 60 },
+    skills: { spot: 65, talk: 45 },
+    resources: { hp: { cur: 11, max: 14 }, san: { cur: 60, max: 99 } },
+    items: { smelling_salts: { mode: 'charges', charges: 2 } },
+    dyn_items: [], dyn_skills: [], dyn_tags: [], dyn_quests: [], party: [], affinity: {}, clues: {}, flags: {}
+  };
+  // Anti-cheese: new completed quest + bloodline in same turn without causal basis MUST NOT give free bloodline
+  const cheese = 跑团内核.应用白名单事件详(st, pk, 跑团内核.解析AI协议('@@EVT 目标|空手套白狼|完成@@\n@@EVT 血脉|神王血|正向|凭空@@').evts, { hadCausal: false });
+  assert.equal(cheese.nextState.dyn_tags.length, 0);
+  assert.ok(cheese.nextState.pending_trial && cheese.nextState.pending_trial.label === '神王血');
+
+  // dyn_skill 2nd upgrade
+  const sUp1 = 跑团内核.应用白名单事件详({ ...st, credit: 2 }, pk, 跑团内核.解析AI协议('@@EVT 技能|占星术|小升|初窥@@').evts, { hadCausal: true });
+  assert.equal(sUp1.nextState.skills['占星术'], 35);
+  const sUp2 = 跑团内核.应用白名单事件详(sUp1.nextState, pk, 跑团内核.解析AI协议('@@EVT 技能|占星术|小升|再悟@@').evts, { hadCausal: true });
+  assert.equal(sUp2.nextState.skills['占星术'], 40, '2nd @@EVT 技能 upgrades existing dyn_skill');
+
+  // dyn_item obtain & consume
+  const diAdd = 跑团内核.应用白名单事件详(st, pk, 跑团内核.解析AI协议('@@EVT 道具|旧铜匙|obtain|地窖门用@@').evts, {});
+  assert.equal(diAdd.nextState.dyn_items.length, 1);
+  const diUse = 跑团内核.应用白名单事件详(diAdd.nextState, pk, 跑团内核.解析AI协议('@@EVT 道具|旧铜匙|consume@@').evts, {});
+  assert.equal(diUse.nextState.dyn_items.length, 0, 'Consuming 1-charge dyn_item removes it cleanly');
+
+  // Ending type 'victory' -> 'triumph'
+  const normPk = 跑团内核.规范化别名({ ...pk, 结局: [{ id: 'e1', title: '胜局', type: 'victory', summary: 'x' }] }).pack;
+  assert.equal(normPk.结局[0].type, 'triumph');
+});
+
+check('Test 38: Gate 2/4b 死角补全 (弱点/备选技能/预设/开场路线/结局与特技旗标) 与 PbtA +-2 封顶', () => {
+  const pk = 跑团规则库.取框架('coc7e', { 含示例: true });
+  pk.威胁[0].weakness_tag = 'missing_wk_tag';
+  pk.威胁[0].alt_skills = ['missing_alt_sk'];
+  pk.建角.presets[0].init_items = ['missing_it'];
+  pk.开场路线 = { op_a: 'missing_sc' };
+  pk.结局.push({ id: 'end_x', title: '死结局', type: 'neutral', when: 'flag:missing_end_flag', summary: '测试' });
+  pk.特技[0].when = 'flag:missing_ab_flag';
+  const chk = 跑团内核.校验全部(pk, 跑团进卡.计划(pk, { 含公开场景词条: true }).entries, { strictExport: true });
+  const msgAll = chk.issues.map((x) => x.msg).join('\n');
+  for (const needle of ['missing_wk_tag', 'missing_alt_sk', 'missing_it', 'missing_sc', 'missing_end_flag', 'missing_ab_flag']) {
+    assert.ok(msgAll.includes(needle), `Expected Gate 2/4b to catch ${needle}`);
+  }
+
+  // PbtA comparator='band' tag cap +-2
+  const pbPk = 跑团规则库.取框架('pbta_mystery', { 含示例: true });
+  pbPk.标签.push({ id: 'big_mod', name: '过大加成', mod: { flat: 5 }, aura_text: '大加成' });
+  const pbBuilt = 跑团内核.构造检定({ attrs: { sharp: 1 }, skills: { sharp: 1 }, tags: [{ id: 'big_mod', rem: -1 }], resources: {} }, pbPk, 'sharp', {}, {});
+  assert.equal(pbBuilt.opts.flat_mod, 3, 'PbtA caps tag flatMod to +2 (+1 skill = +3)');
+});
+
+await checkAsync('Test 39: 跑团页.js VM 回归 (no_roll 不耗特技 / 多队友选人协同 / 战后状态清理 / neutral 结局)', async () => {
+  const pk = 跑团规则库.取框架('coc7e', { 含示例: true });
+  pk.人物.push({ id: 'npc_b', name: '老周', role: '渔夫', assist_skill: 'spot', assist_text: '老周打灯指路', assist_effects: [{ op: 'mod_resource', target: 'mp', delta: 1 }] });
+  pk.结局.push({ id: 'end_neu', title: '雾去人散', type: 'neutral', when: 'flag:neu_flag', summary: '平淡落幕。' });
+  pk.场景[0].hotzones.push({ id: 'hz_walk_free', label: '免费走看', skill: 'spot', no_roll: true, outcomes: { success: [{ op: 'emit_contract', text: '顺路走过' }] } });
+
+  const runtimeSrc = fs.readFileSync(path.join(ROOT, 'prototype', 'data', '跑团运行时.js'), 'utf8');
+  const uiSrc = fs.readFileSync(path.join(ROOT, 'frontend', '总页', '跑团页.js'), 'utf8');
+  const els = {};
+  const mk = (id) => ({ id, innerHTML: '', value: '', hidden: false, className: '', tagName: 'DIV', placeholder: '', attrs: {}, listeners: {}, setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return this.attrs[k] || null; }, appendChild(c) { if (c && c.id) els[c.id] = c; return c; }, insertBefore(c) { if (c && c.id) els[c.id] = c; return c; }, addEventListener(ev, fn) { this.listeners[ev] = fn; }, remove() { delete els[id]; }, contains() { return false; } });
+  ['top', 'app', 'bar', 'slot', 'tx'].forEach((k) => { els[k] = mk(k); });
+  const doc = { documentElement: mk('html'), head: mk('head'), body: mk('body'), activeElement: null, getElementById: (id) => els[id] || null, createElement: (t) => Object.assign(mk('tmp_' + t), { tagName: t.toUpperCase() }) };
+  let hostVars = {};
+  const hostApi = {
+    context: { current: async () => ({ conversationId: 'conv_vm_39' }) },
+    openings: { current: async () => ({ id: 'op_1' }), list: async () => ({ items: [{ id: 'op_1', title: '开场一' }] }) },
+    variables: { getState: async () => JSON.parse(JSON.stringify(hostVars)), merge: async (q) => { hostVars = Object.assign({}, hostVars, q); } },
+    chat: { getModels: async () => ({ items: [], current: {} }), selectModel: async () => {} }
+  };
+  const sbox = { window: null, globalThis: null, document: doc, localStorage: { getItem: () => null, setItem: () => {} }, console, setTimeout, clearTimeout, Date, Math, JSON, Object, Array, Number, String, Boolean, RegExp, Promise, Error, Uint8Array, Uint32Array, Buffer, TextEncoder, TextDecoder, crypto: globalThis.crypto, __TRPG_PACK: pk, __ElecKoiCardIdentity: { 作品id: 'vm-work-39' } };
+  sbox.window = sbox; sbox.globalThis = sbox;
+  vm.runInNewContext(runtimeSrc, sbox);
+  vm.runInNewContext(uiSrc, sbox);
+  const UI = sbox.跑团前端;
+  const opMsg = { id: 'a0', 角: 'assistant', 文: '雾起。', 状态: 'complete', selectedOpeningId: 'op_1' };
+  await UI.同步([opMsg], hostApi, async () => true, () => { els.slot.innerHTML = UI.槽HTML(); });
+  await els['trpg-modal-root'].listeners.click({ target: { closest: (s) => s === '[data-cr-confirm]' ? {} : null } });
+
+  // 1) Arm focus_inspect & fire no_roll hotzone -> armedAbility MUST stay armed & mp NOT spent!
+  const mpStart = UI.状态().ckpt.state.resources.mp.cur;
+  UI.点槽({ closest: (s) => s === '[data-trpg-ability]' ? { getAttribute: () => 'focus_inspect' } : null });
+  UI.点槽({ closest: (s) => s === '[data-trpg-hz]' ? { getAttribute: () => 'hz_walk_free' } : null });
+  UI.点槽({ closest: (s) => s === '[data-trpg-stage-confirm]' ? {} : null });
+  await new Promise((r) => setTimeout(r, 20));
+  assert.ok(UI.状态().armedAbility && UI.状态().armedAbility.id === 'focus_inspect', 'no_roll must NOT consume armedAbility');
+  const ck1 = 跑团内核.解码检查点(hostVars._trpg_ckpt, 'coc7e:vm-work-39', pk);
+  assert.equal(ck1.state.resources.mp.cur, mpStart, 'no_roll must NOT deduct mp');
+
+  // 2) Encounter with 2 party members renders #trpg-enc-ally-sel and allows choosing party[1]
+  UI.状态().ckpt.state.party = ['npc_granny', 'npc_b'];
+  UI.状态().ckpt.state.phase = 'encounter';
+  UI.状态().ckpt.state.encounter = { threat_id: 'th_tide_shadow', hp_cur: 3, hp_max: 3, turn: 1, intent_idx: 0 };
+  const encHtml = UI.槽HTML();
+  assert.ok(encHtml.includes('id="trpg-enc-ally-sel"'), '2-member party renders teammate selector');
+  assert.ok(encHtml.includes('value="npc_b"'), '2nd party member selectable for assist');
+
+  // 3) Neutral ending modal renders neutral header
+  UI.状态().armedAbility = null;
+  UI.状态().ckpt.state.phase = 'explore';
+  UI.状态().ckpt.state.encounter = null;
+  UI.状态().ckpt.state.flags.neu_flag = true;
+  const aEnd = { id: 'a_end', 角: 'assistant', 文: '尘埃落定。', 状态: 'complete', 快照: { _trpg_ckpt: 跑团内核.编码检查点(UI.状态().ckpt, 'coc7e:vm-work-39', pk) } };
+  await UI.同步([opMsg, aEnd], hostApi, async () => true, () => { els.slot.innerHTML = UI.槽HTML(); });
+  assert.ok(els['trpg-modal-root'].innerHTML.includes('🌙 命运终局 · 余韵收束'), 'Neutral ending renders dedicated title');
+});
+
+check('Test 40: 跑团模组页.js 工坊全功能抽检 (保留字段/ELE-023控件/AI补丁updated/效果沙盒/@@EVT测试)', () => {
+  const els = {};
+  const mk = (id) => ({ id, innerHTML: '', value: '', checked: false, type: '', hidden: false, open: true, className: '', tagName: 'DIV', attrs: {}, listeners: {}, setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; }, hasAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k); }, querySelector(sel) { const m = /^#(.+)$/.exec(sel); return m ? (els[m[1]] || null) : null; }, querySelectorAll() { return []; }, addEventListener(ev, fn) { this.listeners[ev] = fn; } });
+  const wsBox = mk('trpg');
+  const sbox = {
+    window: null, globalThis: null, console, Date, Math, JSON, Object, Array, String, Number, Boolean, RegExp, Error, Uint8Array, Uint32Array, Buffer, TextEncoder, TextDecoder, crypto: globalThis.crypto,
+    document: { getElementById: (id) => (id === 'trpg' ? wsBox : (els[id] || null)) },
+    CARDINFO: { 跑团模组: 跑团规则库.取框架('coc7e', { 含示例: true }) },
+    OPENINGS: { items: [{ id: 'op1', title: '开场一' }, { id: 'op2', title: '开场二' }] },
+    CARD: { entries: [] },
+    STATE: { ui: 'simple' }
+  };
+  sbox.CARDINFO.跑团模组.开场路线 = { op1: 's_dock', op2: 's_sort' };
+  sbox.window = sbox; sbox.globalThis = sbox;
+  for (const rel of ['prototype/跑团判据.js', 'prototype/跑团内核.js', 'prototype/跑团规则库.js', 'prototype/跑团进卡.js', 'prototype/跑团模组页.js']) {
+    vm.runInNewContext(fs.readFileSync(path.join(ROOT, rel), 'utf8'), sbox);
+  }
+  const PG = sbox.跑团模组页;
+
+  // 1) Switch to dnd5e (demo=false) preserves story + 人物 + 结局 + 开场路线 + 道具
+  PG.套用框架('dnd5e', false);
+  const switched = sbox.CARDINFO.跑团模组;
+  assert.equal(switched.框架, 'dnd5e');
+  assert.equal(switched.人物.length, 1, '套用框架(demo=false) preserves 人物');
+  assert.equal(switched.结局.length, 2, '套用框架(demo=false) preserves 结局');
+  assert.equal(switched.开场路线.op2, 's_sort', '套用框架(demo=false) preserves 开场路线');
+
+  // 2) Render workshop in simple mode -> all TRPG 2.0 controls present
+  PG.进入(wsBox);
+  assert.ok(wsBox.innerHTML.includes('data-trpg-openroute="op1"'), 'Renders multi-opening route dropdown');
+  assert.ok(wsBox.innerHTML.includes('data-trpg-ef-add="sc:0:on_enter"'), 'Renders on_enter effect editor');
+  assert.ok(wsBox.innerHTML.includes('data-trpg-add-deck=') || wsBox.innerHTML.includes('id="trpg-add-deck"'), 'Renders deck editor in both modes');
+  assert.ok(wsBox.innerHTML.includes('id="trpg-sim-evt-run"'), 'Renders @@EVT protocol sandbox');
+
+  // 3) AI patch returns both added & updated counts
+  const pr = PG.应用AI补丁(JSON.stringify({
+    theme: 'noir_transit',
+    openingRoutes: { op1: 's_sort' },
+    addClues: [
+      { id: 'cl_log', title: '更新后的日志', core_clue: true, surface: 's', truth: 't', polluted: 'p' },
+      { id: 'cl_extra', title: '新线索', core_clue: false, surface: 's2', truth: 't2', polluted: 'p2' }
+    ]
+  }));
+  assert.equal(pr.ok, true);
+  assert.equal(pr.added.clues, 1);
+  assert.equal(pr.updated.clues, 1);
+  assert.equal(pr.pack.开场路线.op1, 's_sort');
+
+  // 4) Simulator runs outcomes + @@EVT protocol test via DOM click handler
+  wsBox.listeners.click({ target: { closest: (s) => (s === '#trpg-sim-roll' ? {} : null) } });
+  assert.ok(wsBox.innerHTML.includes('喂给 AI 的 6 条零数字契约'), 'Simulator outputs contract');
+  els['trpg-sim-evt-text'] = { value: '@@EVT 称号|海雾听钟人|测试@@' };
+  wsBox.listeners.click({ target: { closest: (s) => (s === '#trpg-sim-evt-run' ? {} : null) } });
+  assert.ok(wsBox.innerHTML.includes('海雾听钟人'), '@@EVT sandbox parses & displays receipt');
+});
+
+check('Test 41: 四框架极端满载 (全动态列表+pending_trial+ext_scene) ektrpg3.<1500B & 零数字契约', () => {
+  for (const fw of ['coc7e', 'dnd5e', 'bitd_horror', 'pbta_mystery']) {
+    const fpk = 跑团规则库.取框架(fw, { 含示例: true });
+    const extSt = {
+      pc: { id: 'pc_x', name: '满载调查员', role: '旅人' },
+      scene: fpk.场景[0].id, phase: fpk.威胁.length ? 'encounter' : 'explore',
+      ext_scene: { name: '黑礁暗窟极深处', atmo: '湿冷海雾漫过脚踝' },
+      attrs: fpk.建角.presets[0].attrs, skills: fpk.建角.presets[0].skills,
+      resources: Object.fromEntries(fpk.资源.map((r) => [r.id, r.type === 'usage_die' ? { mode: 'usage_die', die: 'd6', cur: 1, max: 1 } : { cur: Math.max(1, r.init - 2), max: r.max }])),
+      clocks: Object.fromEntries(fpk.时钟.map((c) => [c.id, c.segments])),
+      clocks_fired: Object.fromEntries(fpk.时钟.map((c) => [c.id, true])),
+      tags: fpk.标签.slice(0, 4).map((t) => ({ id: t.id, rem: 2 })),
+      decks: Object.fromEntries(fpk.牌堆.map((d) => [d.id, { draw: d.cards.slice(0, 2).map((x) => x.id), discard: d.cards.slice(2).map((x) => x.id) }])),
+      items: Object.fromEntries(fpk.道具.map((i) => [i.id, i.consume_mode === 'infinite' ? { mode: 'infinite', charges: 1 } : { mode: 'charges', charges: 2 }])),
+      clues: Object.fromEntries(fpk.线索.map((c) => [c.id, { state: 'truth', polluted: false }])),
+      flags: { f1: true, f2: true, bodyguard_used: true },
+      encounter: fpk.威胁.length ? { threat_id: fpk.威胁[0].id, hp_cur: 2, hp_max: 4, turn: 3, intent_idx: 1, interrupted: true, ally_used: true, custom_name: '异变头领' } : null,
+      abilities: fpk.特技.map((a) => a.id),
+      dyn_tags: [{ name: '海渊潮血', flat: 5, bd: 1, pd: 0, mit: 1, pf: true, sd: 0 }, { name: '夜视', flat: 5, bd: 0, pd: 0, mit: 0, pf: false, sd: 0 }, { name: '旧伤', flat: -5, bd: 0, pd: 1, mit: 0, pf: false, sd: 0 }],
+      dyn_abilities: [{ name: '潮汐破壁', skill: fpk.技能[0].id, cost_res: fpk.资源[0].id, cost_val: 2, flat: 10, bd: 1, kind: 'boost' }, { name: '凝神', skill: '', cost_res: fpk.资源[0].id, cost_val: 1, flat: 5, bd: 0, kind: 'boost' }],
+      dyn_skills: [{ id: '占星术', name: '占星术', base: 40 }, { id: '潮汐语', name: '潮汐语', base: 35 }],
+      dyn_items: [{ name: '古铜钥匙', charges: 1 }, { name: '潮汐护符', charges: 1 }, { name: '手绘海图', charges: 1 }],
+      dyn_quests: [{ name: '追查旧引航员', done: false }, { name: '寻回铭文', done: true }],
+      party: ['npc_1', 'npc_2', 'npc_3'],
+      affinity: { npc_1: 88, npc_2: 66, npc_3: 48, npc_4: 32, npc_5: 18 },
+      credit: 2, wealth: 4, title: '雾港守夜人',
+      pending_trial: { kind: '血脉', label: '深海古老共鸣', skill: fpk.技能[0].id, diff: 'hard', data: { tp: '血脉', a1: '深海共鸣', a2: '正向', a3: '奇遇' } }
+    };
+    const enc = 跑团内核.编码检查点({ state: extSt, baseAid: 'm99', evtAid: 'm99', openId: 'op_1', stagedDelta: { txId: 'tx1', parentAid: 'm98', patch: { credit: 1 }, actionText: '探查铜锁' } }, 'salt', fpk);
+    const bytes = Buffer.byteLength(enc, 'utf8');
+    assert.ok(bytes < 1500, `${fw} extreme ckpt ${bytes}B >= 1500B`);
+    const dec = 跑团内核.解码检查点(enc, 'salt', fpk);
+    assert.equal(dec.state.party.length, 3);
+    assert.equal(dec.state.pending_trial.label, '深海古老共鸣');
+    const ct = 跑团内核.生成契约(extSt, fpk, { resolution: { degree: 'success', degreeLabel: '稳妥达成', complications: ['fumble_protected'] }, hints: ['测试123'] }, '试探第3门');
+    assert.ok(ct.契约_现状.length <= 220);
+    assert.equal(/[0-9０-９]/.test(Object.values(ct).join('')), false);
+  }
+});
+
+check('Test 42: 跑团进卡公开词条防泄密与 编总页 更新包零污染自检', () => {
+  const pk = 跑团规则库.取框架('coc7e', { 含示例: true });
+  const plan = 跑团进卡.计划(pk, { 含公开场景词条: true });
+  const entries = plan.entries;
+  assert.ok(entries.some((e) => e.title.startsWith('跑团公开场景·')));
+  assert.ok(entries.some((e) => e.title.startsWith('跑团公开人物·')));
+  const gateRes = 跑团内核.校验全部(pk, entries, { strictExport: true });
+  assert.equal(gateRes.ok, true, 'Full plan with public scene & NPC entries passes strictExport');
+
+  const trpgRes = 编总页({ 卡: { character: { name: '测试团卡', desc: '' }, 跑团模组: pk }, 写: false, 条目们: entries });
+  const files = listZipEntries(trpgRes.包);
+  assert.ok(files.includes('trpg-runtime.js') && files.includes('trpg-ui.js'));
+  const rtText = readZipEntryText(trpgRes.包, 'trpg-runtime.js');
+  assert.ok(rtText.includes('掷对抗值'), 'Bundled trpg-runtime.js carries latest kernel fixes');
+
+  const normalRes = 编总页({ 卡: { character: { name: '纯普通卡', desc: '无跑团' } }, 普通消息流: true, 写: false, 条目们: [] });
+  const normalFiles = listZipEntries(normalRes.包);
+  assert.equal(normalFiles.includes('trpg-runtime.js'), false);
+  assert.equal(normalFiles.includes('trpg-ui.js'), false);
+});
+
 console.log(`\nALL ${passed} TRPG SELFTEST CHECKS PASSED.`);

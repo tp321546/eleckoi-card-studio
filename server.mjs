@@ -7636,8 +7636,14 @@ function exportCard(作者快照, 作者试玩 = false) {
     }
     const 跑团核心条目 = [globalThis.跑团进卡.守密人演法词条(跑团模组数据), globalThis.跑团进卡.EJS契约词条()]
     跑团条目.push(...跑团核心条目)
+    const 已有标题 = new Set(条目们.map(x => x && x.title).filter(Boolean))
+    if (typeof globalThis.跑团进卡.场景与人物公开词条计划 === 'function') {
+      for (const pubEn of globalThis.跑团进卡.场景与人物公开词条计划(跑团模组数据)) {
+        if (pubEn && pubEn.title && !已有标题.has(pubEn.title)) 跑团条目.push(pubEn)
+      }
+    }
     const 跑团核心标题 = new Set(跑团核心条目.map(x => x.title))
-    const 校验条目 = 条目们.filter(x => x && !跑团核心标题.has(x.title)).concat(跑团核心条目)
+    const 校验条目 = 条目们.filter(x => x && !跑团核心标题.has(x.title)).concat(跑团条目.filter(x => !已有标题.has(x.title) || 跑团核心标题.has(x.title)))
     const 跑团门禁 = globalThis.跑团内核.校验全部(跑团模组数据, 校验条目, { strictExport: true })
     if (!跑团门禁.ok) {
       throw new 战斗包导出错误('跑团导出门禁未通过：' + 跑团门禁.issues.filter(x => x.level === 'red').map(x => x.msg).join('；'))

@@ -63,6 +63,7 @@
     declinedReceipts: {},
     encSkillOverride: '',
     encAllyAssist: false,
+    encAllyId: '',
     endingDismissed: false,
     lastSceneId: '',
     dismissedChkKey: '',
@@ -607,10 +608,15 @@
 
     if (hotzone && hotzone.no_roll) {
       var resNoRoll = { degree: 'success', degreeLabel: '直接行动', roll: null, complications: [], blind: false };
-      应用判定并处理队列(st, resNoRoll, actionText, skillId || (hotzone && hotzone.skill) || '', hotzone, o.extraHints || [], usedAb);
+      应用判定并处理队列(st, resNoRoll, actionText, skillId || (hotzone && hotzone.skill) || '', hotzone, o.extraHints || [], null);
       return;
     }
 
+    var oppTotalVal = null;
+    if (PACK.规则 && PACK.规则.comparator === 'opposed' && typeof K.掷对抗值 === 'function') {
+      oppTotalVal = K.掷对抗值(PACK, hotzone);
+      abExtra.oppTotal = oppTotalVal;
+    }
     var built = 构造掷骰规格(skillId || (hotzone && hotzone.skill) || '', hotzone, abExtra);
     var cached = STATE.locks[lockKey];
     var resolution;
@@ -619,6 +625,9 @@
     } else {
       var roll = K.掷骰(built.spec, built.opts);
       resolution = K.判定(roll, built.targetSpec, PACK.规则, PACK.规则.degree_labels);
+      var logTarget = built.targetSpec.oppTotal != null
+        ? built.targetSpec.oppTotal
+        : (resolution.effectiveTarget != null ? resolution.effectiveTarget : resolution.target);
       记骰录与锁(lockKey, resolution, {
         ts: Date.now(),
         action: actionText,
@@ -627,7 +636,7 @@
         blind: resolution.blind,
         rolls: resolution.blind ? [] : (roll.rolls || []),
         total: resolution.blind ? null : resolution.total,
-        target: resolution.blind ? null : (resolution.effectiveTarget != null ? resolution.effectiveTarget : resolution.target)
+        target: resolution.blind ? null : logTarget
       });
     }
 
@@ -730,7 +739,8 @@
         var isEncounterRoll = !!(hotzone && (hotzone.threat_id || hotzone._isEncounterAction));
         if (isEncounterRoll && STATE.encAllyAssist && !enc.ally_used && Array.isArray(efRes.nextState.party) && efRes.nextState.party.length) {
           STATE.encAllyAssist = false;
-          var allyId = efRes.nextState.party[0];
+          var allyId = (STATE.encAllyId && efRes.nextState.party.indexOf(STATE.encAllyId) >= 0) ? STATE.encAllyId : efRes.nextState.party[0];
+          STATE.encAllyId = '';
           var allyDef = (PACK.人物 || []).filter(function (n) { return n && (n.id === allyId || n.name === allyId); })[0];
           enc.ally_used = true;
           hadCausal = true;
@@ -803,6 +813,11 @@
           }
         }
       }
+    }
+
+    if (!efRes.nextState.encounter) {
+      STATE.encAllyAssist = false;
+      STATE.encAllyId = '';
     }
 
     if (efRes.followups && efRes.followups.length) {
@@ -1431,7 +1446,12 @@
         var thDisplay = st.encounter.custom_name || th.name;
         var hasWeak = th.weakness_tag && (K.收集标签修正(st, PACK, {}).tags || []).some(function (tg) { return tg && tg.id === th.weakness_tag; });
         var canAlly = Array.isArray(st.party) && st.party.length > 0 && !st.encounter.ally_used;
-        var allyDef0 = canAlly ? (PACK.人物 || []).filter(function (n) { return n && (n.id === st.party[0] || n.name === st.party[0]); })[0] : null;
+        var activeAllyId = canAlly ? ((STATE.encAllyId && st.party.indexOf(STATE.encAllyId) >= 0) ? STATE.encAllyId : st.party[0]) : '';
+        var allyDef0 = activeAllyId ? (PACK.人物 || []).filter(function (n) { return n && (n.id === activeAllyId || n.name === activeAllyId); })[0] : null;
+        var allyOpts = (canAlly && st.party.length > 1) ? st.party.map(function (pid) {
+          var nd = (PACK.人物 || []).filter(function (n) { return n && (n.id === pid || n.name === pid); })[0];
+          return '<option value="' + 安(pid) + '"' + (pid === activeAllyId ? ' selected' : '') + '>' + 安((nd && nd.name) || pid) + '</option>';
+        }).join('') : '';
         var combatAbs = availAbs.filter(function (ab) { return ab && ab.kind === 'combat'; });
         h += '<div class="trpg-card alert"><b>⚔ 遭遇强敌：' + 安(thDisplay) + '（' + 安(遭遇体力定性(st.encounter)) + '）</b>' +
           (hasWeak ? ' <span class="trpg-pill">🔥 弱点压制中</span>' : '') +
@@ -1439,7 +1459,8 @@
           '<div class="trpg-row" style="margin-top:6px">' +
           (encOpts ? '<select id="trpg-enc-skill-sel" class="inline-sel" title="切换应对方式">' + encOpts + '</select>' : '') +
           '<button type="button" class="trpg-act-btn danger" data-trpg-enc-act="1"' + disBusy + '>⚔ 迎击周旋（' + 安(rskName) + '）</button>' +
-          (canAlly ? '<button type="button" class="trpg-btn-mini' + (STATE.encAllyAssist ? ' on' : '') + '" data-trpg-enc-ally="1"' + disBusy + '>🤝 ' + 安((allyDef0 && allyDef0.name) || st.party[0]) + '协同' + (STATE.encAllyAssist ? '✓' : '') + '</button>' : '') +
+          (allyOpts ? '<select id="trpg-enc-ally-sel" class="inline-sel" title="选择协同队友">' + allyOpts + '</select>' : '') +
+          (canAlly ? '<button type="button" class="trpg-btn-mini' + (STATE.encAllyAssist ? ' on' : '') + '" data-trpg-enc-ally="1"' + disBusy + '>🤝 ' + 安((allyDef0 && allyDef0.name) || activeAllyId) + '协同' + (STATE.encAllyAssist ? '✓' : '') + '</button>' : '') +
           '<button type="button" class="trpg-act-btn" data-trpg-enc-escape="1"' + disBusy + '>🏃 伺机脱身</button>' +
           '</div>';
         if (combatAbs.length) {
@@ -1579,9 +1600,12 @@
 
     if (endingRes && endingRes.reached && endingRes.ending && !STATE.creationOpen && !STATE.drawerOpen) {
       var ed = endingRes.ending;
+      var edType = ed.type === 'victory' ? 'triumph' : (ed.type || 'triumph');
+      var edHead = edType === 'ruin' ? '🕯 命运终局 · 迷雾沉沦' : (edType === 'neutral' ? '🌙 命运终局 · 余韵收束' : '🏁 命运终局 · 篇章落幕');
+      var edCardCls = edType === 'ruin' ? 'alert' : (edType === 'neutral' ? '' : 'ok');
       var eh = '<div class="trpg-dialog">' +
-        '<h3>' + (ed.type === 'ruin' ? '🕯 命运终局 · 迷雾沉沦' : '🏁 命运终局 · 篇章落幕') + '</h3>' +
-        '<div class="trpg-card ' + (ed.type === 'ruin' ? 'alert' : 'ok') + '"><b>「' + 安(ed.title || ed.id) + '」</b>' +
+        '<h3>' + edHead + '</h3>' +
+        '<div class="trpg-card ' + edCardCls + '"><b>「' + 安(ed.title || ed.id) + '」</b>' +
         (ed.summary ? ('<div style="margin-top:8px;line-height:1.7">' + 安(ed.summary) + '</div>') : '') +
         '</div>' +
         '<div class="trpg-row" style="justify-content:flex-end">' +
@@ -2164,6 +2188,9 @@
           } else if (e && e.target && e.target.id === 'trpg-enc-skill-sel') {
             STATE.encSkillOverride = e.target.value || '';
             渲染UI();
+          } else if (e && e.target && e.target.id === 'trpg-enc-ally-sel') {
+            STATE.encAllyId = e.target.value || '';
+            渲染UI();
           }
         });
       }
@@ -2616,6 +2643,7 @@
       STATE.endingDismissed = false;
       STATE.encSkillOverride = '';
       STATE.encAllyAssist = false;
+      STATE.encAllyId = '';
       STATE.lastSceneId = '';
       STATE.dismissedChkKey = '';
       STATE.lastHudSig = '';
