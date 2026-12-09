@@ -33,6 +33,8 @@
         fumble_min_low: 96,
         enable_position_effect: false,
         enable_encounter: true,
+        dynamicGrantMode: 'open',
+        vital_res: 'san',
         degree_labels: {
           crit_success: '极难大捷',
           success: '顺遂洞察',
@@ -61,7 +63,10 @@
             role: '港口夜班邮差',
             bio: '跑了六年雾港夜班投递，闭着眼都能摸清防波堤哪块石板会松。平时话少，遇到反常的信件总忍不住多看一眼邮戳。',
             attrs: { str: 55, con: 65, dex: 60, int: 65, pow: 60, app: 50 },
-            skills: { spot: 65, listen: 55, talk: 45, library: 40, brawl: 45, dodge: 50, occult: 35, san_check: 60 }
+            skills: { spot: 65, listen: 55, talk: 45, library: 40, brawl: 45, dodge: 50, occult: 35, san_check: 60 },
+            init_tags: ['night_watch'],
+            init_items: ['kerosene_lamp', 'smelling_salts'],
+            init_abilities: ['focus_inspect']
           },
           {
             id: 'shen_wan',
@@ -69,7 +74,10 @@
             role: '旧报社校对',
             bio: '戴着圆框眼镜、指尖总沾着一点铅墨味。性子看着温和，可一旦觉得哪句证词对不上茬，非得把底下的账翻个明白不可。',
             attrs: { str: 40, con: 50, dex: 55, int: 75, pow: 65, app: 60 },
-            skills: { spot: 55, listen: 50, talk: 65, library: 75, brawl: 30, dodge: 45, occult: 50, san_check: 65 }
+            skills: { spot: 55, listen: 50, talk: 65, library: 75, brawl: 30, dodge: 45, occult: 50, san_check: 65 },
+            init_tags: ['iron_mind'],
+            init_items: ['kerosene_lamp', 'brass_compass'],
+            init_abilities: ['steady_ward']
           },
           {
             id: 'zhou_heng',
@@ -77,7 +85,10 @@
             role: '退役渔船轮机手',
             bio: '手里常揣着一把擦得发亮的扳手，笑起来嗓门大，遇事却比谁都稳。他不大信鬼神，只信撬棍撬不开的门里头准藏着猫腻。',
             attrs: { str: 75, con: 70, dex: 55, int: 50, pow: 55, app: 45 },
-            skills: { spot: 50, listen: 45, talk: 40, library: 30, brawl: 70, dodge: 55, occult: 25, san_check: 55 }
+            skills: { spot: 50, listen: 45, talk: 40, library: 30, brawl: 70, dodge: 55, occult: 25, san_check: 55 },
+            init_tags: ['steady_hand'],
+            init_items: ['kerosene_lamp', 'smelling_salts'],
+            init_abilities: ['heavy_blow']
           }
         ]
       },
@@ -94,8 +105,8 @@
         { id: 'san_init', name: '初始理智', op: 'linear', base: 0, terms: [{ ref: 'pow', mul: 1 }], floor: true, min: 15, max: 99 }
       ],
       资源: [
-        { id: 'hp', name: '生命', init: 11, min: 0, max: 14, direction: 'down_is_bad', aliases: ['HP', '体力'] },
-        { id: 'san', name: '理智', init: 60, min: 0, max: 99, direction: 'down_is_bad', aliases: ['SAN', '心神'] },
+        { id: 'hp', name: '生命', init: 11, min: 0, max: 14, direction: 'down_is_bad', shock_gte: 4, on_shock: [{ op: 'add_tag', target: 'chilled_nerves' }], on_limit: [{ op: 'trigger_ending', target: 'end_coc_fall' }], aliases: ['HP', '体力'] },
+        { id: 'san', name: '理智', init: 60, min: 0, max: 99, direction: 'down_is_bad', shock_gte: 5, on_shock: [{ op: 'add_tag', target: 'chilled_nerves' }], on_limit: [{ op: 'trigger_ending', target: 'end_coc_fall' }], aliases: ['SAN', '心神'] },
         { id: 'mp', name: '魔力', init: 12, min: 0, max: 20, direction: 'down_is_bad', aliases: ['MP'] },
         { id: 'luck', name: '幸运', init: 55, min: 0, max: 99, direction: 'down_is_bad', aliases: ['LUCK', '运气'] }
       ],
@@ -111,14 +122,39 @@
       ],
       道具: [
         {
-          id: 'kerosene_lamp', name: '黄铜煤油灯', consume_mode: 'charges', init_charges: 4,
-          desc: '照亮潮湿暗角，可在危机时稳定视线。',
+          id: 'kerosene_lamp', name: '黄铜煤油灯', consume_mode: 'charges', init_charges: 4, start_owned: true,
+          desc: '照亮潮湿暗角，可在危机时稳定视线并照退阴影。',
           effects: [{ op: 'add_tag', target: 'lamp_lit' }]
         },
         {
-          id: 'smelling_salts', name: '醒神嗅盐', consume_mode: 'charges', init_charges: 2,
+          id: 'smelling_salts', name: '醒神嗅盐', consume_mode: 'charges', init_charges: 2, start_owned: true,
           desc: '刺鼻辛辣气味能把人从恍惚边缘扯回来。',
           effects: [{ op: 'mod_resource', target: 'san', delta: 4 }]
+        },
+        {
+          id: 'brass_compass', name: '褪银怀表罗盘', consume_mode: 'infinite', init_charges: 1, start_owned: false,
+          passive_tag: 'iron_mind',
+          desc: '老邮局流传下来的校时怀表，带在身上能令心神微稳。',
+          effects: [{ op: 'emit_contract', text: '摩挲冰凉的怀表盖片，乱跳的思绪略微定下来' }]
+        }
+      ],
+      特技: [
+        {
+          id: 'focus_inspect', name: '聚神寻隙', kind: 'boost', skill: 'spot', cost_res: 'mp', cost_val: 2,
+          flat_mod: 12, unlocked_by_default: false,
+          desc: '凝神扫过蛛丝马迹与可疑缝隙，使本次检定更易看清暗藏之处。',
+          effects: [{ op: 'add_tag', target: 'lamp_lit', duration: 1 }]
+        },
+        {
+          id: 'steady_ward', name: '定神诵言', kind: 'direct', cost_res: 'mp', cost_val: 3, once_encounter: false,
+          desc: '稳住紊乱呼吸与心绪，恢复少许理智并压下一丝惊惧。',
+          effects: [{ op: 'mod_resource', target: 'san', delta: 4 }, { op: 'remove_tag', target: 'chilled_nerves' }]
+        },
+        {
+          id: 'heavy_blow', name: '沉锤破势', kind: 'combat', skill: 'brawl', cost_res: 'hp', cost_val: 1,
+          flat_mod: 10, once_encounter: true,
+          desc: '孤注一掷借势突击强敌要害，压制威胁气焰并打断后续扑击。',
+          effects: [{ op: 'damage_threat', delta: 1 }, { op: 'interrupt_intent' }]
         }
       ],
       标签: [
@@ -131,6 +167,21 @@
           id: 'chilled_nerves', name: '海雾寒颤', exclusiveGroup: 'nerve', priority: 1, duration: 2,
           when: 'resource.san<=45', mod: { penalty_dice: 1 },
           aura_text: '脊背发凉且指尖隐隐打颤，耳畔总似有潮汐回响'
+        },
+        {
+          id: 'night_watch', name: '夜巡警觉', exclusiveGroup: 'trait', priority: 1, duration: -1,
+          when: '', mod: { flat: 8, protect_fumble: true },
+          aura_text: '多年夜班巡路养出的本能让你极少在暗处彻底乱了方寸'
+        },
+        {
+          id: 'iron_mind', name: '校时定神', exclusiveGroup: 'relic', priority: 1, duration: -1,
+          when: '', mod: { flat: 6, mitigate: 1 },
+          aura_text: '你习惯把混乱归整成时间与字句，不易被怪诞声音动摇'
+        },
+        {
+          id: 'steady_hand', name: '轮机铁腕', exclusiveGroup: 'trait', priority: 1, duration: -1,
+          when: '', mod: { flat: 8, mitigate: 1 },
+          aura_text: '常年扳手与铁器打交道使你下盘扎得比旁人更沉'
         }
       ],
       线索: [],
@@ -139,6 +190,12 @@
       牌堆: [],
       场景: [],
       人物: [],
+      结局: [
+        {
+          id: 'end_coc_fall', title: '失声于海雾深处', type: 'ruin',
+          summary: '理智或体力彻见底线，耳畔尽是远潮与旧钟的深渊回声。'
+        }
+      ],
       开场白: ''
     };
 
@@ -167,16 +224,32 @@
       pack.威胁 = [
         {
           id: 'th_tide_shadow', name: '潮湿黑影', desc: '裹着陈年盐霜与海草气息的人形轮廓，发出的嗓音总带着电报杂音的回声。',
-          resist_skill: 'dodge', hp_tiers: 3,
+          resist_skill: 'dodge', hp_tiers: 3, weakness_tag: 'lamp_lit',
           intents: [
-            { telegraph: '黑影浑身滴下冰冷的盐水，抬起僵硬的手臂朝你的提灯扑抓过来' },
-            { telegraph: '空气里骤然响起老顾求救般的模糊嗓音，直往你的太阳穴里钻' }
-          ]
+            { telegraph: '黑影浑身滴下冰冷的盐水，抬起僵硬的手臂朝你的提灯扑抓过来', interruptible: true, effects: [{ op: 'mod_resource', target: 'hp', delta: -2 }] },
+            { telegraph: '空气里骤然响起老顾求救般的模糊嗓音，直往你的太阳穴里钻', interruptible: true, effects: [{ op: 'mod_resource', target: 'san', delta: -3 }] }
+          ],
+          on_defeat: [{ op: 'set_flag', target: 'case_solved' }, { op: 'grant_item', target: 'brass_compass' }]
         }
       ];
+      pack.人物 = [
+        {
+          id: 'npc_granny', name: '陆婆婆', role: '街口杂货铺老掌柜',
+          public_appearance: '披着褪色蓝布围裙，银发梳得一丝不苟，左手总握着一把小铜秤。',
+          voice_and_manner: '说话慢声细气却极有主心骨，一旦关上店门便像换了个人般沉稳。',
+          known_gossip: '在雾港摆摊四十余年，熟知老邮局与旧灯塔每一任值班员的家底。',
+          assist_skill: 'talk',
+          assist_text: '陆婆婆替你兜住街坊疑虑并递过一枚定神草包',
+          assist_effects: [{ op: 'mod_resource', target: 'san', delta: 2 }]
+        }
+      ];
+      pack.结局.unshift({
+        id: 'end_coc_truth', title: '雾散潮回 · 守住旧港长夜', type: 'triumph', when: 'flag:case_solved && clue.cl_code==truth',
+        summary: '你赶跑了地下室的咸腥暗影，对照纸带电码锁死通往海角灯塔的旧线缆，天明前把陆婆婆护送回家。老邮局窗外第一班汽笛吹破浓雾，潮钟暂时退回深海。'
+      });
       pack.场景 = [
         {
-          id: 's_dock', name: '雾港老邮局前厅',
+          id: 's_dock', name: '雾港老邮局前厅', safe_rest: true,
           atmo: '潮湿的木柜台后方堆着未分拣的旧包裹，窗外雾色浓得连对街路灯都晕成一团淡黄。',
           npc_tell: '陆婆婆（对面杂货铺老掌柜）说话慢悠悠的，一提老顾就不自觉攥紧围裙边，眼神总往柜台底下飘；你若追问昨夜的钟声，她会先打岔劝你早些回去歇着。',
           exits: ['s_sort'],
@@ -194,10 +267,10 @@
               }
             },
             {
-              id: 'hz_granny', label: '套陆婆婆的话', skill: 'talk', difficulty: 'hard',
+              id: 'hz_granny', label: '套陆婆婆的话', skill: 'talk', difficulty: 'hard', once: true,
               keywords: ['陆婆婆', '老太太', '掌柜', '问话', '老顾'],
               outcomes: {
-                crit_success: [{ op: 'set_flag', target: 'granny_warned' }, { op: 'emit_contract', text: '陆婆婆压低嗓子承认昨夜看见灯塔那头有绿光一闪，还塞给你半截老顾遗落的备用铜钥匙' }],
+                crit_success: [{ op: 'set_flag', target: 'granny_warned' }, { op: 'grant_item', target: 'brass_compass' }, { op: 'emit_contract', text: '陆婆婆压低嗓子承认昨夜看见灯塔那头有绿光一闪，还把祖传的校时怀表罗盘借给了你' }],
                 success: [{ op: 'set_flag', target: 'granny_warned' }, { op: 'emit_contract', text: '陆婆婆叹口气松了口，说起老顾这周总半夜去地下室守着旧电报机' }],
                 partial: [{ op: 'emit_contract', text: '陆婆婆含糊几句便匆匆转身收摊，但临走前还是朝分拣室门锁方向抬了抬下巴' }],
                 failure: [{ op: 'emit_contract', text: '陆婆婆警惕地闭上嘴，只推说自己耳朵背，再不肯搭话' }],
@@ -218,10 +291,10 @@
           ]
         },
         {
-          id: 's_sort', name: '荒废分拣室',
+          id: 's_sort', name: '荒废分拣室', safe_rest: true,
           atmo: '一排排掉漆的木格塞满发黄的退信，唯独最下层那个标着海角灯塔的格子潮得发黑。',
           npc_tell: '屋角老旧排风扇早就停转，叶片上却还时不时被某种冷风带得轻晃半格。',
-          exits: ['s_dock', 's_cellar'],
+          exits: ['s_dock', { target: 's_cellar', when: 'clue.cl_log==truth || clue.cl_log==surface || flag:heard_morse', locked_hint: '须先翻看柜台日志或细听楼下动静，方能找准地下室暗锁机关' }],
           hotzones: [
             {
               id: 'hz_letter', label: '检查无邮戳湿信', skill: 'spot', difficulty: 'regular', blind: true,
@@ -260,7 +333,9 @@
           ]
         },
         {
-          id: 's_cellar', name: '地下旧电报室',
+          id: 's_cellar', name: '地下旧电报室', safe_rest: false,
+          on_enter_once: true,
+          on_enter: [{ op: 'mod_resource', target: 'san', delta: -1 }, { op: 'emit_contract', text: '刚踏下最末一级湿滑石阶，空气里浓重的海腥压迫感便扑面而来' }],
           atmo: '一台早已断线的发报机还在自己哒哒轻响，纸带吐了一地，潮湿的砖墙缝里浮着暗绿色的盐霜。',
           npc_tell: '发报机铜座旁边摆着半杯凉透的浓茶，屋角阴影正沿着墙根一寸一寸往外漫。',
           exits: ['s_sort'],
@@ -278,11 +353,11 @@
               }
             },
             {
-              id: 'hz_shadow', label: '迎战潮湿黑影', skill: 'dodge', alt_skills: ['brawl'], difficulty: 'regular',
+              id: 'hz_shadow', label: '迎战潮湿黑影', skill: 'dodge', alt_skills: ['brawl'], difficulty: 'regular', once: true,
               threat_id: 'th_tide_shadow',
               keywords: ['黑影', '怪物', '阴影', '迎战', '躲避'],
               outcomes: {
-                crit_success: [{ op: 'switch_phase', phase: 'explore' }, { op: 'set_flag', target: 'case_solved' }, { op: 'emit_contract', text: '你翻身甩开扑来的盐霜手臂，一灯照穿地下室排潮口，黑影发出刺耳啸声缩回海水暗渠' }],
+                crit_success: [{ op: 'set_flag', target: 'defeated_th_tide_shadow' }, { op: 'switch_phase', phase: 'explore' }, { op: 'set_flag', target: 'case_solved' }, { op: 'emit_contract', text: '你翻身甩开扑来的盐霜手臂，一灯照穿地下室排潮口，黑影发出刺耳啸声缩回海水暗渠' }],
                 success: [{ op: 'switch_phase', phase: 'encounter', threat_id: 'th_tide_shadow' }, { op: 'emit_contract', text: '你险险避开湿冷扑击，抓紧手边物事与阴影周旋对峙' }],
                 partial: [{ op: 'switch_phase', phase: 'encounter', threat_id: 'th_tide_shadow' }, { op: 'mod_resource', target: 'hp', delta: -2 }],
                 failure: [{ op: 'switch_phase', phase: 'encounter', threat_id: 'th_tide_shadow' }, { op: 'mod_resource', target: 'hp', delta: -3 }, { op: 'mod_resource', target: 'san', delta: -2 }],
@@ -316,6 +391,8 @@
         nat1_shift: 1,
         enable_position_effect: false,
         enable_encounter: true,
+        dynamicGrantMode: 'open',
+        vital_res: 'hp',
         degree_labels: {
           crit_success: '惊艳大捷',
           success: '漂亮命中',
@@ -342,19 +419,28 @@
             id: 'cain', name: '凯恩', role: '折剑巡路骑士',
             bio: '甲片上还留着旧年河谷战役的豁口，说话直来直去，看见落单的商旅总爱多顺路送一程。',
             attrs: { str: 16, dex: 12, con: 15, int: 10, wis: 12, cha: 12 },
-            skills: { athletics: 3, stealth: 0, investigation: 1, perception: 2, insight: 2, arcana: 0, attack: 4 }
+            skills: { athletics: 3, stealth: 0, investigation: 1, perception: 2, insight: 2, arcana: 0, attack: 4 },
+            init_tags: ['knight_plate'],
+            init_items: ['healing_potion', 'torch'],
+            init_abilities: ['smite_strike']
           },
           {
             id: 'lyra', name: '莱拉', role: '灰塔学徒法师',
             bio: '袍角常沾着干透的灰烬，手边那本法术笔记写满了密密麻麻的批注。平时总嫌麻烦，真动起真格来却比谁都护着同伴。',
             attrs: { str: 8, dex: 14, con: 12, int: 17, wis: 13, cha: 11 },
-            skills: { athletics: 0, stealth: 2, investigation: 4, perception: 2, insight: 2, arcana: 5, attack: 4 }
+            skills: { athletics: 0, stealth: 2, investigation: 4, perception: 2, insight: 2, arcana: 5, attack: 4 },
+            init_tags: ['arcane_ward'],
+            init_items: ['healing_potion', 'rune_cloak'],
+            init_abilities: ['arcane_bolt', 'minor_mend']
           },
           {
             id: 'bren', name: '布伦', role: '森林采药斥候',
             bio: '走路轻得像落叶，腰间挂着几只装满苦味草膏的小皮囊。熟悉官道外头每一条野径，也最懂怎么避开半夜亮火的营地。',
             attrs: { str: 11, dex: 17, con: 13, int: 12, wis: 15, cha: 10 },
-            skills: { athletics: 2, stealth: 5, investigation: 2, perception: 4, insight: 3, arcana: 0, attack: 4 }
+            skills: { athletics: 2, stealth: 5, investigation: 2, perception: 4, insight: 3, arcana: 0, attack: 4 },
+            init_tags: ['scout_step'],
+            init_items: ['healing_potion', 'torch'],
+            init_abilities: ['minor_mend']
           }
         ]
       },
@@ -373,7 +459,7 @@
         { id: 'wis_mod', name: '感知调整', op: 'linear', base: -5, terms: [{ ref: 'wis', mul: 0.5 }], floor: true }
       ],
       资源: [
-        { id: 'hp', name: '生命', init: 24, min: 0, max: 32, direction: 'down_is_bad', aliases: ['HP'] },
+        { id: 'hp', name: '生命', init: 24, min: 0, max: 32, direction: 'down_is_bad', shock_gte: 6, on_limit: [{ op: 'trigger_ending', target: 'end_dnd_fall' }], aliases: ['HP'] },
         { id: 'spell_slot', name: '法术位', init: 3, min: 0, max: 4, direction: 'down_is_bad', aliases: ['术位'] },
         { id: 'stamina', name: '斗气/余勇', init: 3, min: 0, max: 4, direction: 'down_is_bad', aliases: ['体力'] }
       ],
@@ -387,18 +473,41 @@
         { id: 'attack', name: '战技交锋', attr: 'str', attr_mod_derived: 'str_mod', base: 2, aliases: ['攻击', '交锋'] }
       ],
       道具: [
-        { id: 'healing_potion', name: '治疗药水', consume_mode: 'charges', init_charges: 2, desc: '甜涩的红莓药液，喝下可迅速愈合皮肉创口。', effects: [{ op: 'mod_resource', target: 'hp', delta: 8 }] },
-        { id: 'torch', name: '松脂火把', consume_mode: 'charges', init_charges: 3, desc: '驱散林间雾暗，照出山道岔口的伪装陷阱。', effects: [{ op: 'add_tag', target: 'high_ground' }] }
+        { id: 'healing_potion', name: '治疗药水', consume_mode: 'charges', init_charges: 2, start_owned: true, desc: '甜涩的红莓药液，喝下可迅速愈合皮肉创口。', effects: [{ op: 'mod_resource', target: 'hp', delta: 8 }] },
+        { id: 'torch', name: '松脂火把', consume_mode: 'charges', init_charges: 3, start_owned: true, desc: '驱散林间雾暗，照出山道岔口的伪装陷阱。', effects: [{ op: 'add_tag', target: 'high_ground' }] },
+        { id: 'rune_cloak', name: '灰塔符文披风', consume_mode: 'infinite', init_charges: 1, start_owned: false, passive_tag: 'arcane_ward', desc: '织入防护银丝的旧旅袍，受袭时可卸去些许冲击。', effects: [{ op: 'add_tag', target: 'high_ground' }] }
+      ],
+      特技: [
+        { id: 'smite_strike', name: '斩铁重击', kind: 'combat', skill: 'attack', cost_res: 'stamina', cost_val: 1, flat_mod: 3, once_encounter: true, desc: '倾注余勇劈出沉重一击，重创强敌并震断其动作。', effects: [{ op: 'damage_threat', delta: 2 }, { op: 'interrupt_intent' }] },
+        { id: 'arcane_bolt', name: '奥术飞弹', kind: 'combat', skill: 'arcana', cost_res: 'spell_slot', cost_val: 1, flat_mod: 3, once_encounter: false, desc: '耗费一环法术位唤出必定命中的奥术光矢，打击敌方架势。', effects: [{ op: 'damage_threat', delta: 1 }] },
+        { id: 'minor_mend', name: '次级治愈术', kind: 'direct', cost_res: 'spell_slot', cost_val: 1, once_encounter: false, desc: '引动温和微光抚平皮肉裂伤，回复少量生命。', effects: [{ op: 'mod_resource', target: 'hp', delta: 6 }] }
       ],
       标签: [
         { id: 'high_ground', name: '先机在握', exclusiveGroup: 'stance', priority: 2, duration: 2, when: '', mod: { advantage: true }, aura_text: '你占据上风视野，出手角度干净利落' },
-        { id: 'singed', name: '炉渣灼痛', exclusiveGroup: 'burn', priority: 1, duration: 2, when: '', mod: { flat: -2 }, aura_text: '衣甲焦糊发烫，动作略微迟滞' }
+        { id: 'singed', name: '炉渣灼痛', exclusiveGroup: 'burn', priority: 1, duration: 2, when: '', mod: { flat: -2 }, aura_text: '衣甲焦糊发烫，动作略微迟滞' },
+        { id: 'knight_plate', name: '重甲护身', exclusiveGroup: 'armor', priority: 1, duration: -1, when: '', mod: { mitigate: 1 }, aura_text: '铆钉板甲与厚皮衬里替你卸下皮肉刮擦' },
+        { id: 'arcane_ward', name: '奥秘灵觉', exclusiveGroup: 'relic', priority: 1, duration: -1, when: '', mod: { flat: 2, protect_fumble: true }, aura_text: '魔网微澜时刻轻拂指尖，难在施法时彻底失控' },
+        { id: 'scout_step', name: '林间轻足', exclusiveGroup: 'armor', priority: 1, duration: -1, when: '', mod: { flat: 2 }, aura_text: '踩在落叶碎石上的步点既轻且稳' }
       ],
-      线索: [], 威胁: [], 时钟: [], 牌堆: [], 场景: [], 人物: [], 开场白: ''
+      线索: [], 威胁: [], 时钟: [], 牌堆: [], 场景: [], 人物: [],
+      结局: [{ id: 'end_dnd_fall', title: '冒险折戟长夜', type: 'ruin', summary: '力战耗尽最后一分生机，林道与荒原上的火光悄然熄灭。' }],
+      开场白: ''
     };
 
     if (含示例) {
       pack.开场白 = '灰钟酒馆的壁炉烧得劈啪作响，外头却下着细冷的秋雨。药材商老霍尔把一只沾满泥巴的断辕铁环搁在橡木桌上，指节发白：原本该在黄昏进镇的货车队，连车带马全断在城西断桥那段林道里了。老板娘递来一碗热麦酒，压低嗓子提醒你，昨夜林子里头传来过打铁似的叮当声，可那座废弃石窑早就塌了顶，哪儿来的铁匠。';
+      pack.人物 = [
+        {
+          id: 'npc_mila', name: '护卫米拉', role: '老霍尔的雇佣弩手',
+          public_appearance: '肩挎上过弦的轻型手弩，披着溅满泥点的短斗篷。',
+          voice_and_manner: '说话简练果断，瞄准前习惯抿嘴轻吹掉弦上的雨水。',
+          known_gossip: '在山道口伏击时受过伤，一直想夺回被劫走的药车伙计。',
+          assist_skill: 'attack',
+          assist_text: '米拉从侧翼掩护放出一记精准弩箭牵制敌人',
+          assist_effects: [{ op: 'damage_threat', delta: 1 }]
+        }
+      ];
+      pack.结局.unshift({ id: 'end_dnd_win', title: '护回药车与石窑密账', type: 'triumph', when: 'flag:boss_defeated && clue.cl_ledger==truth', summary: '蚀铁头目被你压制擒下，货车伙计顺利脱险，账本残页也交到镇议会手中。' });
       pack.线索 = [
         { id: 'cl_ring', title: '断辕铁环', core_clue: true, surface: '铁环断口泛着一圈焦蓝，不像山洪或兽爪扯裂的模样。', truth: '这是被某种高热铁钳先烧红再猛力绞断的，铸造手法带着黑石氏族偷炉铁匠的习惯。', polluted: '雨水冲淡了焦痕，你只当是老旧货车失修自己崩断的。' },
         { id: 'cl_tracks', title: '泥地铁靴印', core_clue: true, surface: '车辙边除了拉货骡马印，还散着几排杂乱矮小的抓痕。', truth: '杂乱蹄印里混着一双沉重得反常的铁掌靴印，特意压着骡车退往北坡那座废弃石窑。', polluted: '你顺着滑落的土坡往溪谷望去，差点跟着野鹿踩出的兽径绕进深山。' },
@@ -541,6 +650,7 @@
         ],
         enable_position_effect: true,
         enable_encounter: false,
+        dynamicGrantMode: 'open',
         degree_labels: {
           crit_success: '双六奇效',
           success: '安然过关',
@@ -566,19 +676,28 @@
             id: 'xu_an', name: '许安', role: '加班归家的测绘员',
             bio: '肩上挎着卷图纸筒，习惯把每条通道的门牌和步距默默记在心里。越是慌的时候，他反而越爱拿铅笔在纸边画草图压惊。',
             attrs: { study: 2, prowl: 1, finesse: 2, resolve: 2 },
-            skills: { study: 2, prowl: 1, finesse: 2, resolve: 2 }
+            skills: { study: 2, prowl: 1, finesse: 2, resolve: 2 },
+            init_tags: ['calm_sketch'],
+            init_items: ['flashlight_item'],
+            init_abilities: ['steady_glance']
           },
           {
             id: 'ji_qing', name: '季晴', role: '夜间便利店店员',
             bio: '帆布包里常年备着胶带、干电池和半包薄荷糖。嘴上念叨着想早点回家补觉，可真碰见落单发抖的人，还是会先把热饮塞过去。',
             attrs: { study: 2, prowl: 2, finesse: 1, resolve: 2 },
-            skills: { study: 2, prowl: 2, finesse: 1, resolve: 2 }
+            skills: { study: 2, prowl: 2, finesse: 1, resolve: 2 },
+            init_tags: ['mint_relief'],
+            init_items: ['flashlight_item'],
+            init_abilities: ['flash_brace']
           },
           {
             id: 'tang_he', name: '唐鹤', role: '老地铁检修工',
             bio: '袖口洗得发白，腰上挂着一串叮当作响的检修钥匙。他在这条老线路底下走了大半辈子，哪节车厢的灯管眨得不对劲，扫一眼就能察觉。',
             attrs: { study: 1, prowl: 2, finesse: 2, resolve: 2 },
-            skills: { study: 1, prowl: 2, finesse: 2, resolve: 2 }
+            skills: { study: 1, prowl: 2, finesse: 2, resolve: 2 },
+            init_tags: ['calm_sketch'],
+            init_items: ['flashlight_item'],
+            init_abilities: ['steady_glance']
           }
         ]
       },
@@ -590,7 +709,7 @@
       ],
       派生: [],
       资源: [
-        { id: 'stress', name: '压力', init: 0, min: 0, max: 9, direction: 'up_is_bad', aliases: ['精神压力'] },
+        { id: 'stress', name: '压力', init: 0, min: 0, max: 9, direction: 'up_is_bad', shock_gte: 3, on_limit: [{ op: 'trigger_ending', target: 'end_bitd_break' }], aliases: ['精神压力'] },
         { id: 'flashlight', name: '手电余电', type: 'usage_die', usage_chain: ['d8', 'd6', 'd4'], degrade_lte: 2, init: 1, min: 0, max: 1, direction: 'down_is_bad', aliases: ['手电'] }
       ],
       技能: [
@@ -600,16 +719,36 @@
         { id: 'resolve', name: '决断', attr: 'resolve', base: 1, aliases: ['硬抗', '拉闸'] }
       ],
       道具: [
-        { id: 'flashlight_item', name: '应急强光手电', consume_mode: 'usage_die', usage_chain: ['d8', 'd6', 'd4'], degrade_lte: 2, resource_id: 'flashlight', desc: '照射黑暗涂鸦与隐藏刻度，每次深照可能令余电降档。', effects: [] }
+        { id: 'flashlight_item', name: '应急强光手电', consume_mode: 'usage_die', usage_chain: ['d8', 'd6', 'd4'], degrade_lte: 2, resource_id: 'flashlight', start_owned: true, desc: '照射黑暗涂鸦与隐藏刻度，每次深照可能令余电降档。', effects: [] }
+      ],
+      特技: [
+        { id: 'steady_glance', name: '默数步距压惊', kind: 'direct', cost_res: '', cost_val: 0, once_encounter: false, desc: '闭眼默念通道砖数稳住心神，稍解逼近的心理压迫。', effects: [{ op: 'mod_resource', target: 'stress', delta: -1 }, { op: 'remove_tag', target: 'in_dark' }] },
+        { id: 'flash_brace', name: '逆光急断', kind: 'boost', skill: 'finesse', cost_res: '', cost_val: 0, flat_mod: 1, desc: '借冷白灯光余晖稳住手部动作，小幅提高灵巧精度。', effects: [] }
       ],
       标签: [
-        { id: 'in_dark', name: '灯管暗灭', exclusiveGroup: 'station_light', priority: 2, duration: 2, when: '', mod: { pool_mod: -1 }, aura_text: '头顶日光灯刺啦熄灭，四周只剩隧道吹出的闷风' }
+        { id: 'in_dark', name: '灯管暗灭', exclusiveGroup: 'station_light', priority: 2, duration: 2, when: '', mod: { pool_mod: -1 }, aura_text: '头顶日光灯刺啦熄灭，四周只剩隧道吹出的闷风' },
+        { id: 'calm_sketch', name: '路线测绘在胸', exclusiveGroup: 'station_trait', priority: 1, duration: -1, when: '', mod: { pool_mod: 1 }, aura_text: '站台每根立柱间距都在脑海里标好了刻度' },
+        { id: 'mint_relief', name: '清凉定神', exclusiveGroup: 'station_trait', priority: 1, duration: -1, when: '', mod: { protect_fumble: true }, aura_text: '舌底一丝薄荷凉意压住了发抖的念头' }
       ],
-      线索: [], 威胁: [], 时钟: [], 牌堆: [], 场景: [], 人物: [], 开场白: ''
+      线索: [], 威胁: [], 时钟: [], 牌堆: [], 场景: [], 人物: [],
+      结局: [{ id: 'end_bitd_break', title: '失神滞留长夜站台', type: 'ruin', summary: '压力彻底冲垮理智防线，你在幽灵列车的报站女声里下意识迈出了黄线。' }],
+      开场白: ''
     };
 
     if (含示例) {
       pack.开场白 = '末班车广播刚卡顿了一瞬，七号站台顶上的日光灯便齐刷刷暗成发青的冷白。电子屏上的站名全乱了码，只有铁栏杆上新贴着一张被胶水糊皱的白纸须知：别回头数背后有几双鞋、灯灭时立刻背对轨道、听见检票钳轻响就出示车票。远处隧道口传来潮湿的铁轨震颤，可站台尽头那扇写着「工作人员通道」的铁门，此刻正虚掩着一条窄缝。';
+      pack.人物 = [
+        {
+          id: 'npc_chen', name: '老陈', role: '值班室老站务员',
+          public_appearance: '缩在检票闸机阴影里，怀里紧紧抱着一盏灭掉的信号提灯。',
+          voice_and_manner: '语速压得很低，每说完一句都会下意识朝轨道玻璃瞄一眼。',
+          known_gossip: '手里知道工作人员通道哪道铁闸不必触动报警响铃。',
+          assist_skill: 'prowl',
+          assist_text: '老陈拉了你一把避开巡逻车灯直射',
+          assist_effects: [{ op: 'mod_resource', target: 'stress', delta: -1 }]
+        }
+      ];
+      pack.结局.unshift({ id: 'end_bitd_win', title: '升起卷帘走出末班站台', type: 'triumph', when: 'flag:escaped_station', summary: '应急闸刀合上瞬间，夜风顺着楼梯通道灌入，凌晨街灯正安静地亮在地面出口之外。' });
       pack.时钟 = [
         { id: 'clk_midnight', name: '午夜幽灵列车进站', segments: 6, on_full: [{ op: 'mod_resource', target: 'stress', delta: 3 }, { op: 'emit_contract', text: '站台远端刺眼的车灯猛地劈开黑暗，幽灵末班车滑入月台并开启所有锈蚀车门' }] },
         { id: 'clk_gaze', name: '异常注视逼近', segments: 4, on_full: [{ op: 'add_tag', target: 'in_dark' }, { op: 'mod_resource', target: 'stress', delta: 2 }] }
@@ -738,6 +877,7 @@
         ],
         enable_position_effect: false,
         enable_encounter: false,
+        dynamicGrantMode: 'open',
         degree_labels: {
           crit_success: '妙手翻盘',
           success: '稳妥成事',
@@ -797,12 +937,30 @@
         { id: 'empathy', name: '共情套话', attr: 'empathy', base: 0, aliases: ['共情', '安抚'] }
       ],
       道具: [],
+      特技: [
+        { id: 'piercing_word', name: '冷言点破', kind: 'boost', skill: 'sharp', cost_res: 'leverage', cost_val: 1, flat_mod: 1, desc: '耗费一点场面筹码拆穿对方话锋里的破绽。', effects: [] },
+        { id: 'calm_breath', name: '静气定局', kind: 'direct', cost_res: 'leverage', cost_val: 1, desc: '顺着壁炉余温平复紊乱心绪，重拾从容筹码。', effects: [{ op: 'mod_resource', target: 'composure', delta: 2 }] }
+      ],
       标签: [],
-      线索: [], 威胁: [], 时钟: [], 牌堆: [], 场景: [], 人物: [], 开场白: ''
+      线索: [], 威胁: [], 时钟: [], 牌堆: [], 场景: [], 人物: [], 结局: [], 开场白: ''
     };
 
     if (含示例) {
       pack.开场白 = '大雪把通往山下的盘山路彻底封死了，壁炉里的松木烧得暖烘烘的，可长桌边几张脸却一个比一个凉。管家刚把火漆封好的遗嘱铜匣摆上桌面，窗外便猛地断了电——黑暗不过持续了眨眼的工夫，备用烛火亮起时，铜匣上的火漆竟已裂开一道整齐的薄口。坐在主位左侧的大少爷先沉不住气，冷笑着把目光缓缓扫过在座每一个人。';
+      pack.人物 = [
+        {
+          id: 'npc_acheng', name: '花匠阿诚', role: '温室老佣人',
+          public_appearance: '棉袄袖口总沾着湿润腐叶土，沉默寡言地站在屏风边。',
+          voice_and_manner: '只有提起兰花与老爷子嘱托时眼神才会亮一下。',
+          known_gossip: '大雪前夜独自往温室端过一只带铜锁的小木箱。',
+          assist_skill: 'sharp',
+          assist_text: '阿诚在烛火暗角悄悄指了指老管家袖口边的苔泥',
+          assist_effects: [{ op: 'mod_resource', target: 'composure', delta: 1 }]
+        }
+      ];
+      pack.结局 = [
+        { id: 'end_pbta_win', title: '雪夜拆封 · 遗嘱尘埃落定', type: 'triumph', when: 'flag:will_revealed', summary: '火漆掉包的真意与密嘱全数水落石出，暴雪初歇，众人各自安静退场。' }
+      ];
       pack.时钟 = [
         { id: 'clk_suspicion', name: '席间猜忌升级', segments: 6, on_full: [{ op: 'mod_resource', target: 'composure', delta: -2 }, { op: 'emit_contract', text: '大少爷猛拍桌面要求立刻锁死所有人房间，席间彻底剑拔弩张' }] }
       ];
@@ -931,6 +1089,7 @@
     if (pack && 是数组(pack.派生)) base.派生 = 深(pack.派生);
     if (pack && 是数组(pack.资源) && pack.资源.length) base.资源 = 深(pack.资源);
     if (pack && 是数组(pack.技能) && pack.技能.length) base.技能 = 深(pack.技能);
+    if (pack && 是数组(pack.特技) && pack.特技.length) base.特技 = 深(pack.特技);
     if (pack && 是数组(pack.标签)) base.标签 = 深(pack.标签);
     if (pack && 文(pack.主题)) base.主题 = 文(pack.主题);
     if (pack && 是对象(pack.自由度)) base.自由度 = 深(pack.自由度);
@@ -969,7 +1128,7 @@
   function 应用增量补丁(pack, patch) {
     var next = 深(pack || 取框架('coc7e', { 含示例: false }));
     var p = 是对象(patch) ? patch : {};
-    var added = { attrs: 0, derived: 0, resources: 0, skills: 0, items: 0, tags: 0, clues: 0, threats: 0, clocks: 0, decks: 0, scenes: 0, npcs: 0, presets: 0 };
+    var added = { attrs: 0, derived: 0, resources: 0, skills: 0, items: 0, tags: 0, abilities: 0, clues: 0, threats: 0, clocks: 0, decks: 0, scenes: 0, npcs: 0, endings: 0, presets: 0 };
 
     function 并表(key, patchKey, statKey) {
       var inc = p[patchKey];
@@ -984,6 +1143,7 @@
     并表('资源', 'addResources', 'resources');
     并表('技能', 'addSkills', 'skills');
     并表('道具', 'addItems', 'items');
+    并表('特技', 'addAbilities', 'abilities');
     并表('标签', 'addTags', 'tags');
     并表('线索', 'addClues', 'clues');
     并表('威胁', 'addThreats', 'threats');
@@ -991,6 +1151,7 @@
     并表('牌堆', 'addDecks', 'decks');
     并表('场景', 'addScenes', 'scenes');
     并表('人物', 'addNpcs', 'npcs');
+    并表('结局', 'addEndings', 'endings');
     if (是对象(p.patchRules)) {
       var prevRules = next.规则 || {};
       var nextIv = 是对象(p.patchRules.intervention)

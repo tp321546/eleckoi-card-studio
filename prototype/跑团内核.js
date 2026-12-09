@@ -37,6 +37,7 @@
 
   var TRPG_STRIP_REGEX = /(?:^|\r?\n)[ \t]*@@(?:CHK|EVT)[^@\r\n]{1,220}@@[ \t]*(?=\r?\n|$)/g;
   var CKPT_PREFIX = 'ektrpg1.';
+  var CKPT3_PREFIX = 'ektrpg3.';
   var CKPT_MAX_BYTES = 1500;
 
   var ATTR_ALIAS_GROUPS = [
@@ -84,6 +85,34 @@
 
   function 含数字(s) {
     return /[0-9０-９]/.test(String(s == null ? '' : s));
+  }
+
+  function 好感档位名(val) {
+    var v = 数(val, 30);
+    if (v >= 85) return '生死相托';
+    if (v >= 65) return '推心置腹';
+    if (v >= 45) return '颇具好感';
+    if (v >= 25) return '点头之交';
+    if (v >= 10) return '心存芥蒂';
+    return '几近决裂';
+  }
+
+  function 财富档位名(tier) {
+    var names = ['身无分文', '手头拮据', '衣食无忧', '颇有余财', '挥金如土'];
+    return names[限(整数(tier, 1), 0, 4)] || '手头拮据';
+  }
+
+  function 找人物(pack, raw) {
+    var key = 文(raw).toLowerCase();
+    if (!key) return null;
+    var list = (pack && pack.人物) || [];
+    for (var i = 0; i < list.length; i++) {
+      var n = list[i];
+      if (!n) continue;
+      if (文(n.id).toLowerCase() === key || 文(n.name).toLowerCase() === key) return n;
+      if (是数组(n.aliases) && n.aliases.some(function (a) { return 文(a).toLowerCase() === key; })) return n;
+    }
+    return null;
   }
 
   /* ---------------- 1. 别名容错编译器 ---------------- */
@@ -135,6 +164,8 @@
     var tagIdx = 建索引(p.标签, []);
     var itemIdx = 建索引(p.道具, []);
     var clockIdx = 建索引(p.时钟, []);
+    var abIdx = 建索引(p.特技, []);
+    var endIdx = 建索引(p.结局, []);
 
     function 归(oldVal, idx, label) {
       var v = 文(oldVal);
@@ -160,22 +191,54 @@
         if (ef.target) {
           if (ef.op === 'mod_resource') ef.target = 归(ef.target, resIdx, '效果资源');
           else if (ef.op === 'tick_clock') ef.target = 归(ef.target, clockIdx, '效果时钟');
-          else if (ef.op === 'unlock_clue' || ef.op === 'pollute_clue') ef.target = 归(ef.target, clueIdx, '效果线索');
+          else if (ef.op === 'unlock_clue' || ef.op === 'pollute_clue' || ef.op === 'heal_polluted') ef.target = 归(ef.target, clueIdx, '效果线索');
           else if (ef.op === 'move_scene') ef.target = 归(ef.target, sceneIdx, '效果场景');
           else if (ef.op === 'draw_deck') ef.target = 归(ef.target, deckIdx, '效果牌堆');
           else if (ef.op === 'add_tag' || ef.op === 'remove_tag') ef.target = 归(ef.target, tagIdx, '效果标签');
           else if (ef.op === 'grant_item' || ef.op === 'consume_item') ef.target = 归(ef.target, itemIdx, '效果道具');
+          else if (ef.op === 'grant_ability') ef.target = 归(ef.target, abIdx, '效果特技');
+          else if (ef.op === 'trigger_ending') ef.target = 归(ef.target, endIdx, '效果结局');
         }
         if (ef.op === 'switch_phase' && ef.threat_id) ef.threat_id = 归(ef.threat_id, threatIdx, '遭遇威胁');
         if (ef.op === 'enqueue_followup' && ef.skill) ef.skill = 归(ef.skill, skillIdx, '后续技能');
       });
     }
 
-    (p.道具 || []).forEach(function (it) { 归效果(it && it.effects); });
+    (p.资源 || []).forEach(function (rs) {
+      if (!rs) return;
+      if (rs.on_limit) 归效果(rs.on_limit);
+      if (rs.on_shock) 归效果(rs.on_shock);
+    });
+    (p.特技 || []).forEach(function (ab) {
+      if (!ab) return;
+      if (ab.skill) ab.skill = 归(ab.skill, skillIdx, '特技技能');
+      if (ab.cost_res) ab.cost_res = 归(ab.cost_res, resIdx, '特技消耗资源');
+      if (ab.effects) 归效果(ab.effects);
+    });
+    (p.人物 || []).forEach(function (npc) {
+      if (!npc) return;
+      if (npc.assist_skill) npc.assist_skill = 归(npc.assist_skill, skillIdx, '队友协同技能');
+      if (npc.assist_effects) 归效果(npc.assist_effects);
+    });
+    (p.结局 || []).forEach(function (ed) {
+      if (ed && ed.effects) 归效果(ed.effects);
+    });
+    (p.道具 || []).forEach(function (it) {
+      if (!it) return;
+      if (it.passive_tag) it.passive_tag = 归(it.passive_tag, tagIdx, '道具常驻标签');
+      归效果(it.effects);
+    });
     (p.威胁 || []).forEach(function (th) {
       if (!th) return;
       if (th.resist_skill) th.resist_skill = 归(th.resist_skill, skillIdx, '威胁对抗技能');
       (th.intents || []).forEach(function (it) { 归效果(it && it.effects); });
+      if (th.on_defeat) 归效果(th.on_defeat);
+    });
+    (p.建角 && p.建角.presets || []).forEach(function (pr) {
+      if (!pr) return;
+      if (是数组(pr.init_items)) pr.init_items = pr.init_items.map(function (id) { return 归(id, itemIdx, '预设初始道具'); });
+      if (是数组(pr.init_tags)) pr.init_tags = pr.init_tags.map(function (id) { return 归(id, tagIdx, '预设天赋标签'); });
+      if (是数组(pr.init_abilities)) pr.init_abilities = pr.init_abilities.map(function (id) { return 归(id, abIdx, '预设初始特技'); });
     });
     (p.时钟 || []).forEach(function (ck) { 归效果(ck && ck.on_full); });
     (p.牌堆 || []).forEach(function (dk) {
@@ -300,11 +363,61 @@
       if ((m = /^!flag:(.+)$/.exec(tok))) return !flags[文(m[1])];
       if ((m = /^tag:(.+)$/.exec(tok))) {
         var tid = 文(m[1]);
-        return tags.some(function (t) { return (typeof t === 'string' ? t : t && t.id) === tid; });
+        var hasDynTag = (state.dyn_tags || []).some(function (t) { return t && (t.id === tid || t.name === tid); });
+        return hasDynTag || tags.some(function (t) { return (typeof t === 'string' ? t : t && t.id) === tid; });
       }
       if ((m = /^!tag:(.+)$/.exec(tok))) {
         var tid2 = 文(m[1]);
-        return !tags.some(function (t) { return (typeof t === 'string' ? t : t && t.id) === tid2; });
+        var hasDynTag2 = (state.dyn_tags || []).some(function (t) { return t && (t.id === tid2 || t.name === tid2); });
+        return !hasDynTag2 && !tags.some(function (t) { return (typeof t === 'string' ? t : t && t.id) === tid2; });
+      }
+      if ((m = /^clue\.([A-Za-z0-9_-]+)\s*(==|!=)\s*(truth|surface|polluted)$/.exec(tok))) {
+        var cObj = (state.clues && state.clues[m[1]]) || null;
+        var cState = cObj ? cObj.state : 'locked';
+        return m[2] === '==' ? (cState === m[3]) : (cState !== m[3]);
+      }
+      if ((m = /^(!?)item:(.+)$/.exec(tok))) {
+        var iid = 文(m[2]);
+        var itObj = state.items && state.items[iid];
+        var hasIt = !!(itObj && (itObj.mode === 'infinite' || (itObj.mode === 'usage_die' ? itObj.die !== 'empty' : 整数(itObj.charges, 0) > 0)));
+        return m[1] === '!' ? !hasIt : hasIt;
+      }
+      if ((m = /^(!?)ability:(.+)$/.exec(tok))) {
+        var aid = 文(m[2]);
+        var hasAb = (state.abilities || []).indexOf(aid) >= 0 || (state.dyn_abilities || []).some(function (a) { return a && (a.id === aid || a.name === aid); });
+        return m[1] === '!' ? !hasAb : hasAb;
+      }
+      if ((m = /^(!?)party:(.+)$/.exec(tok))) {
+        var pid = 文(m[2]);
+        var inParty = (state.party || []).indexOf(pid) >= 0;
+        return m[1] === '!' ? !inParty : inParty;
+      }
+      if ((m = /^aff\.([A-Za-z0-9_-]+)\s*(<=|>=|==|<|>)\s*(-?\d+(?:\.\d+)?)$/.exec(tok))) {
+        var aCur = (state.affinity && state.affinity[m[1]] != null) ? 数(state.affinity[m[1]], 30) : 30;
+        var aRhs = Number(m[3]);
+        if (m[2] === '<=') return aCur <= aRhs;
+        if (m[2] === '>=') return aCur >= aRhs;
+        if (m[2] === '==') return aCur === aRhs;
+        if (m[2] === '<') return aCur < aRhs;
+        if (m[2] === '>') return aCur > aRhs;
+      }
+      if ((m = /^clock\.([A-Za-z0-9_-]+)\s*(<=|>=|==|<|>)\s*(-?\d+(?:\.\d+)?)$/.exec(tok))) {
+        var ckCur = (state.clocks && state.clocks[m[1]] != null) ? 数(state.clocks[m[1]], 0) : 0;
+        var ckRhs = Number(m[3]);
+        if (m[2] === '<=') return ckCur <= ckRhs;
+        if (m[2] === '>=') return ckCur >= ckRhs;
+        if (m[2] === '==') return ckCur === ckRhs;
+        if (m[2] === '<') return ckCur < ckRhs;
+        if (m[2] === '>') return ckCur > ckRhs;
+      }
+      if ((m = /^threat_hp\s*(<=|>=|==|<|>)\s*(-?\d+(?:\.\d+)?)$/.exec(tok))) {
+        var thCur = state.encounter ? 数(state.encounter.hp_cur, 0) : 0;
+        var thRhs = Number(m[2]);
+        if (m[1] === '<=') return thCur <= thRhs;
+        if (m[1] === '>=') return thCur >= thRhs;
+        if (m[1] === '==') return thCur === thRhs;
+        if (m[1] === '<') return thCur < thRhs;
+        if (m[1] === '>') return thCur > thRhs;
       }
       if ((m = /^resource\.([A-Za-z0-9_-]+)\s*(<=|>=|==|<|>)\s*(-?\d+(?:\.\d+)?)$/.exec(tok))) {
         var r = resources[m[1]];
@@ -326,11 +439,11 @@
     var active = (state && state.tags) || [];
     var chosenByGroup = Object.create(null);
     var ungrouped = [];
-    active.forEach(function (entry) {
-      var id = typeof entry === 'string' ? entry : (entry && entry.id);
-      var def = defs[id];
-      if (!def) return;
+    var seenIds = Object.create(null);
+    function 并入标签定义(def) {
+      if (!def || !def.id || seenIds[def.id]) return;
       if (def.when && !匹配条件(def.when, { state: state, skillId: checkCtx && checkCtx.skillId })) return;
+      seenIds[def.id] = true;
       if (def.exclusiveGroup) {
         var prev = chosenByGroup[def.exclusiveGroup];
         var prio = 数(def.priority, 0);
@@ -338,9 +451,22 @@
       } else {
         ungrouped.push(def);
       }
+    }
+    active.forEach(function (entry) {
+      var id = typeof entry === 'string' ? entry : (entry && entry.id);
+      并入标签定义(defs[id]);
+    });
+    /* 遗物/装备道具被动 passive_tag 自动叠加 */
+    var ownedItems = (state && state.items) || {};
+    ((pack && pack.道具) || []).forEach(function (it) {
+      if (!it || !it.id || !it.passive_tag) return;
+      var cur = ownedItems[it.id];
+      var hasIt = !!(cur && (cur.mode === 'infinite' || (cur.mode === 'usage_die' ? cur.die !== 'empty' : 整数(cur.charges, 0) > 0)));
+      if (hasIt && defs[it.passive_tag]) 并入标签定义(defs[it.passive_tag]);
     });
     var finalTags = ungrouped.concat(Object.keys(chosenByGroup).map(function (g) { return chosenByGroup[g]; }));
     var flatMod = 0, bonusDice = 0, penaltyDice = 0, advantage = false, disadvantage = false, poolMod = 0;
+    var mitigate = 0, protectFumble = false, shiftDegree = 0;
     var auras = [];
     finalTags.forEach(function (t) {
       var mod = t.mod || {};
@@ -348,18 +474,53 @@
       bonusDice += 数(mod.bonus_dice, 0);
       penaltyDice += 数(mod.penalty_dice, 0);
       poolMod += 数(mod.pool_mod, 0);
+      mitigate += 数(mod.mitigate, 0);
+      shiftDegree += 整数(mod.shift_degree, 0);
+      if (mod.protect_fumble) protectFumble = true;
       if (mod.advantage) advantage = true;
       if (mod.disadvantage) disadvantage = true;
       if (文(t.aura_text)) auras.push(去数字定性(t.aura_text));
     });
+    /* 动态剧情习得的血脉/天赋标签 */
+    ((state && state.dyn_tags) || []).forEach(function (dt) {
+      if (!dt) return;
+      flatMod += 数(dt.flat, 0);
+      bonusDice += 数(dt.bd, 0);
+      penaltyDice += 数(dt.pd, 0);
+      mitigate += 数(dt.mit, 0);
+      shiftDegree += 整数(dt.sd, 0);
+      if (dt.pf) protectFumble = true;
+      if (文(dt.aura || dt.name)) auras.push(去数字定性(dt.aura || dt.name));
+    });
+    /* 同行队友在场专长协助加成（仅当技能命中 assist_skill 且好感 >= 45 时） */
+    var ctxSkill = checkCtx && checkCtx.skillId ? 文(checkCtx.skillId) : '';
+    if (ctxSkill && state && 是数组(state.party) && state.party.length) {
+      var isD100 = !!(pack && pack.规则 && pack.规则.dice_mode === 'd100_tier');
+      state.party.forEach(function (pid) {
+        var npc = 找人物(pack, pid);
+        if (!npc || !npc.assist_skill || 文(npc.assist_skill) !== ctxSkill) return;
+        var aff = (state.affinity && state.affinity[pid] != null) ? 数(state.affinity[pid], 30) : 30;
+        if (aff >= 85) {
+          flatMod += isD100 ? 10 : 2;
+          protectFumble = true;
+          auras.push(去数字定性((npc.name || pid) + '生死相托默契协助'));
+        } else if (aff >= 45) {
+          flatMod += isD100 ? 5 : 1;
+          auras.push(去数字定性((npc.name || pid) + '在旁协助照应'));
+        }
+      });
+    }
     return {
       tags: finalTags,
-      flatMod: flatMod,
-      bonusDice: bonusDice,
-      penaltyDice: penaltyDice,
-      poolMod: poolMod,
+      flatMod: 限(flatMod, -20, 20),
+      bonusDice: 限(bonusDice, 0, 2),
+      penaltyDice: 限(penaltyDice, 0, 2),
+      poolMod: 限(poolMod, -2, 3),
       advantage: advantage,
       disadvantage: disadvantage,
+      mitigate: 限(mitigate, 0, 3),
+      protect_fumble: protectFumble,
+      shift_degree: 限(shiftDegree, -1, 1),
       auras: auras
     };
   }
@@ -702,6 +863,13 @@
     if (r.matchTwist) complications.push('match_twist');
     if (r.depleted) complications.push('usage_depleted');
     if (r.zeroPenalty) complications.push('zero_dice_penalty');
+    if (t.protect_fumble && degree === 'crit_failure') {
+      degree = 'failure';
+      complications.push('fumble_protected');
+    }
+    if (t.shift_degree) {
+      degree = 移档(degree, 限(整数(t.shift_degree, 0), -1, 1));
+    }
 
     var effTarget = t._effectiveTarget != null ? t._effectiveTarget : targetVal;
     return {
@@ -741,23 +909,29 @@
     var attrIdx = 建索引(p.属性, ATTR_ALIAS_GROUPS);
     var resolvedSkillId = 查索引(skillIdx, rawKey);
     var skDef = (p.技能 || []).filter(function (s) { return s && s.id === resolvedSkillId; })[0] || null;
-    var attrDef = null;
+    var dynSk = null;
     if (!skDef && rawKey) {
+      var rkLower = rawKey.toLowerCase();
+      dynSk = (st.dyn_skills || []).filter(function (ds) { return ds && (文(ds.id).toLowerCase() === rkLower || 文(ds.name).toLowerCase() === rkLower); })[0] || null;
+    }
+    var attrDef = null;
+    if (!skDef && !dynSk && rawKey) {
       var resolvedAttrId = 查索引(attrIdx, rawKey);
       attrDef = (p.属性 || []).filter(function (a) { return a && a.id === resolvedAttrId; })[0] || null;
     }
 
-    var skVal = skDef ? 数(st.skills && st.skills[skDef.id], 数(skDef.base, 0)) : 0;
+    var skVal = skDef ? 数(st.skills && st.skills[skDef.id], 数(skDef.base, 0)) : (dynSk ? 数(st.skills && st.skills[dynSk.id], 数(dynSk.base, 35)) : 0);
     var attrId = skDef ? skDef.attr : (attrDef ? attrDef.id : '');
     var attrVal = attrId ? 数(attrs[attrId], attrDef ? 数(attrDef.init, 0) : 0) : 0;
     var attrMod = (skDef && skDef.attr_mod_derived && derived[skDef.attr_mod_derived] != null) ? 数(derived[skDef.attr_mod_derived], 0) : 0;
-    var tagMod = 收集标签修正(st, p, { skillId: skDef ? skDef.id : (attrId || rawKey) });
+    var tagMod = 收集标签修正(st, p, { skillId: skDef ? skDef.id : (dynSk ? dynSk.id : (attrId || rawKey)) });
     var mode = 文(rules.dice_mode) || 'ndm_sum';
     var diff = 规范难度(hotzone && hotzone.difficulty);
+    var cappedTagFlat = mode === 'd100_tier' ? 限(tagMod.flatMod, -20, 20) : (mode === 'band' ? 限(tagMod.flatMod, -2, 2) : 限(tagMod.flatMod, -5, 5));
 
     var spec = { mode: mode };
     var opts = {
-      flat_mod: tagMod.flatMod + 整数(hotzone && hotzone.mod, 0) + 整数(eo.flat_mod, 0),
+      flat_mod: cappedTagFlat + 整数(hotzone && hotzone.mod, 0) + 整数(eo.flat_mod, 0),
       bonus_dice: tagMod.bonusDice + 整数(eo.bonus_dice, 0),
       penalty_dice: tagMod.penaltyDice + 整数(eo.penalty_dice, 0),
       pool_mod: tagMod.poolMod + 整数(eo.pool_mod, 0),
@@ -769,27 +943,29 @@
     var targetVal = defaultDcByDiff;
 
     if (mode === 'd100_tier') {
-      targetVal = skDef ? (skVal > 0 ? skVal : (attrId ? attrVal : 50)) : (attrDef ? attrVal : 50);
+      var rawTarget = (skDef || dynSk) ? (skVal > 0 ? skVal : (attrId ? attrVal : 50)) : (attrDef ? attrVal : 50);
+      targetVal = 限(rawTarget + opts.flat_mod, 5, 95);
+      opts.flat_mod = 0;
     } else if (mode === 'pool_highest') {
-      var diceFromSkill = skDef ? Math.max(skVal, attrVal) : attrVal;
+      var diceFromSkill = (skDef || dynSk) ? Math.max(skVal, attrVal) : attrVal;
       spec.pool_size = Math.max(0, diceFromSkill);
       spec.sides = 整数(rules.sides, 6);
     } else if (mode === 'pool_count') {
-      spec.pool_size = Math.max(1, (skDef ? skVal : 0) + attrVal);
+      spec.pool_size = Math.max(1, ((skDef || dynSk) ? skVal : 0) + attrVal);
       spec.sides = 整数(rules.sides, 6);
       spec.hit_gte = 整数(rules.hit_gte, 5);
       spec.explode_gte = 整数(rules.explode_gte, 0);
       spec.limit = 整数(rules.limit, 0);
       targetVal = hotzone && hotzone.dc != null ? 数(hotzone.dc, 1) : (diff === 'extreme' ? 3 : (diff === 'hard' ? 2 : 1));
     } else if (mode === 'vs_challenge_dice') {
-      spec.mod = (skDef ? skVal : 0) + attrVal;
+      spec.mod = ((skDef || dynSk) ? skVal : 0) + attrVal;
       targetVal = 1;
     } else {
       spec.count = 整数(rules.count, 1);
       spec.sides = 整数(rules.sides, 20);
       if (rules.fudge) spec.fudge = true;
-      var baseMod = skDef
-        ? (skVal + attrMod + (!skDef.attr_mod_derived && attrId && skVal === 0 ? attrVal : 0))
+      var baseMod = (skDef || dynSk)
+        ? (skVal + attrMod + (skDef && !skDef.attr_mod_derived && attrId && skVal === 0 ? attrVal : 0))
         : (attrDef ? (derived[attrDef.id + '_mod'] != null ? 数(derived[attrDef.id + '_mod'], 0) : attrVal) : 0);
       opts.flat_mod += baseMod;
       targetVal = hotzone && hotzone.dc != null ? 数(hotzone.dc, defaultDcByDiff) : defaultDcByDiff;
@@ -798,9 +974,15 @@
     return {
       spec: spec,
       opts: opts,
-      targetSpec: { target: targetVal, difficulty: diff, blind: !!(hotzone && hotzone.blind) },
-      skillId: skDef ? skDef.id : (attrId || rawKey),
-      skillName: (skDef && skDef.name) || (attrDef && attrDef.name) || rawKey || '动作'
+      targetSpec: {
+        target: targetVal,
+        difficulty: diff,
+        blind: !!(hotzone && hotzone.blind),
+        protect_fumble: !!(tagMod.protect_fumble || eo.protect_fumble),
+        shift_degree: 限(整数(tagMod.shift_degree, 0) + 整数(eo.shift_degree, 0), -1, 1)
+      },
+      skillId: skDef ? skDef.id : (dynSk ? dynSk.id : (attrId || rawKey)),
+      skillName: (skDef && skDef.name) || (dynSk && dynSk.name) || (attrDef && attrDef.name) || rawKey || '动作'
     };
   }
 
@@ -952,7 +1134,7 @@
     return { ok: false, 错: '未知干涉算子：' + op, state: state, resolution: res };
   }
 
-  /* ---------------- 6. EffectAtoms (12 Atoms, Depth=1 Queue <=3) ---------------- */
+  /* ---------------- 6. EffectAtoms (12+ Atoms, Depth=1 Queue <=3) ---------------- */
   function 确保库存对象(state) {
     if (!是对象(state.resources)) state.resources = {};
     if (!是对象(state.clocks)) state.clocks = {};
@@ -963,6 +1145,16 @@
     if (!是对象(state.clues)) state.clues = {};
     if (!是对象(state.flags)) state.flags = {};
     if (!是数组(state.followup_queue)) state.followup_queue = [];
+    if (!是数组(state.abilities)) state.abilities = [];
+    if (!是数组(state.dyn_tags)) state.dyn_tags = [];
+    if (!是数组(state.dyn_abilities)) state.dyn_abilities = [];
+    if (!是数组(state.dyn_skills)) state.dyn_skills = [];
+    if (!是数组(state.dyn_items)) state.dyn_items = [];
+    if (!是数组(state.dyn_quests)) state.dyn_quests = [];
+    if (!是数组(state.party)) state.party = [];
+    if (!是对象(state.affinity)) state.affinity = {};
+    if (state.credit == null) state.credit = 0;
+    if (state.wealth == null) state.wealth = 1;
   }
 
   function 执行效果(state, pack, effects, ctx) {
@@ -993,10 +1185,60 @@
         var maxV = 数(next.resources[rid].max, def ? 数(def.max, 100) : 100);
         var minV = def && def.min != null ? 数(def.min, 0) : 0;
         var oldV = 数(next.resources[rid].cur, 0);
-        next.resources[rid].cur = 限(oldV + delta, minV, maxV);
         var rname = (def && def.name) || rid;
+        var isUpBad = !!(def && def.direction === 'up_is_bad');
+
+        if (delta < 0 && !c.isAbilityCost && ef.allow_mitigate !== false && !isUpBad) {
+          var tagMit = 收集标签修正(next, pack, {}).mitigate;
+          if (tagMit > 0) {
+            delta = Math.min(0, delta + tagMit);
+            if (delta === 0) hints.push('自身护持抵消了此次' + rname + '损伤');
+          }
+        }
+
+        if (!isUpBad && delta < 0 && !c.isAbilityCost && oldV + delta <= minV && !next.flags['bodyguard_used'] && next.party.length) {
+          var saviorId = '';
+          for (var pi = 0; pi < next.party.length; pi++) {
+            var cand = next.party[pi];
+            if (数(next.affinity[cand], 30) >= 85) { saviorId = cand; break; }
+          }
+          if (saviorId) {
+            next.flags['bodyguard_used'] = true;
+            next.resources[rid].cur = Math.max(minV + 1, 1);
+            var savDef = 找人物(pack, saviorId);
+            hints.push(((savDef && savDef.name) || saviorId) + '挺身替你挡下致命危机');
+            return;
+          }
+        }
+
+        var newV = 限(oldV + delta, minV, maxV);
+        next.resources[rid].cur = newV;
         if (delta < 0) hints.push(rname + '有所损耗');
         else if (delta > 0) hints.push(rname + '有所恢复或积累');
+
+        var actualLoss = isUpBad ? Math.max(0, newV - oldV) : Math.max(0, oldV - newV);
+        var shockNeed = Math.max(2, 整数(def && def.shock_gte, 2));
+        if (!c.isAbilityCost && actualLoss >= shockNeed) {
+          next.credit = 限(整数(next.credit, 0) + 1, 0, 2);
+          if (!isFollowup && def && 是数组(def.on_shock)) {
+            def.on_shock.forEach(function (subEf) {
+              if (subEf && !(subEf.op === 'mod_resource' && subEf.target === rid)) 跑单条(subEf);
+            });
+          }
+        }
+        var atLimit = isUpBad ? (newV >= maxV) : (newV <= minV);
+        var wasAtLimit = isUpBad ? (oldV >= maxV) : (oldV <= minV);
+        if (atLimit && !wasAtLimit && !next.flags['limit_' + rid]) {
+          next.flags['limit_' + rid] = true;
+          hints.push(rname + (isUpBad ? '已积聚至极限' : '已跌至危殆底线'));
+          if (!isFollowup && def && 是数组(def.on_limit)) {
+            def.on_limit.forEach(function (subEf) {
+              if (subEf && !(subEf.op === 'mod_resource' && subEf.target === rid)) 跑单条(subEf);
+            });
+          }
+        } else if (!atLimit) {
+          delete next.flags['limit_' + rid];
+        }
         return;
       }
 
@@ -1115,6 +1357,7 @@
         var tier = 文(ef.tier) === 'truth' ? 'truth' : 'surface';
         var prevCl = next.clues[clId] || {};
         if (tier === 'truth') {
+          if (prevCl.state !== 'truth') next.credit = 限(整数(next.credit, 0) + 1, 0, 2);
           next.clues[clId] = { state: 'truth', polluted: false };
           hints.push('揭开关键线索：' + 去数字定性(clDef.truth || clDef.surface));
         } else {
@@ -1135,12 +1378,34 @@
         return;
       }
 
+      if (op === 'heal_polluted') {
+        var hcId = 文(ef.target);
+        Object.keys(next.clues).forEach(function (cidKey) {
+          if ((hcId === '*' || hcId === cidKey) && next.clues[cidKey] && next.clues[cidKey].state === 'polluted') {
+            next.clues[cidKey] = { state: 'surface', polluted: false };
+            hints.push('冷静复盘后拨开了早先的误导疑雾');
+          }
+        });
+        return;
+      }
+
       if (op === 'move_scene') {
         var sid = 文(ef.target);
         var sDef = ((pack && pack.场景) || []).filter(function (x) { return x && x.id === sid; })[0];
         if (sDef) {
+          var prevSid = next.scene;
           next.scene = sid;
+          delete next.ext_scene;
+          if (prevSid && prevSid !== sid) delete next.flags['rested_' + prevSid];
           hints.push('场景转移至「' + (sDef.name || sid) + '」');
+          if (!c.skipOnEnter && 是数组(sDef.on_enter) && sDef.on_enter.length) {
+            if (!sDef.on_enter_once || !next.flags['entered_' + sid]) {
+              if (sDef.on_enter_once) next.flags['entered_' + sid] = true;
+              sDef.on_enter.forEach(function (se) {
+                if (se && se.op !== 'move_scene') 跑单条(se);
+              });
+            }
+          }
         }
         return;
       }
@@ -1153,6 +1418,7 @@
           var th = ((pack && pack.威胁) || []).filter(function (x) { return x && x.id === tid3; })[0];
           if (next.encounter && next.encounter.threat_id === tid3) {
             next.encounter.turn = 整数(next.encounter.turn, 1) + 1;
+            delete next.encounter.interrupted;
           } else {
             var hpMax = Math.max(1, 整数(th && th.hp_tiers, 3));
             next.encounter = { threat_id: tid3, hp_cur: hpMax, hp_max: hpMax, turn: 1, intent_idx: 0 };
@@ -1160,6 +1426,61 @@
           }
         } else if (ph !== 'encounter') {
           next.encounter = null;
+          Object.keys(next.flags).forEach(function (fk) { if (fk.indexOf('ab_used_') === 0) delete next.flags[fk]; });
+        }
+        return;
+      }
+
+      if (op === 'damage_threat') {
+        if (next.encounter) {
+          var dmgT = Math.max(1, 整数(ef.delta, 1));
+          next.encounter.hp_cur = Math.max(0, 整数(next.encounter.hp_cur, 1) - dmgT);
+          var thD = ((pack && pack.威胁) || []).filter(function (x) { return x && x.id === next.encounter.threat_id; })[0];
+          var thName = next.encounter.custom_name || (thD && thD.name) || '眼前威胁';
+          if (next.encounter.hp_cur <= 0) {
+            var defId = next.encounter.threat_id;
+            next.flags['defeated_' + defId] = true;
+            next.credit = 限(整数(next.credit, 0) + 1, 0, 2);
+            next.phase = 'explore';
+            next.encounter = null;
+            Object.keys(next.flags).forEach(function (fk) { if (fk.indexOf('ab_used_') === 0) delete next.flags[fk]; });
+            hints.push('已彻底压制并化解「' + thName + '」');
+            if (thD && 是数组(thD.on_defeat)) {
+              thD.on_defeat.forEach(function (de) {
+                if (de && de.op !== 'damage_threat' && de.op !== 'enqueue_followup') 跑单条(de);
+              });
+            }
+          } else {
+            hints.push('重创了「' + thName + '」的气势');
+          }
+        }
+        return;
+      }
+
+      if (op === 'interrupt_intent') {
+        if (next.encounter) {
+          next.encounter.interrupted = true;
+          hints.push('成功打断了对方正欲落下的蓄势动作');
+        }
+        return;
+      }
+
+      if (op === 'grant_ability') {
+        var abId = 文(ef.target);
+        if (abId && next.abilities.indexOf(abId) < 0) {
+          next.abilities.push(abId);
+          var abDef = ((pack && pack.特技) || []).filter(function (x) { return x && x.id === abId; })[0];
+          hints.push('领悟了特技「' + ((abDef && abDef.name) || abId) + '」');
+        }
+        return;
+      }
+
+      if (op === 'trigger_ending') {
+        var edId = 文(ef.target);
+        if (edId) {
+          next.ending = edId;
+          var edDef = ((pack && pack.结局) || []).filter(function (x) { return x && x.id === edId; })[0];
+          hints.push('抵达命运终局「' + ((edDef && edDef.title) || edId) + '」');
         }
         return;
       }
@@ -1227,6 +1548,282 @@
       return out;
     }
     return new Uint8Array(Buffer.from(b64, 'base64'));
+  }
+
+  function lzPack(src) {
+    var n = src.length, out = [1], i = 0;
+    while (i < n) {
+      var flagPos = out.length;
+      out.push(0);
+      var flag = 0;
+      for (var b = 0; b < 8 && i < n; b++) {
+        var bestLen = 0, bestDist = 0;
+        var maxWin = Math.min(4095, i), maxLen = Math.min(18, n - i);
+        for (var d = 1; d <= maxWin; d++) {
+          if (src[i - d] !== src[i]) continue;
+          var l = 1;
+          while (l < maxLen && src[i - d + l] === src[i + l]) l++;
+          if (l > bestLen) { bestLen = l; bestDist = d; if (bestLen === maxLen) break; }
+        }
+        if (bestLen >= 3) {
+          flag |= (1 << b);
+          var dv = bestDist - 1;
+          out.push((dv >> 4) & 0xff, ((dv & 0x0f) << 4) | (bestLen - 3));
+          i += bestLen;
+        } else {
+          out.push(src[i++]);
+        }
+      }
+      out[flagPos] = flag;
+    }
+    if (out.length >= n + 1) {
+      var rawOut = new Uint8Array(n + 1);
+      rawOut[0] = 0;
+      rawOut.set(src, 1);
+      return rawOut;
+    }
+    return new Uint8Array(out);
+  }
+
+  function lzUnpack(src) {
+    if (!src || !src.length) return new Uint8Array(0);
+    if (src[0] === 0) return src.slice(1);
+    if (src[0] !== 1) return src;
+    var out = [], i = 1, n = src.length;
+    while (i < n) {
+      var flag = src[i++];
+      for (var b = 0; b < 8 && i < n; b++) {
+        if (flag & (1 << b)) {
+          if (i + 1 >= n) break;
+          var b1 = src[i++], b2 = src[i++];
+          var dist = ((b1 << 4) | (b2 >> 4)) + 1;
+          var len = (b2 & 0x0f) + 3;
+          for (var k = 0; k < len; k++) out.push(out[out.length - dist]);
+        } else {
+          out.push(src[i++]);
+        }
+      }
+    }
+    return new Uint8Array(out);
+  }
+
+  function 建索引表(pack) {
+    var p = pack || {};
+    function mk(arr) {
+      var list = [];
+      var map = Object.create(null);
+      (arr || []).forEach(function (x) {
+        if (!x || !x.id) return;
+        if (map[x.id] == null) {
+          map[x.id] = list.length;
+          list.push(x.id);
+        }
+      });
+      return { list: list, map: map };
+    }
+    return {
+      res: mk(p.资源), attr: mk(p.属性), sk: mk(p.技能), ck: mk(p.时钟),
+      tg: mk(p.标签), it: mk(p.道具), cl: mk(p.线索), sc: mk(p.场景),
+      th: mk(p.威胁), dk: mk(p.牌堆), ab: mk(p.特技), npc: mk(p.人物),
+      ed: mk(p.结局)
+    };
+  }
+  function 编键(tbl, id) {
+    var s = 文(id);
+    return tbl && tbl.map[s] != null ? tbl.map[s] : s;
+  }
+  function 解键(tbl, key) {
+    if (typeof key === 'number' && tbl && tbl.list[key] != null) return tbl.list[key];
+    return String(key == null ? '' : key);
+  }
+
+  function 压缩状态v3(st, pack) {
+    if (!是对象(st)) return null;
+    var T = 建索引表(pack);
+    var o = {};
+    if (st.pc && 是对象(st.pc)) o.p = [st.pc.id || '', st.pc.name || '', st.pc.role || ''];
+    if (st.scene) o.s = 编键(T.sc, st.scene);
+    if (st.ext_scene && st.ext_scene.name) o.es = [文(st.ext_scene.name).slice(0, 14), 文(st.ext_scene.atmo || '').slice(0, 20)];
+    if (st.phase && st.phase !== 'explore') o.ph = st.phase;
+    if (st.attrs && Object.keys(st.attrs).length) {
+      o.a = Object.keys(st.attrs).map(function (k) { return [编键(T.attr, k), st.attrs[k]]; });
+    }
+    if (st.skills && Object.keys(st.skills).length) {
+      o.k = Object.keys(st.skills).map(function (k) { return [编键(T.sk, k), st.skills[k]]; });
+    }
+    if (st.resources && Object.keys(st.resources).length) {
+      o.r = Object.keys(st.resources).map(function (k) {
+        var v = st.resources[k];
+        if (!v) return null;
+        return v.mode === 'usage_die' ? [编键(T.res, k), 'u', v.die || 'd8'] : [编键(T.res, k), 数(v.cur, 0), 数(v.max, 10)];
+      }).filter(Boolean);
+    }
+    if (st.clocks && Object.keys(st.clocks).length) {
+      var cf = st.clocks_fired || {};
+      o.c = Object.keys(st.clocks).map(function (k) { return [编键(T.ck, k), 整数(st.clocks[k], 0), cf[k] ? 1 : 0]; });
+    }
+    if (是数组(st.tags) && st.tags.length) {
+      o.t = st.tags.map(function (tg) {
+        return typeof tg === 'string' ? [编键(T.tg, tg), -1] : [编键(T.tg, tg.id), tg.rem != null ? tg.rem : -1];
+      });
+    }
+    if (st.decks && Object.keys(st.decks).length) {
+      o.d = Object.keys(st.decks).map(function (k) {
+        var d = st.decks[k];
+        return d ? [编键(T.dk, k), d.draw || [], d.discard || []] : null;
+      }).filter(Boolean);
+    }
+    if (st.items && Object.keys(st.items).length) {
+      o.i = Object.keys(st.items).map(function (k) {
+        var v = st.items[k];
+        if (!v) return null;
+        if (v.mode === 'usage_die') return [编键(T.it, k), 'u', v.die || 'd8', 整数(v.charges, 1)];
+        if (v.mode === 'infinite') return [编键(T.it, k), 'i'];
+        return [编键(T.it, k), 0, 整数(v.charges, 0)];
+      }).filter(Boolean);
+    }
+    if (st.clues && Object.keys(st.clues).length) {
+      o.l = Object.keys(st.clues).map(function (k) {
+        var v = st.clues[k];
+        return v ? [编键(T.cl, k), v.state === 'truth' ? 't' : (v.state === 'polluted' ? 'p' : 's')] : null;
+      }).filter(Boolean);
+    }
+    if (st.flags && Object.keys(st.flags).length) o.f = st.flags;
+    if (st.encounter && 是对象(st.encounter)) {
+      var encArr = [编键(T.th, st.encounter.threat_id || ''), 整数(st.encounter.hp_cur, 3), 整数(st.encounter.hp_max, 3), 整数(st.encounter.turn, 1), 整数(st.encounter.intent_idx, 0), st.encounter.interrupted ? 1 : 0, st.encounter.ally_used ? 1 : 0];
+      if (st.encounter.custom_name) encArr.push(文(st.encounter.custom_name).slice(0, 12));
+      o.e = encArr;
+    }
+    if (是数组(st.followup_queue) && st.followup_queue.length) o.fq = st.followup_queue;
+    if (是数组(st.abilities) && st.abilities.length) o.ab = st.abilities.map(function (x) { return 编键(T.ab, x); });
+    if (整数(st.credit, 0) > 0) o.cr = 整数(st.credit, 0);
+    if (st.wealth != null && 整数(st.wealth, 1) !== 1) o.wl = 整数(st.wealth, 1);
+    if (文(st.title)) o.tt = 文(st.title).slice(0, 10);
+    if (是数组(st.party) && st.party.length) o.pt = st.party.map(function (x) { return 编键(T.npc, x); });
+    if (st.affinity && Object.keys(st.affinity).length) {
+      o.af = Object.keys(st.affinity).map(function (k) { return [编键(T.npc, k), 整数(st.affinity[k], 30)]; });
+    }
+    if (是数组(st.dyn_tags) && st.dyn_tags.length) {
+      o.dt = st.dyn_tags.slice(0, 3).map(function (x) { return [文(x.name).slice(0, 10), 整数(x.flat, 0), 整数(x.bd, 0), 整数(x.pd, 0), 整数(x.mit, 0), x.pf ? 1 : 0, 整数(x.sd, 0)]; });
+    }
+    if (是数组(st.dyn_abilities) && st.dyn_abilities.length) {
+      o.da = st.dyn_abilities.slice(0, 4).map(function (x) { return [文(x.name).slice(0, 10), 编键(T.sk, x.skill), 编键(T.res, x.cost_res), 整数(x.cost_val, 0), 整数(x.flat, 0), 整数(x.bd, 0), x.kind || 'boost']; });
+    }
+    if (是数组(st.dyn_skills) && st.dyn_skills.length) {
+      o.ds = st.dyn_skills.slice(0, 3).map(function (x) { return [文(x.id).slice(0, 12), 文(x.name).slice(0, 8), 整数(x.base, 35)]; });
+    }
+    if (是数组(st.dyn_items) && st.dyn_items.length) {
+      o.di = st.dyn_items.slice(0, 4).map(function (x) { return [文(x.name).slice(0, 10), 整数(x.charges, 1)]; });
+    }
+    if (是数组(st.dyn_quests) && st.dyn_quests.length) {
+      o.dq = st.dyn_quests.slice(0, 2).map(function (x) { return [文(x.name).slice(0, 12), x.done ? 1 : 0]; });
+    }
+    if (st.pending_trial && 是对象(st.pending_trial)) {
+      var tr = st.pending_trial;
+      o.tr = [tr.kind || '', 文(tr.label).slice(0, 14), 编键(T.sk, tr.skill), tr.diff || 'hard', tr.data || null];
+    }
+    if (文(st.ending)) o.ed = 编键(T.ed, st.ending);
+    return o;
+  }
+
+  function 还原状态v3(o, pack) {
+    if (!是对象(o)) return null;
+    var T = 建索引表(pack);
+    var st = {
+      scene: o.s != null ? 解键(T.sc, o.s) : '',
+      phase: o.ph || 'explore',
+      attrs: {},
+      skills: {},
+      resources: {},
+      clocks: {},
+      clocks_fired: {},
+      tags: [],
+      decks: {},
+      items: {},
+      clues: {},
+      flags: o.f || {},
+      encounter: null,
+      followup_queue: o.fq || [],
+      abilities: [],
+      dyn_tags: [],
+      dyn_abilities: [],
+      dyn_skills: [],
+      dyn_items: [],
+      dyn_quests: [],
+      party: [],
+      affinity: {},
+      credit: 整数(o.cr, 0),
+      wealth: o.wl != null ? 整数(o.wl, 1) : 1
+    };
+    if (是数组(o.p)) st.pc = { id: o.p[0] || '', name: o.p[1] || '', role: o.p[2] || '' };
+    if (是数组(o.es)) st.ext_scene = { name: o.es[0] || '', atmo: o.es[1] || '' };
+    if (文(o.tt)) st.title = o.tt;
+    if (o.ed != null) st.ending = 解键(T.ed, o.ed);
+    if (是数组(o.a)) o.a.forEach(function (pair) { if (是数组(pair)) st.attrs[解键(T.attr, pair[0])] = pair[1]; });
+    else if (是对象(o.a)) st.attrs = o.a;
+    if (是数组(o.k)) o.k.forEach(function (pair) { if (是数组(pair)) st.skills[解键(T.sk, pair[0])] = pair[1]; });
+    else if (是对象(o.k)) st.skills = o.k;
+    if (是数组(o.r)) {
+      o.r.forEach(function (tup) {
+        if (!是数组(tup)) return;
+        var rk = 解键(T.res, tup[0]);
+        if (tup[1] === 'u') st.resources[rk] = { mode: 'usage_die', die: tup[2] || 'd8', cur: tup[2] === 'empty' ? 0 : 1, max: 1 };
+        else st.resources[rk] = { cur: 数(tup[1], 0), max: 数(tup[2], 10) };
+      });
+    }
+    if (是数组(o.c)) {
+      o.c.forEach(function (tup) {
+        if (!是数组(tup)) return;
+        var ck = 解键(T.ck, tup[0]);
+        st.clocks[ck] = 整数(tup[1], 0);
+        if (tup[2]) st.clocks_fired[ck] = true;
+      });
+    }
+    if (是数组(o.t)) {
+      st.tags = o.t.map(function (tg) {
+        return 是数组(tg) ? { id: 解键(T.tg, tg[0]), rem: tg[1] } : { id: 解键(T.tg, tg), rem: -1 };
+      });
+    }
+    if (是数组(o.d)) {
+      o.d.forEach(function (tup) {
+        if (是数组(tup)) st.decks[解键(T.dk, tup[0])] = { draw: tup[1] || [], discard: tup[2] || [] };
+      });
+    }
+    if (是数组(o.i)) {
+      o.i.forEach(function (tup) {
+        if (!是数组(tup)) return;
+        var ik = 解键(T.it, tup[0]);
+        if (tup[1] === 'u') st.items[ik] = { mode: 'usage_die', die: tup[2] || 'd8', charges: 整数(tup[3], 1) };
+        else if (tup[1] === 'i') st.items[ik] = { mode: 'infinite', charges: 1 };
+        else st.items[ik] = { mode: 'charges', charges: 整数(tup[2], 0) };
+      });
+    }
+    if (是数组(o.l)) {
+      o.l.forEach(function (tup) {
+        if (!是数组(tup)) return;
+        var lk = 解键(T.cl, tup[0]), c = tup[1];
+        st.clues[lk] = c === 't' ? { state: 'truth', polluted: false } : (c === 'p' ? { state: 'polluted', polluted: true } : { state: 'surface', polluted: false });
+      });
+    }
+    if (是数组(o.e)) {
+      st.encounter = {
+        threat_id: o.e[0] != null ? 解键(T.th, o.e[0]) : '',
+        hp_cur: 整数(o.e[1], 3), hp_max: 整数(o.e[2], 3),
+        turn: 整数(o.e[3], 1), intent_idx: 整数(o.e[4], 0),
+        interrupted: !!o.e[5], ally_used: !!o.e[6]
+      };
+      if (o.e[7]) st.encounter.custom_name = o.e[7];
+    }
+    if (是数组(o.ab)) st.abilities = o.ab.map(function (x) { return 解键(T.ab, x); });
+    if (是数组(o.pt)) st.party = o.pt.map(function (x) { return 解键(T.npc, x); });
+    if (是数组(o.af)) o.af.forEach(function (pair) { if (是数组(pair)) st.affinity[解键(T.npc, pair[0])] = 整数(pair[1], 30); });
+    if (是数组(o.dt)) st.dyn_tags = o.dt.map(function (x) { return { id: x[0], name: x[0], flat: x[1] || 0, bd: x[2] || 0, pd: x[3] || 0, mit: x[4] || 0, pf: !!x[5], sd: x[6] || 0 }; });
+    if (是数组(o.da)) st.dyn_abilities = o.da.map(function (x) { return { id: x[0], name: x[0], skill: 解键(T.sk, x[1]), cost_res: 解键(T.res, x[2]), cost_val: x[3] || 0, flat: x[4] || 0, bd: x[5] || 0, kind: x[6] || 'boost', dyn: true }; });
+    if (是数组(o.ds)) st.dyn_skills = o.ds.map(function (x) { return { id: x[0], name: x[1], base: x[2] || 35 }; });
+    if (是数组(o.di)) st.dyn_items = o.di.map(function (x) { return { id: x[0], name: x[0], charges: x[1] || 1 }; });
+    if (是数组(o.dq)) st.dyn_quests = o.dq.map(function (x) { return { name: x[0], done: !!x[1] }; });
+    if (是数组(o.tr)) st.pending_trial = { kind: o.tr[0] || '', label: o.tr[1] || '', skill: 解键(T.sk, o.tr[2]), diff: o.tr[3] || 'hard', data: o.tr[4] || null };
+    return st;
   }
 
   function 压缩状态(st) {
@@ -1306,6 +1903,7 @@
       encounter: null,
       followup_queue: o.fq || []
     };
+    确保库存对象(st);
     if (是数组(o.p)) st.pc = { id: o.p[0] || '', name: o.p[1] || '', role: o.p[2] || '' };
     if (是对象(o.r)) {
       Object.keys(o.r).forEach(function (k) {
@@ -1344,32 +1942,50 @@
     return st;
   }
 
-  function 编码检查点(payload, salt) {
+  function 编码检查点(payload, salt, pack) {
     var clean = {
-      v: 2,
-      s: payload && payload.state ? 压缩状态(payload.state) : null,
+      v: 3,
+      s: payload && payload.state ? 压缩状态v3(payload.state, pack) : null,
       b: (payload && payload.baseAid) || '',
       e: (payload && payload.evtAid) || ''
     };
     if (payload && payload.openId) clean.o = payload.openId;
-    if (payload && payload.stagedDelta) clean.d = payload.stagedDelta;
-    var raw = 字节编码(JSON.stringify(clean));
+    if (payload && payload.stagedDelta) {
+      var sd = 深(payload.stagedDelta);
+      if (sd && sd.actionText) sd.actionText = 文(sd.actionText).slice(0, 36);
+      clean.d = sd;
+    }
+    var packed = lzPack(字节编码(JSON.stringify(clean)));
     var key = 字节编码(文(salt) || 'eleckoi-trpg-salt');
-    var out = new Uint8Array(raw.length);
-    for (var i = 0; i < raw.length; i++) out[i] = raw[i] ^ key[i % key.length];
-    return CKPT_PREFIX + Base64Url编(out);
+    var out = new Uint8Array(packed.length);
+    for (var i = 0; i < packed.length; i++) out[i] = packed[i] ^ key[i % key.length];
+    return CKPT3_PREFIX + Base64Url编(out);
   }
 
-  function 解码检查点(str, salt) {
+  function 解码检查点(str, salt, pack) {
     var s = 文(str);
-    if (!s || s.indexOf(CKPT_PREFIX) !== 0) return null;
+    var isV3 = s && s.indexOf(CKPT3_PREFIX) === 0;
+    var isV1 = s && s.indexOf(CKPT_PREFIX) === 0;
+    if (!isV3 && !isV1) return null;
     try {
-      var bytes = Base64Url解(s.slice(CKPT_PREFIX.length));
+      var prefix = isV3 ? CKPT3_PREFIX : CKPT_PREFIX;
+      var bytes = Base64Url解(s.slice(prefix.length));
       var key = 字节编码(文(salt) || 'eleckoi-trpg-salt');
       var out = new Uint8Array(bytes.length);
       for (var i = 0; i < bytes.length; i++) out[i] = bytes[i] ^ key[i % key.length];
-      var obj = JSON.parse(字节解码(out));
+      var jsonBytes = isV3 ? lzUnpack(out) : out;
+      var obj = JSON.parse(字节解码(jsonBytes));
       if (!是对象(obj)) return null;
+      if (obj.v === 3) {
+        return {
+          v: 3,
+          state: obj.s ? 还原状态v3(obj.s, pack) : null,
+          baseAid: obj.b || '',
+          evtAid: obj.e || '',
+          openId: obj.o || '',
+          stagedDelta: obj.d || null
+        };
+      }
       if (obj.v === 2) {
         return {
           v: 2,
@@ -1420,25 +2036,94 @@
 
   function 生成契约(state, pack, outcome, actionText) {
     var out = outcome || {};
-    var scDef = ((pack && pack.场景) || []).filter(function (s) { return s && s.id === (state && state.scene); })[0] || {};
-    var tagInfo = 收集标签修正(state, pack, {});
-    var auras = tagInfo.auras.length ? ('；体表征兆：' + tagInfo.auras.join('、')) : '';
+    var st = state || {};
+    var scDef = ((pack && pack.场景) || []).filter(function (s) { return s && s.id === st.scene; })[0] || {};
+    var tagInfo = 收集标签修正(st, pack, {});
 
-    var sceneLine = (scDef.name ? ('【' + scDef.name + '】') : '') + (scDef.atmo || '');
-    if (scDef.npc_tell) sceneLine += '｜在场人物表现：' + scDef.npc_tell;
-    var exitNames = (scDef.exits || []).map(function (ex) {
-      var eid = typeof ex === 'string' ? ex : (ex && ex.target);
-      var hit = ((pack && pack.场景) || []).filter(function (s) { return s && s.id === eid; })[0];
-      return hit ? hit.name : '';
-    }).filter(Boolean);
-    if (exitNames.length) sceneLine += '｜相邻可去处：' + exitNames.join('、');
-    var pcPrefix = '';
-    if (state && state.pc && 文(state.pc.name)) {
-      pcPrefix = '角色：' + 文(state.pc.name) + (文(state.pc.role) ? ('（' + 文(state.pc.role) + '）') : '') + '；';
+    var sceneLine = '';
+    if (st.ext_scene && 文(st.ext_scene.name)) {
+      sceneLine = '【' + 文(st.ext_scene.name) + '（临时离图探索）】' + 文(st.ext_scene.atmo || '');
+      if (scDef.name) sceneLine += '｜可随时返回「' + scDef.name + '」';
+    } else {
+      sceneLine = (scDef.name ? ('【' + scDef.name + '】') : '') + (scDef.atmo || '');
+      if (scDef.npc_tell) sceneLine += '｜在场人物表现：' + scDef.npc_tell;
+      var exitNames = (scDef.exits || []).map(function (ex) {
+        var eid = typeof ex === 'string' ? ex : (ex && ex.target);
+        var locked = 是对象(ex) && ex.when && !匹配条件(ex.when, { state: st });
+        var hit = ((pack && pack.场景) || []).filter(function (s) { return s && s.id === eid; })[0];
+        if (!hit) return '';
+        return locked ? (hit.name + '（暂受阻）') : hit.name;
+      }).filter(Boolean);
+      if (exitNames.length) sceneLine += '｜相邻可去处：' + exitNames.join('、');
     }
-    var statusLine = pcPrefix + 资源定性描述(state, pack) + auras;
-    var actLine = 文(actionText) || '推进当下局势';
 
+    var pcParts = [];
+    if (st.pc && 文(st.pc.name)) {
+      pcParts.push(文(st.pc.name) + (文(st.pc.role) ? ('·' + 文(st.pc.role)) : '') + (文(st.title) ? ('〔' + 文(st.title) + '〕') : ''));
+    }
+    var segs = [];
+    if (pcParts.length) segs.push(pcParts[0]);
+    segs.push(资源定性描述(st, pack));
+    if (tagInfo.auras.length) segs.push('征:' + tagInfo.auras.slice(0, 3).join('/'));
+
+    var ownedItemNames = [];
+    ((pack && pack.道具) || []).forEach(function (it) {
+      var cur = st.items && st.items[it.id];
+      if (cur && (cur.mode === 'infinite' || (cur.mode === 'usage_die' ? cur.die !== 'empty' : 整数(cur.charges, 0) > 0))) {
+        ownedItemNames.push(it.name || it.id);
+      }
+    });
+    (st.dyn_items || []).forEach(function (di) { if (di && 整数(di.charges, 1) > 0) ownedItemNames.push(di.name); });
+    if (ownedItemNames.length) segs.push('物:' + ownedItemNames.slice(0, 4).join('/'));
+
+    var clueNames = [];
+    ((pack && pack.线索) || []).forEach(function (cl) {
+      var stCl = st.clues && st.clues[cl.id];
+      if (!stCl) return;
+      if (stCl.state === 'truth') clueNames.push((cl.title || cl.id) + '[明]');
+      else if (stCl.state === 'polluted') clueNames.push((cl.title || cl.id) + '[误]');
+    });
+    if (clueNames.length) segs.push('证:' + clueNames.slice(0, 4).join('/'));
+
+    var urgentClocks = [];
+    ((pack && pack.时钟) || []).forEach(function (ck) {
+      var curC = 整数(st.clocks && st.clocks[ck.id], 0);
+      var maxC = Math.max(1, 整数(ck.segments, 4));
+      if (curC >= maxC) urgentClocks.push((ck.name || ck.id) + '[满]');
+      else if (curC * 2 >= maxC) urgentClocks.push((ck.name || ck.id) + '[紧]');
+    });
+    if (urgentClocks.length) segs.push('钟:' + urgentClocks.slice(0, 2).join('/'));
+
+    var relParts = [];
+    var seenRel = Object.create(null);
+    (st.party || []).forEach(function (pid) {
+      seenRel[pid] = true;
+      var nd = 找人物(pack, pid);
+      var af = st.affinity && st.affinity[pid] != null ? 数(st.affinity[pid], 45) : 45;
+      relParts.push(((nd && nd.name) || pid) + '[' + 好感档位名(af) + ']');
+    });
+    Object.keys(st.affinity || {}).forEach(function (nid) {
+      if (seenRel[nid]) return;
+      var af2 = 数(st.affinity[nid], 30);
+      if (Math.abs(af2 - 30) >= 10) {
+        var nd2 = 找人物(pack, nid);
+        relParts.push(((nd2 && nd2.name) || nid) + '[' + 好感档位名(af2) + ']');
+      }
+    });
+    if (relParts.length) segs.push('友:' + relParts.slice(0, 3).join('/'));
+
+    if (st.wealth != null && 整数(st.wealth, 1) !== 1) segs.push('财:' + 财富档位名(st.wealth));
+    var qNames = (st.dyn_quests || []).filter(function (q) { return q && !q.done; }).map(function (q) { return q.name; });
+    if (qNames.length) segs.push('任:' + qNames.slice(0, 2).join('/'));
+
+    var statusLine = '';
+    for (var si = 0; si < segs.length; si++) {
+      var cand = statusLine ? (statusLine + '；' + segs[si]) : segs[si];
+      if (cand.length <= 216) statusLine = cand;
+    }
+    if (!statusLine) statusLine = 资源定性描述(st, pack).slice(0, 216);
+
+    var actLine = 文(actionText) || '推进当下局势';
     var degreeLine = '纯对话观察（无需掷骰）';
     if (out.resolution) {
       if (out.resolution.blind) {
@@ -1455,7 +2140,8 @@
             match_twist: '触发戏剧性变故',
             usage_depleted: '随身消耗品彻空',
             pushed_fail_escalation: '孤注一掷再败加剧恶化',
-            zero_dice_penalty: '勉力而为处境棘手'
+            zero_dice_penalty: '勉力而为处境棘手',
+            fumble_protected: '惊险化险未致惨败'
           };
           var cn = out.resolution.complications.map(function (k) { return compMap[k] || ''; }).filter(Boolean);
           if (cn.length) degreeLine += '（' + cn.join('、') + '）';
@@ -1465,10 +2151,10 @@
 
     var mustParts = [];
     if (out.hints && out.hints.length) mustParts.push(out.hints.join('；'));
-    if (state && state.encounter && state.encounter.threat_id) {
-      var th = ((pack && pack.威胁) || []).filter(function (x) { return x && x.id === state.encounter.threat_id; })[0];
-      if (th && 是数组(th.intents) && th.intents.length) {
-        var idx = 整数(state.encounter.intent_idx, 0) % th.intents.length;
+    if (st.encounter && st.encounter.threat_id) {
+      var th = ((pack && pack.威胁) || []).filter(function (x) { return x && x.id === st.encounter.threat_id; })[0];
+      if (th && 是数组(th.intents) && th.intents.length && !st.encounter.interrupted) {
+        var idx = 整数(st.encounter.intent_idx, 0) % th.intents.length;
         var intent = th.intents[idx];
         if (intent && intent.telegraph) mustParts.push('对方下一动作征兆：' + intent.telegraph);
       }
@@ -1487,8 +2173,33 @@
       契约_必写: 去数字定性(mustLine),
       契约_禁写: 去数字定性(forbidLine),
       契约_场景: 去数字定性(sceneLine),
-      契约_现状: 去数字定性(statusLine)
+      契约_现状: 去数字定性(statusLine).slice(0, 220)
     };
+  }
+
+  function 规范突发风险(raw) {
+    var s = 文(raw).toLowerCase();
+    if (!s) return '';
+    if (s === 'high' || s === '高' || s === '凶险' || s === '致命' || s === '重') return 'high';
+    if (s === 'mid' || s === 'medium' || s === '中' || s === '中等') return 'mid';
+    if (s === 'low' || s === '轻' || s === '轻微' || s === '低') return 'low';
+    return '';
+  }
+
+  function 构造突发风险效果(state, pack, riskLevel, degree) {
+    var rk = 规范突发风险(riskLevel);
+    var isCritFail = degree === 'crit_failure';
+    var isFail = degree === 'failure' || isCritFail;
+    if (!isFail) return [];
+    if (!rk && !isCritFail) return [];
+    if (rk === 'low' && !isCritFail) return [];
+    var resList = (pack && pack.资源) || [];
+    var vital = resList.filter(function (r) { return r && (r.id === 'hp' || r.id === 'san' || r.category === 'vital'); })[0] || resList[0];
+    if (!vital || vital.type === 'usage_die') return [];
+    var maxV = 数(vital.max, 10);
+    var step = (rk === 'high' || isCritFail) ? (maxV >= 20 ? 3 : 2) : 1;
+    var delta = vital.direction === 'up_is_bad' ? step : -step;
+    return [{ op: 'mod_resource', target: vital.id, delta: delta }];
   }
 
   function 解析AI协议(text) {
@@ -1502,10 +2213,15 @@
       var body = 文(m[2]);
       if (kind === 'CHK') {
         var segs = body.split(/[|｜]/).map(文);
-        chk = { skill: segs[0] || '', difficulty: segs[1] || 'regular', reason: 去数字定性(segs[2] || '') };
+        chk = {
+          skill: segs[0] || '',
+          difficulty: segs[1] || 'regular',
+          reason: 去数字定性(segs[2] || ''),
+          risk: 规范突发风险(segs[3] || '')
+        };
       } else if (kind === 'EVT') {
         var parts = body.split(/[|｜]/).map(文);
-        evts.push({ type: parts[0] || '', arg1: parts[1] || '', arg2: parts[2] || '' });
+        evts.push({ type: parts[0] || '', arg1: parts[1] || '', arg2: parts[2] || '', arg3: parts[3] || '' });
       }
     }
     var cleanText = src.replace(TRPG_STRIP_REGEX, '').trim();
@@ -1521,7 +2237,7 @@
     var prev = 是对象(prevState) ? prevState : {};
     var next = 是对象(nextState) ? nextState : {};
     var diff = {};
-    var mapKeys = { resources: 1, clocks: 1, clocks_fired: 1, decks: 1, items: 1, clues: 1, flags: 1, attrs: 1, skills: 1 };
+    var mapKeys = { resources: 1, clocks: 1, clocks_fired: 1, decks: 1, items: 1, clues: 1, flags: 1, attrs: 1, skills: 1, affinity: 1 };
     var allKeys = Object.create(null);
     Object.keys(prev).forEach(function (k) { allKeys[k] = 1; });
     Object.keys(next).forEach(function (k) { allKeys[k] = 1; });
@@ -1572,15 +2288,135 @@
     return next;
   }
 
-  function 应用白名单事件(state, pack, evts) {
+  function 施放动态成长(next, pack, tp, arg1, arg2, arg3) {
+    var mode = 文(pack && pack.规则 && pack.规则.dice_mode) || 'ndm_sum';
+    var isD100 = mode === 'd100_tier';
+    var isNeg = /(?:负面|代价|微降|小降|诅咒|损伤|衰弱)/.test(arg2);
+    var isMixed = /(?:正负共存|双刃|残缺|嗜血|代价共存)/.test(arg2);
+    var step = isD100 ? (/大|强/.test(arg2) ? 10 : 5) : (/大|强/.test(arg2) ? 2 : 1);
+    var undo = null;
+    var label = '';
+    var desc = 去数字定性(arg3 || arg2 || '');
+
+    if (tp === 'bloodline' || tp === '血脉' || tp === 'talent' || tp === '天赋') {
+      var tgName = 文(arg1).slice(0, 10);
+      if (!tgName) return null;
+      var item = isNeg
+        ? { id: tgName, name: tgName, flat: -step, bd: 0, pd: 0, mit: 0, pf: false, sd: 0, aura: tgName + '(负累)' }
+        : (isMixed
+          ? (isD100
+            ? { id: tgName, name: tgName, flat: -8, bd: 1, pd: 0, mit: 0, pf: false, sd: 0, aura: tgName + '(双刃)' }
+            : { id: tgName, name: tgName, flat: -2, bd: 0, pd: 0, mit: 0, pf: false, sd: 1, aura: tgName + '(双刃)' })
+          : { id: tgName, name: tgName, flat: step, bd: isD100 ? 0 : 1, pd: 0, mit: 0, pf: false, sd: 0, aura: tgName });
+      if (!next.dyn_tags.some(function (t) { return t && t.name === tgName; })) {
+        if (next.dyn_tags.length >= 3) next.dyn_tags.shift();
+        next.dyn_tags.push(item);
+      }
+      label = (tp === 'bloodline' || tp === '血脉' ? '血脉觉醒：' : '领悟天赋：') + tgName;
+      undo = isNeg ? null : { type: 'remove_dyn_tag', key: tgName };
+      return { kind: 'trait', label: label, desc: desc, canDecline: !isNeg, undo: undo };
+    }
+
+    if (tp === 'ability' || tp === '特技') {
+      var staticAb = ((pack && pack.特技) || []).filter(function (a) { return a && (a.id === arg1 || a.name === arg1); })[0];
+      if (staticAb) {
+        if (next.abilities.indexOf(staticAb.id) < 0) next.abilities.push(staticAb.id);
+        return { kind: 'ability', label: '习得特技：' + staticAb.name, desc: staticAb.desc || desc, canDecline: true, undo: { type: 'remove_ability', key: staticAb.id } };
+      }
+      var abName = 文(arg1).slice(0, 10);
+      if (!abName) return null;
+      var skIdx = 建索引(pack && pack.技能, []);
+      var skId = arg2 ? 查索引(skIdx, arg2) : '';
+      var resList = (pack && pack.资源) || [];
+      var costRes = resList.filter(function (r) { return r && (r.id === 'mp' || r.id === 'stamina' || r.id === 'composure' || r.id === 'san'); })[0] || resList[0];
+      var dynAb = {
+        id: abName, name: abName, skill: skId,
+        cost_res: costRes ? costRes.id : '', cost_val: costRes && costRes.max >= 20 ? 2 : 1,
+        flat: isD100 ? 10 : 2, bd: 0, kind: 'boost', dyn: true
+      };
+      if (!next.dyn_abilities.some(function (a) { return a && a.name === abName; })) {
+        if (next.dyn_abilities.length >= 4) next.dyn_abilities.shift();
+        next.dyn_abilities.push(dynAb);
+      }
+      return { kind: 'ability', label: '自创/习得特技：' + abName, desc: desc, canDecline: true, undo: { type: 'remove_dyn_ability', key: abName } };
+    }
+
+    if (tp === 'skill' || tp === '技能') {
+      var sIdx = 建索引(pack && pack.技能, []);
+      var sId = 查索引(sIdx, arg1);
+      var sDef = ((pack && pack.技能) || []).filter(function (s) { return s && s.id === sId; })[0];
+      var deltaS = isNeg ? -step : step;
+      if (sDef) {
+        var prevS = next.skills[sDef.id] != null ? 数(next.skills[sDef.id], 数(sDef.base, 0)) : 数(sDef.base, 0);
+        next.skills[sDef.id] = 限(prevS + deltaS, 0, isD100 ? 95 : 20);
+        return { kind: 'skill', label: sDef.name + (deltaS > 0 ? '精进' : '退步'), desc: desc, canDecline: !isNeg, undo: isNeg ? null : { type: 'restore_skill', key: sDef.id, prev: prevS } };
+      }
+      var newName = 文(arg1).slice(0, 8);
+      if (!newName || isNeg) return null;
+      var baseVal = isD100 ? 35 : 2;
+      if (!next.dyn_skills.some(function (s) { return s && s.name === newName; })) {
+        if (next.dyn_skills.length >= 3) next.dyn_skills.shift();
+        next.dyn_skills.push({ id: newName, name: newName, base: baseVal });
+      }
+      return { kind: 'skill', label: '掌握新技艺：' + newName, desc: desc, canDecline: true, undo: { type: 'remove_dyn_skill', key: newName } };
+    }
+
+    if (tp === 'attr' || tp === '属性') {
+      var aIdx = 建索引(pack && pack.属性, ATTR_ALIAS_GROUPS);
+      var aId = 查索引(aIdx, arg1);
+      var aDef = ((pack && pack.属性) || []).filter(function (a) { return a && a.id === aId; })[0];
+      if (!aDef) return null;
+      var deltaA = isNeg ? -(isD100 ? 5 : 1) : (isD100 ? 5 : 1);
+      var prevA = next.attrs[aDef.id] != null ? 数(next.attrs[aDef.id], 数(aDef.init, 0)) : 数(aDef.init, 0);
+      next.attrs[aDef.id] = 限(prevA + deltaA, 1, isD100 ? 95 : 20);
+      return { kind: 'attr', label: aDef.name + (deltaA > 0 ? '淬炼提升' : '受创损耗'), desc: desc, canDecline: !isNeg, undo: isNeg ? null : { type: 'restore_attr', key: aDef.id, prev: prevA } };
+    }
+    return null;
+  }
+
+  function 撤销事件回执(state, undo) {
     var next = 深(state || {});
     确保库存对象(next);
+    if (!undo || !undo.type) return next;
+    if (undo.type === 'remove_dyn_tag') next.dyn_tags = next.dyn_tags.filter(function (t) { return t && t.name !== undo.key; });
+    else if (undo.type === 'remove_ability') next.abilities = next.abilities.filter(function (id) { return id !== undo.key; });
+    else if (undo.type === 'remove_dyn_ability') next.dyn_abilities = next.dyn_abilities.filter(function (a) { return a && a.name !== undo.key; });
+    else if (undo.type === 'remove_dyn_skill') next.dyn_skills = next.dyn_skills.filter(function (s) { return s && s.name !== undo.key; });
+    else if (undo.type === 'remove_dyn_item') next.dyn_items = next.dyn_items.filter(function (i) { return i && i.name !== undo.key; });
+    else if (undo.type === 'restore_skill') next.skills[undo.key] = undo.prev;
+    else if (undo.type === 'restore_attr') next.attrs[undo.key] = undo.prev;
+    else if (undo.type === 'leave_party') next.party = next.party.filter(function (id) { return id !== undo.key; });
+    else if (undo.type === 'restore_title') { if (undo.prev) next.title = undo.prev; else delete next.title; }
+    return next;
+  }
+
+  function 兑现试炼(state, pack, passed) {
+    var next = 深(state || {});
+    确保库存对象(next);
+    var tr = next.pending_trial;
+    delete next.pending_trial;
+    if (!passed || !tr || !tr.data) return { nextState: next, receipt: null };
+    var d = tr.data;
+    var rec = 施放动态成长(next, pack, d.tp, d.a1, d.a2, d.a3);
+    return { nextState: next, receipt: rec };
+  }
+
+  function 应用白名单事件详(state, pack, evts, opts) {
+    var next = 深(state || {});
+    确保库存对象(next);
+    var o = opts || {};
+    var receipts = [];
+    var allowDyn = !pack || !pack.规则 || pack.规则.dynamicGrantMode !== 'disabled';
+    var batchCreditBefore = 整数(next.credit, 0);
+    var hadCausal = !!o.hadCausal;
+
     (evts || []).forEach(function (ev) {
       if (!ev || !ev.type) return;
       var tp = 文(ev.type);
       if (tp === 'move_scene' || tp === '场景') {
         var sc = ((pack && pack.场景) || []).filter(function (x) { return x && (x.id === ev.arg1 || x.name === ev.arg1); })[0];
-        if (sc) next.scene = sc.id;
+        if (sc) next = 执行效果(next, pack, [{ op: 'move_scene', target: sc.id }], { isFollowup: true }).nextState;
+        else if (allowDyn && ev.arg1) next.ext_scene = { name: 文(ev.arg1).slice(0, 14), atmo: 去数字定性(ev.arg2 || '').slice(0, 20) };
       } else if (tp === 'unlock_surface' || tp === '线索') {
         var cl = ((pack && pack.线索) || []).filter(function (x) { return x && (x.id === ev.arg1 || x.title === ev.arg1); })[0];
         if (cl && (!next.clues[cl.id] || next.clues[cl.id].state !== 'truth')) {
@@ -1596,15 +2432,244 @@
         if (it) {
           var opName = (tp === 'consume_item' || ev.arg2 === 'consume' || ev.arg2 === '消耗') ? 'consume_item' : 'grant_item';
           next = 执行效果(next, pack, [{ op: opName, target: it.id }], { isFollowup: true }).nextState;
+        } else if (allowDyn && ev.arg1 && tp !== 'consume_item' && ev.arg2 !== 'consume' && ev.arg2 !== '消耗') {
+          var diFb = 文(ev.arg1).slice(0, 10);
+          if (!next.dyn_items.some(function (x) { return x && x.name === diFb; })) {
+            if (next.dyn_items.length >= 4) next.dyn_items.shift();
+            next.dyn_items.push({ id: diFb, name: diFb, charges: 1 });
+            receipts.push({ kind: 'item', label: '行囊添置：' + diFb, desc: 去数字定性(ev.arg3 || ev.arg2 || ''), canDecline: true, undo: { type: 'remove_dyn_item', key: diFb } });
+          }
         }
       } else if (tp === 'encounter' || tp === '遭遇') {
         var th = ((pack && pack.威胁) || []).filter(function (x) { return x && (x.id === ev.arg1 || x.name === ev.arg1); })[0];
-        if (th) next = 执行效果(next, pack, [{ op: 'switch_phase', phase: 'encounter', threat_id: th.id }], { isFollowup: true }).nextState;
+        if (th) {
+          next = 执行效果(next, pack, [{ op: 'switch_phase', phase: 'encounter', threat_id: th.id }], { isFollowup: true }).nextState;
+        } else if (allowDyn && pack && 是数组(pack.威胁) && pack.威胁.length && ev.arg1) {
+          var tplFb = pack.威胁[0];
+          var hpFb = ev.arg2 === '强' ? 4 : (ev.arg2 === '弱' ? 2 : 3);
+          next.phase = 'encounter';
+          next.encounter = { threat_id: tplFb.id, custom_name: 文(ev.arg1).slice(0, 12), hp_cur: hpFb, hp_max: hpFb, turn: 1, intent_idx: 0 };
+        }
       } else if (tp === 'escape' || tp === '脱战') {
         next = 执行效果(next, pack, [{ op: 'switch_phase', phase: 'explore' }], { isFollowup: true }).nextState;
+      } else if (tp === 'ext_scene' || tp === '外景') {
+        if (ev.arg1 === '返回' || ev.arg1 === 'off' || ev.arg1 === 'clear') delete next.ext_scene;
+        else if (allowDyn && ev.arg1) next.ext_scene = { name: 文(ev.arg1).slice(0, 14), atmo: 去数字定性(ev.arg2 || '').slice(0, 20) };
+      } else if (tp === 'dyn_encounter' || tp === '突发遭遇') {
+        var thS = ((pack && pack.威胁) || []).filter(function (x) { return x && (x.id === ev.arg1 || x.name === ev.arg1); })[0];
+        if (thS) {
+          next = 执行效果(next, pack, [{ op: 'switch_phase', phase: 'encounter', threat_id: thS.id }], { isFollowup: true }).nextState;
+        } else if (allowDyn && pack && 是数组(pack.威胁) && pack.威胁.length && ev.arg1) {
+          var tpl = pack.威胁[0];
+          var hpM = ev.arg2 === '强' ? 4 : (ev.arg2 === '弱' ? 2 : 3);
+          next.phase = 'encounter';
+          next.encounter = { threat_id: tpl.id, custom_name: 文(ev.arg1).slice(0, 12), hp_cur: hpM, hp_max: hpM, turn: 1, intent_idx: 0 };
+        }
+      } else if (tp === 'quest' || tp === '目标') {
+        if (allowDyn && ev.arg1) {
+          var qName = 文(ev.arg1).slice(0, 12);
+          var isDone = ev.arg2 === '完成' || ev.arg2 === 'done';
+          var foundQ = next.dyn_quests.filter(function (q) { return q && q.name === qName; })[0];
+          if (foundQ) {
+            if (isDone && !foundQ.done) { foundQ.done = true; next.credit = 限(整数(next.credit, 0) + 1, 0, 2); }
+          } else {
+            if (next.dyn_quests.length >= 2) next.dyn_quests.shift();
+            next.dyn_quests.push({ name: qName, done: isDone });
+            if (isDone) next.credit = 限(整数(next.credit, 0) + 1, 0, 2);
+          }
+        }
+      } else if (tp === 'join_party' || tp === '入队') {
+        var np = 找人物(pack, ev.arg1);
+        var pid = np ? np.id : (allowDyn ? 文(ev.arg1).slice(0, 8) : '');
+        var pName = (np && np.name) || pid;
+        if (pid && !next.flags['broken_' + pid] && next.party.length < 3 && next.party.indexOf(pid) < 0) {
+          next.party.push(pid);
+          if (next.affinity[pid] == null) next.affinity[pid] = 45;
+          receipts.push({ kind: 'party', label: '结伴同行：' + pName, desc: 去数字定性(ev.arg2 || ''), canDecline: true, undo: { type: 'leave_party', key: pid } });
+        }
+      } else if (tp === 'leave_party' || tp === '离队') {
+        var npL = 找人物(pack, ev.arg1);
+        var pidL = npL ? npL.id : 文(ev.arg1).slice(0, 8);
+        next.party = next.party.filter(function (x) { return x !== pidL; });
+      } else if (tp === 'affinity' || tp === '好感') {
+        var npA = 找人物(pack, ev.arg1);
+        var pidA = npA ? npA.id : (allowDyn ? 文(ev.arg1).slice(0, 8) : '');
+        var pNameA = (npA && npA.name) || pidA;
+        if (pidA) {
+          var tierMap = { '微升': 4, '小升': 8, '中升': 16, '大升': 36, '微降': -5, '小降': -12, '中降': -20, '大降': -30 };
+          var deltaA = tierMap[文(ev.arg2)] != null ? tierMap[文(ev.arg2)] : 0;
+          if (deltaA === 36 && batchCreditBefore <= 0 && !hadCausal) deltaA = 16;
+          var oldAf = next.affinity[pidA] != null ? 数(next.affinity[pidA], 30) : 30;
+          var newAf = 限(oldAf + deltaA, 0, 100);
+          if (next.affinity[pidA] != null || Object.keys(next.affinity).length < 8) {
+            next.affinity[pidA] = newAf;
+          }
+          if (newAf < 15) {
+            next.party = next.party.filter(function (x) { return x !== pidA; });
+            next.flags['broken_' + pidA] = true;
+            receipts.push({ kind: 'affinity', label: pNameA + ' 心寒决裂离去', desc: 去数字定性(ev.arg3 || ''), canDecline: false });
+          } else if (deltaA < 0) {
+            receipts.push({ kind: 'affinity', label: pNameA + ' 好感转冷（' + 好感档位名(newAf) + '）', desc: 去数字定性(ev.arg3 || ''), canDecline: false });
+          } else if (deltaA >= 8) {
+            receipts.push({ kind: 'affinity', label: pNameA + ' 羁绊加深：' + 好感档位名(newAf), desc: 去数字定性(ev.arg3 || ''), canDecline: false });
+          }
+        }
+      } else if (tp === 'bloodline' || tp === '血脉' || tp === 'talent' || tp === '天赋' || tp === 'ability' || tp === '特技' || tp === 'skill' || tp === '技能' || tp === 'attr' || tp === '属性') {
+        var isNegEvt = /(?:负面|代价|微降|小降|诅咒|损伤|衰弱)/.test(ev.arg2);
+        var isStaticAb = (tp === 'ability' || tp === '特技') && ((pack && pack.特技) || []).some(function (a) { return a && (a.id === ev.arg1 || a.name === ev.arg1); });
+        if (isNegEvt) {
+          var negRec = 施放动态成长(next, pack, tp, ev.arg1, ev.arg2, ev.arg3);
+          if (negRec) receipts.push(negRec);
+        } else if (allowDyn || isStaticAb) {
+          if (整数(next.credit, 0) > 0) {
+            var posRec = 施放动态成长(next, pack, tp, ev.arg1, ev.arg2, ev.arg3);
+            if (posRec) {
+              next.credit = Math.max(0, 整数(next.credit, 0) - 1);
+              receipts.push(posRec);
+            }
+          } else if (!next.pending_trial) {
+            var skIdxT = 建索引(pack && pack.技能, []);
+            var skGuess = (tp === 'skill' || tp === '技能') ? 查索引(skIdxT, ev.arg1) : ((tp === 'ability' || tp === '特技') ? 查索引(skIdxT, ev.arg2) : '');
+            var fallbackSk = ((pack && pack.技能 && pack.技能[0]) && pack.技能[0].id) || '';
+            next.pending_trial = {
+              kind: tp,
+              label: 文(ev.arg1).slice(0, 14),
+              skill: ((pack && pack.技能) || []).some(function (s) { return s && s.id === skGuess; }) ? skGuess : fallbackSk,
+              diff: 'hard',
+              data: { tp: tp, a1: 文(ev.arg1).slice(0, 12), a2: 文(ev.arg2).slice(0, 12), a3: 文(ev.arg3).slice(0, 12) }
+            };
+          }
+        }
+      } else if (tp === 'dyn_item' || tp === '新物品') {
+        if (allowDyn && ev.arg1) {
+          var diName = 文(ev.arg1).slice(0, 10);
+          if (!next.dyn_items.some(function (x) { return x && x.name === diName; })) {
+            if (next.dyn_items.length >= 4) next.dyn_items.shift();
+            next.dyn_items.push({ id: diName, name: diName, charges: 1 });
+            receipts.push({ kind: 'item', label: '行囊添置：' + diName, desc: 去数字定性(ev.arg2 || ''), canDecline: true, undo: { type: 'remove_dyn_item', key: diName } });
+          }
+        }
+      } else if (tp === 'wealth' || tp === '财富') {
+        if (/(?:消耗|破财|减|降)/.test(ev.arg1)) next.wealth = 限(整数(next.wealth, 1) - 1, 0, 4);
+        else if (allowDyn && /(?:增|升|加|赏)/.test(ev.arg1)) next.wealth = 限(整数(next.wealth, 1) + 1, 0, 4);
+      } else if (tp === 'title' || tp === '称号') {
+        if (allowDyn && ev.arg1) {
+          var prevTitle = next.title || '';
+          next.title = 文(ev.arg1).slice(0, 10);
+          receipts.push({ kind: 'title', label: '获誉称号：「' + next.title + '」', desc: 去数字定性(ev.arg2 || ''), canDecline: true, undo: { type: 'restore_title', prev: prevTitle } });
+        }
+      } else if (tp === 'ending' || tp === '结局') {
+        var edHit = ((pack && pack.结局) || []).filter(function (e) { return e && (e.id === ev.arg1 || e.title === ev.arg1); })[0];
+        if (edHit) next.ending = edHit.id;
       }
     });
-    return next;
+    return { nextState: next, receipts: receipts };
+  }
+
+  function 应用白名单事件(state, pack, evts, opts) {
+    return 应用白名单事件详(state, pack, evts, opts).nextState;
+  }
+
+  function 可用特技列表(state, pack) {
+    var st = state || {};
+    var p = pack || {};
+    var resMap = st.resources || {};
+    var ownedSet = Object.create(null);
+    (st.abilities || []).forEach(function (id) { ownedSet[id] = true; });
+    var out = [];
+    (p.特技 || []).forEach(function (ab) {
+      if (!ab || !ab.id) return;
+      if (!ab.unlocked_by_default && !ownedSet[ab.id]) return;
+      if (ab.when && !匹配条件(ab.when, { state: st })) return;
+      var costVal = Math.max(0, 整数(ab.cost_val, 0));
+      var costRes = 文(ab.cost_res);
+      var curRes = costRes && resMap[costRes] ? 数(resMap[costRes].cur, 0) : 999;
+      var usedCd = !!(st.flags && st.flags['ab_used_' + ab.id]);
+      out.push({
+        id: ab.id,
+        name: ab.name || ab.id,
+        desc: ab.desc || '',
+        kind: ab.kind || 'boost',
+        skill: ab.skill || '',
+        cost_res: costRes,
+        cost_val: costVal,
+        flat_mod: 整数(ab.flat_mod != null ? ab.flat_mod : ab.flat, 0),
+        bonus_dice: 整数(ab.bonus_dice, 0),
+        effects: 是数组(ab.effects) ? ab.effects : [],
+        once_encounter: !!ab.once_encounter,
+        in_cooldown: usedCd,
+        can_afford: (!costRes || curRes >= costVal) && !usedCd
+      });
+    });
+    (st.dyn_abilities || []).forEach(function (da) {
+      if (!da || !da.name) return;
+      var costV = Math.max(0, 整数(da.cost_val, 0));
+      var costR = 文(da.cost_res);
+      var curR = costR && resMap[costR] ? 数(resMap[costR].cur, 0) : 999;
+      out.push({
+        id: da.id || da.name,
+        name: da.name,
+        desc: '剧情领悟特技',
+        kind: da.kind || 'boost',
+        skill: da.skill || '',
+        cost_res: costR,
+        cost_val: costV,
+        flat_mod: 整数(da.flat, 0),
+        bonus_dice: 整数(da.bd, 0),
+        effects: [],
+        dyn: true,
+        can_afford: !costR || curR >= costV
+      });
+    });
+    return out;
+  }
+
+  function 可执行休整(state, pack) {
+    var st = state || {};
+    var p = pack || {};
+    if (st.phase === 'encounter') return { ok: false, reason: '正处于危机遭遇中，无法就地休整' };
+    var sc = ((p.场景) || []).filter(function (s) { return s && s.id === st.scene; })[0] || {};
+    if (sc.safe_rest === false) return { ok: false, reason: '「' + (sc.name || '此地') + '」危机四伏，不宜安心休整' };
+    if (st.flags && st.flags['rested_' + sc.id]) return { ok: false, reason: '刚在此处歇息过，先探索推进再说' };
+    return { ok: true, reason: '' };
+  }
+
+  function 执行休整(state, pack) {
+    var chk = 可执行休整(state, pack);
+    if (!chk.ok) return { ok: false, reason: chk.reason, nextState: state, hints: [] };
+    var next = 深(state || {});
+    确保库存对象(next);
+    var p = pack || {};
+    var efs = [{ op: 'heal_polluted', target: '*' }];
+    (p.资源 || []).forEach(function (r) {
+      if (!r || !r.id || r.type === 'usage_die') return;
+      if (r.direction === 'up_is_bad') efs.push({ op: 'mod_resource', target: r.id, delta: -1 });
+      else if (r.id === 'hp' || r.id === 'san' || r.id === 'mp' || r.id === 'stamina' || r.id === 'composure' || r.category === 'vital') {
+        efs.push({ op: 'mod_resource', target: r.id, delta: r.max >= 20 ? 2 : 1 });
+      }
+    });
+    var res = 执行效果(next, p, efs, { isFollowup: true });
+    if (res.nextState.scene) res.nextState.flags['rested_' + res.nextState.scene] = true;
+    res.contractHints.unshift('在安全角落稍作喘息调理，整顿思绪并抚平了先前的躁乱');
+    return { ok: true, nextState: res.nextState, hints: res.contractHints };
+  }
+
+  function 检查结局(state, pack) {
+    var st = state || {};
+    var p = pack || {};
+    var list = p.结局 || [];
+    if (!list.length) return { reached: false, ending: null };
+    if (文(st.ending)) {
+      var direct = list.filter(function (e) { return e && e.id === st.ending; })[0];
+      if (direct) return { reached: true, ending: direct };
+    }
+    for (var i = 0; i < list.length; i++) {
+      var ed = list[i];
+      if (ed && 文(ed.when) && 匹配条件(ed.when, { state: st })) {
+        return { reached: true, ending: ed };
+      }
+    }
+    return { reached: false, ending: null };
   }
 
   function 折叠状态(args) {
@@ -1648,29 +2713,43 @@
       }).filter(Boolean);
     }
     var parsed = 解析AI协议(msgText);
+    var evtReceipts = [];
     if (parsed.evts.length && base.evtAid !== curAid) {
-      st = 应用白名单事件(st, pack, parsed.evts);
+      var evRes = 应用白名单事件详(st, pack, parsed.evts, { hadCausal: !!(base.stagedDelta && base.stagedDelta.hadCausal) });
+      st = evRes.nextState;
+      evtReceipts = evRes.receipts || [];
     }
     return {
       ckpt: {
-        v: 1,
+        v: 3,
         state: st,
         baseAid: curAid,
         evtAid: curAid,
         openId: curOpenId || base.openId || '',
         stagedDelta: hasPendingStop ? 深(base.stagedDelta) : null
       },
-      reusedLive: false
+      reusedLive: false,
+      receipts: evtReceipts
     };
   }
 
   /* Track B：场景目标别名吸附 & 自动识别移动/行动 & 0-Turn 技能错配预检 */
-  function 匹配目标吸附(text, scene, pack) {
+  function 热点可用(hz, state) {
+    if (!hz) return false;
+    if (state) {
+      if (hz.when && !匹配条件(hz.when, { state: state })) return false;
+      if (hz.once && state.flags && state.flags['done_' + hz.id]) return false;
+      if (hz.threat_id && state.flags && state.flags['defeated_' + hz.threat_id]) return false;
+    }
+    return true;
+  }
+
+  function 匹配目标吸附(text, scene, pack, state) {
     var t = 文(text).toLowerCase();
     if (!t || !scene || !是数组(scene.hotzones)) return null;
     for (var i = 0; i < scene.hotzones.length; i++) {
       var hz = scene.hotzones[i];
-      if (!hz) continue;
+      if (!热点可用(hz, state)) continue;
       var kws = [hz.label, hz.id].concat(hz.keywords || []).map(文).filter(Boolean);
       for (var j = 0; j < kws.length; j++) {
         if (kws[j].length >= 2 && t.indexOf(kws[j].toLowerCase()) >= 0) return hz;
@@ -1679,7 +2758,7 @@
     return null;
   }
 
-  function 自动匹配行动(text, scene, pack) {
+  function 自动匹配行动(text, scene, pack, state) {
     var t = 文(text);
     if (!t || !scene) return null;
     /* 1. 自然口语前往/返回相邻场景（仅当移动动词紧邻出口场景名且非否定/疑问时触发） */
@@ -1691,6 +2770,7 @@
         var after = t.slice(m.index + m[0].length, m.index + m[0].length + 24);
         for (var i = 0; i < scene.exits.length; i++) {
           var ex = scene.exits[i];
+          if (state && 是对象(ex) && ex.when && !匹配条件(ex.when, { state: state })) continue;
           var eid = typeof ex === 'string' ? ex : (ex && ex.target);
           var destSc = pack.场景.filter(function (s) { return s && s.id === eid; })[0];
           if (!destSc || !文(destSc.name)) continue;
@@ -1705,7 +2785,7 @@
       }
     }
     /* 2. 自然口语触发可判定热点（自动选用该热点的推荐技能，免除手选技能栏） */
-    var hz = 匹配目标吸附(t, scene, pack);
+    var hz = 匹配目标吸附(t, scene, pack, state);
     if (hz && !hz.impossible) {
       var labelHit = 文(hz.label) && t.indexOf(文(hz.label)) >= 0;
       var nonLocationKws = (hz.keywords || []).map(文).filter(function (k) {
@@ -1754,6 +2834,12 @@
         else if ((m = /^skill==(.+)$/.exec(tok))) refs.push({ where: where + '.when', kind: 'skill', id: 文(m[1]), set: function () {} });
         else if ((m = /^!?tag:(.+)$/.exec(tok))) refs.push({ where: where + '.when', kind: 'tag', id: 文(m[1]), set: function () {} });
         else if ((m = /^resource\.([A-Za-z0-9_-]+)\s*(?:<=|>=|==|<|>)/.exec(tok))) refs.push({ where: where + '.when', kind: 'resource', id: 文(m[1]), set: function () {} });
+        else if ((m = /^clue\.([A-Za-z0-9_-]+)\s*(?:==|!=)/.exec(tok))) refs.push({ where: where + '.when', kind: 'clue', id: 文(m[1]), set: function () {} });
+        else if ((m = /^!?item:(.+)$/.exec(tok))) refs.push({ where: where + '.when', kind: 'item', id: 文(m[1]), set: function () {} });
+        else if ((m = /^!?ability:(.+)$/.exec(tok))) refs.push({ where: where + '.when', kind: 'ability', id: 文(m[1]), set: function () {} });
+        else if ((m = /^!?party:(.+)$/.exec(tok))) refs.push({ where: where + '.when', kind: 'npc', id: 文(m[1]), set: function () {} });
+        else if ((m = /^aff\.([A-Za-z0-9_-]+)\s*(?:<=|>=|==|<|>)/.exec(tok))) refs.push({ where: where + '.when', kind: 'npc', id: 文(m[1]), set: function () {} });
+        else if ((m = /^clock\.([A-Za-z0-9_-]+)\s*(?:<=|>=|==|<|>)/.exec(tok))) refs.push({ where: where + '.when', kind: 'clock', id: 文(m[1]), set: function () {} });
       });
     }
 
@@ -1792,12 +2878,40 @@
         else if ((ef.op === 'add_tag' || ef.op === 'remove_tag') && ef.target) refs.push({ where: w, kind: 'tag', id: ef.target, set: function (v) { ef.target = v; } });
         else if (ef.op === 'draw_deck' && ef.target) refs.push({ where: w, kind: 'deck', id: ef.target, set: function (v) { ef.target = v; } });
         else if ((ef.op === 'grant_item' || ef.op === 'consume_item') && ef.target) refs.push({ where: w, kind: 'item', id: ef.target, set: function (v) { ef.target = v; } });
-        else if ((ef.op === 'unlock_clue' || ef.op === 'pollute_clue') && ef.target) refs.push({ where: w, kind: 'clue', id: ef.target, set: function (v) { ef.target = v; } });
+        else if ((ef.op === 'unlock_clue' || ef.op === 'pollute_clue' || (ef.op === 'heal_polluted' && ef.target !== '*')) && ef.target) refs.push({ where: w, kind: 'clue', id: ef.target, set: function (v) { ef.target = v; } });
         else if (ef.op === 'move_scene' && ef.target) refs.push({ where: w, kind: 'scene', id: ef.target, set: function (v) { ef.target = v; } });
         else if (ef.op === 'switch_phase' && ef.threat_id) refs.push({ where: w, kind: 'threat', id: ef.threat_id, set: function (v) { ef.threat_id = v; } });
         else if (ef.op === 'enqueue_followup' && ef.skill) refs.push({ where: w, kind: 'skill', id: ef.skill, set: function (v) { ef.skill = v; } });
+        else if (ef.op === 'grant_ability' && ef.target) refs.push({ where: w, kind: 'ability', id: ef.target, set: function (v) { ef.target = v; } });
+        else if (ef.op === 'trigger_ending' && ef.target) refs.push({ where: w, kind: 'ending', id: ef.target, set: function (v) { ef.target = v; } });
       });
     }
+
+    (p.资源 || []).forEach(function (rs, idx) {
+      if (!rs) return;
+      扫效果(rs.on_limit, '资源[' + idx + '].on_limit');
+      扫效果(rs.on_shock, '资源[' + idx + '].on_shock');
+    });
+    (p.特技 || []).forEach(function (ab, idx) {
+      if (!ab) return;
+      var aw = '特技[' + idx + '](' + (ab.name || ab.id) + ')';
+      if (ab.when) 扫When(ab.when, aw);
+      if (ab.skill) refs.push({ where: aw + '.skill', kind: 'skill', id: ab.skill, set: function (v) { ab.skill = v; } });
+      if (ab.cost_res) refs.push({ where: aw + '.cost_res', kind: 'resource', id: ab.cost_res, set: function (v) { ab.cost_res = v; } });
+      扫效果(ab.effects, aw);
+    });
+    (p.人物 || []).forEach(function (npc, idx) {
+      if (!npc) return;
+      var nw = '人物[' + idx + '](' + (npc.name || npc.id) + ')';
+      if (npc.assist_skill) refs.push({ where: nw + '.assist_skill', kind: 'skill', id: npc.assist_skill, set: function (v) { npc.assist_skill = v; } });
+      扫效果(npc.assist_effects, nw);
+    });
+    (p.结局 || []).forEach(function (ed, idx) {
+      if (!ed) return;
+      var ew = '结局[' + idx + '](' + (ed.title || ed.id) + ')';
+      if (ed.when) 扫When(ed.when, ew);
+      扫效果(ed.effects, ew);
+    });
 
     (p.场景 || []).forEach(function (sc, si) {
       if (!sc) return;
@@ -1806,12 +2920,14 @@
           refs.push({ where: '场景[' + si + '].exits[' + ei + ']', kind: 'scene', id: 文(ex), set: function (v) { sc.exits[ei] = v; } });
         } else if (ex && ex.target) {
           refs.push({ where: '场景[' + si + '].exits[' + ei + ']', kind: 'scene', id: 文(ex.target), set: function (v) { ex.target = v; } });
+          if (ex.when) 扫When(ex.when, '场景[' + si + '].exits[' + ei + ']');
         }
       });
       扫效果(sc.on_enter, '场景[' + si + '](' + (sc.name || sc.id) + ')');
       (sc.hotzones || []).forEach(function (hz, hi) {
         if (!hz) return;
         var hw = '场景[' + si + '].热点[' + hi + '](' + (hz.label || hz.id) + ')';
+        if (hz.when) 扫When(hz.when, hw);
         if (hz.skill) refs.push({ where: hw + '.skill', kind: 'skill', id: hz.skill, set: function (v) { hz.skill = v; } });
         (hz.alt_skills || []).forEach(function (as, ai) {
           refs.push({ where: hw + '.alt_skills[' + ai + ']', kind: 'skill', id: as, set: function (v) { hz.alt_skills[ai] = v; } });
@@ -1826,6 +2942,7 @@
     });
     (p.道具 || []).forEach(function (it, idx) {
       if (it && it.resource_id) refs.push({ where: '道具[' + idx + '].resource_id', kind: 'resource', id: it.resource_id, set: function (v) { it.resource_id = v; } });
+      if (it && it.passive_tag) refs.push({ where: '道具[' + idx + '].passive_tag', kind: 'tag', id: it.passive_tag, set: function (v) { it.passive_tag = v; } });
       扫效果(it && it.effects, '道具[' + idx + ']');
     });
     (p.时钟 || []).forEach(function (ck, idx) { 扫效果(ck && ck.on_full, '时钟[' + idx + ']'); });
@@ -1836,6 +2953,7 @@
       if (!th) return;
       if (th.resist_skill) refs.push({ where: '威胁[' + idx + '].resist_skill', kind: 'skill', id: th.resist_skill, set: function (v) { th.resist_skill = v; } });
       (th.intents || []).forEach(function (it, ii) { 扫效果(it && it.effects, '威胁[' + idx + '].意图[' + ii + ']'); });
+      扫效果(th.on_defeat, '威胁[' + idx + '].on_defeat');
     });
     return refs;
   }
@@ -1858,7 +2976,10 @@
       clue: ids(p.线索),
       threat: ids(p.威胁),
       clock: ids(p.时钟),
-      deck: ids(p.牌堆)
+      deck: ids(p.牌堆),
+      ability: ids(p.特技),
+      npc: ids(p.人物),
+      ending: ids(p.结局)
     };
   }
 
@@ -2029,6 +3150,7 @@
     (p.线索 || []).forEach(function (cl) { if (cl && cl.id) initClues[cl.id] = { state: 'truth', polluted: false }; });
     var initTags = (p.标签 || []).slice(0, 4).filter(function (tg) { return tg && tg.id; }).map(function (tg) { return { id: tg.id, rem: 整数(tg.duration, 2) }; });
     var firstThreat = (p.威胁 || [])[0];
+    var firstResKey = Object.keys(initResources)[0];
     var initState = {
       pc: { id: firstPreset.id || 'pc_1', name: firstPreset.name || '调查员', role: firstPreset.role || '' },
       scene: (p.场景 && p.场景[0] && p.场景[0].id) || '',
@@ -2043,10 +3165,20 @@
       items: initItems,
       clues: initClues,
       flags: { peak_flag_1: true, peak_flag_2: true },
+      abilities: (p.特技 || []).slice(0, 2).map(function (a) { return a && a.id; }).filter(Boolean),
+      party: (p.人物 || []).slice(0, 2).map(function (n) { return n && n.id; }).filter(Boolean),
+      affinity: {},
+      credit: 1,
+      wealth: 2,
+      title: '破雾者',
+      dyn_tags: [{ name: '海渊直觉', flat: 5, bd: 0, pd: 0, mit: 0, pf: false, sd: 0 }],
+      dyn_abilities: [{ name: '临机破壁', skill: '', cost_res: firstResKey || '', cost_val: 1, flat: 5, bd: 0, kind: 'boost' }],
+      dyn_items: [{ name: '古铜钥匙', charges: 1 }],
+      dyn_quests: [{ name: '查明旧钟塔', done: false }],
       encounter: firstThreat ? { threat_id: firstThreat.id, hp_cur: 整数(firstThreat.hp_tiers, 3), hp_max: 整数(firstThreat.hp_tiers, 3), turn: 2, intent_idx: 1 } : null
     };
+    (p.人物 || []).slice(0, 3).forEach(function (n) { if (n && n.id) initState.affinity[n.id] = 65; });
     var nextPeak = 深(initState);
-    var firstResKey = Object.keys(initResources)[0];
     if (firstResKey && nextPeak.resources[firstResKey] && nextPeak.resources[firstResKey].cur != null) {
       nextPeak.resources[firstResKey].cur = Math.max(0, nextPeak.resources[firstResKey].cur - 1);
     }
@@ -2057,7 +3189,7 @@
       evtAid: 'opening-0',
       openId: 'opening-default',
       stagedDelta: { txId: 'tx_sample', parentAid: 'opening-0', patch: sampleDiff, actionText: '探查当前场景热点' }
-    }, p.id || p.框架 || 'trpg');
+    }, p.id || p.框架 || 'trpg', p);
     var ckptBytes = 字节编码(ckptSample).length;
     if (ckptBytes >= CKPT_MAX_BYTES) {
       红(1, '峰值 _trpg_ckpt 编码体积过大（' + ckptBytes + ' 字节 >= 1500 字节），请精简属性/技能/道具/牌堆数量');
@@ -2107,6 +3239,42 @@
       if (!hasFailForward) {
         红(4, '核心线索「' + (cl.title || cl.id) + '」缺少非成功档（partial/failure/crit_failure）的 unlock_clue 保底获取路径（违反 Gumshoe 防卡死红线）');
       }
+    });
+
+    /* Gate 4b：密室死锁（flag:X 无处设置）与孤岛场景巡检 */
+    var settableFlags = Object.create(null);
+    function 记可设旗标(efList) {
+      (efList || []).forEach(function (ef) {
+        if (!ef) return;
+        if (ef.op === 'set_flag' && 文(ef.target || ef.flag) && ef.value !== false) settableFlags[文(ef.target || ef.flag)] = true;
+      });
+    }
+    (p.场景 || []).forEach(function (sc) {
+      记可设旗标(sc && sc.on_enter);
+      (sc && sc.hotzones || []).forEach(function (hz) {
+        if (hz && hz.outcomes) Object.keys(hz.outcomes).forEach(function (k) { 记可设旗标(hz.outcomes[k]); });
+      });
+    });
+    (p.时钟 || []).forEach(function (ck) { 记可设旗标(ck && ck.on_full); });
+    (p.牌堆 || []).forEach(function (dk) { (dk && dk.cards || []).forEach(function (c) { 记可设旗标(c && c.effects); }); });
+    (p.威胁 || []).forEach(function (th) { (th && th.intents || []).forEach(function (it) { 记可设旗标(it && it.effects); }); 记可设旗标(th && th.on_defeat); });
+    (p.道具 || []).forEach(function (it) { 记可设旗标(it && it.effects); });
+    (p.特技 || []).forEach(function (ab) { 记可设旗标(ab && ab.effects); });
+    (p.人物 || []).forEach(function (npc) { 记可设旗标(npc && npc.assist_effects); });
+    function 查无源旗标(whenStr, whereLabel) {
+      var w = 文(whenStr);
+      if (!w) return;
+      var m, re = /\bflag:([A-Za-z0-9_.-]+)/g;
+      while ((m = re.exec(w)) !== null) {
+        var fk = m[1];
+        if (/^(?:done_|defeated_|entered_|rested_|bodyguard_used|broken_|limit_|ab_used_)/.test(fk)) continue;
+        if (!settableFlags[fk]) 红(4, '密室死锁风险：' + whereLabel + ' 需要条件 flag:' + fk + '，但全模组没有任何效果会设置此旗标');
+      }
+    }
+    (p.场景 || []).forEach(function (sc) {
+      if (!sc) return;
+      (sc.exits || []).forEach(function (ex) { if (ex && ex.when) 查无源旗标(ex.when, '场景「' + (sc.name || sc.id) + '」出口'); });
+      (sc.hotzones || []).forEach(function (hz) { if (hz && hz.when) 查无源旗标(hz.when, '热点「' + (hz.label || hz.id) + '」'); });
     });
 
     /* Gate 5：物理防剧透（含短真相与多切片 + 扫描开场白/场景）+ 契约零数字检查（硬项红灯 / 叙事黄灯） */
@@ -2239,11 +3407,22 @@
     折叠状态: 折叠状态,
     匹配目标吸附: 匹配目标吸附,
     自动匹配行动: 自动匹配行动,
+    热点可用: 热点可用,
     检定错配预检: 检定错配预检,
     查孤儿引用: 查孤儿引用,
     重映射引用: 重映射引用,
     估算热区胜率: 估算热区胜率,
-    校验全部: 校验全部
+    校验全部: 校验全部,
+    好感档位名: 好感档位名,
+    财富档位名: 财富档位名,
+    构造突发风险效果: 构造突发风险效果,
+    应用白名单事件详: 应用白名单事件详,
+    撤销事件回执: 撤销事件回执,
+    兑现试炼: 兑现试炼,
+    可用特技列表: 可用特技列表,
+    可执行休整: 可执行休整,
+    执行休整: 执行休整,
+    检查结局: 检查结局
   };
 
   try { if (根) 根.跑团内核 = API; } catch (e) {}

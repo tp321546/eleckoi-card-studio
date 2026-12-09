@@ -51,12 +51,19 @@
     rollLogs: [],
     locks: {},
     txContracts: {},
+    dynLore: {},
     pcBio: '',
     selectedSkillId: '',
     position: 'risky',
     effect: 'standard',
     pendingPrecheck: null,
     pendingAction: null,
+    armedAbility: null,
+    pendingReceipts: [],
+    declinedReceipts: {},
+    encSkillOverride: '',
+    encAllyAssist: false,
+    endingDismissed: false,
     lastSceneId: '',
     dismissedChkKey: '',
     pendingIntervention: null,
@@ -67,6 +74,8 @@
     creationTab: 'preset',
     creationPresetIdx: 0,
     creationAttrs: {},
+    creationSkills: [],
+    creationTrait: '',
     creationName: '',
     creationBio: '',
     latestMessages: [],
@@ -331,7 +340,7 @@
   async function 读IDB() {
     var key = 存储键();
     var db = await 开IDB();
-    var empty = { locks: {}, logs: [], txContracts: {}, pcBio: '' };
+    var empty = { locks: {}, logs: [], txContracts: {}, dynLore: {}, pcBio: '' };
     if (!db) {
       try { return Object.assign(empty, JSON.parse((typeof localStorage !== 'undefined' ? localStorage.getItem(key) : '') || 'null') || {}); }
       catch (e) { return empty; }
@@ -351,6 +360,7 @@
       locks: data.locks || STATE.locks || {},
       logs: data.logs || STATE.rollLogs || [],
       txContracts: data.txContracts || STATE.txContracts || {},
+      dynLore: data.dynLore || STATE.dynLore || {},
       pcBio: data.pcBio != null ? data.pcBio : (STATE.pcBio || '')
     };
     var db = await 开IDB();
@@ -417,16 +427,22 @@
     return { budget: budget, used: used, remaining: budget - used };
   }
 
-  function 建角初始状态(preset, customName, customAttrs, isCustomMode) {
-    var attrs = Object.assign({}, (preset && preset.attrs) || {}, customAttrs || {});
+  function 建角初始状态(preset, customName, customAttrs, isCustomMode, customExtras) {
+    var ex = customExtras || {};
+    var attrs = {};
     var attrDefMap = Object.create(null);
     (PACK.属性 || []).forEach(function (a) {
       attrDefMap[a.id] = a;
-      if (attrs[a.id] == null) attrs[a.id] = 数(a.init, 10);
+      if (isCustomMode) {
+        attrs[a.id] = (customAttrs && customAttrs[a.id] != null) ? 数(customAttrs[a.id], 数(a.init, 10)) : 数(a.init, 10);
+      } else {
+        attrs[a.id] = (preset && preset.attrs && preset.attrs[a.id] != null) ? 数(preset.attrs[a.id], 数(a.init, 10)) : 数(a.init, 10);
+      }
     });
-    var skills = Object.assign({}, (preset && preset.skills) || {});
+    var skills = isCustomMode ? {} : Object.assign({}, (preset && preset.skills) || {});
     var mode = 文(PACK.规则 && PACK.规则.dice_mode) || 'ndm_sum';
     var comp = 文(PACK.规则 && PACK.规则.comparator) || 'gte_dc';
+    var specList = Array.isArray(ex.skills) ? ex.skills : [];
     (PACK.技能 || []).forEach(function (s) {
       if (skills[s.id] == null) skills[s.id] = 数(s.base, 0);
       if (isCustomMode && s.attr && attrDefMap[s.attr]) {
@@ -439,6 +455,11 @@
         } else if (mode === 'd100_tier') {
           skills[s.id] = 限(整数(数(s.base, 25) + Math.round((av - aInit) * 0.5), 25), 5, 95);
         }
+      }
+      if (isCustomMode && specList.indexOf(s.id) >= 0) {
+        if (mode === 'd100_tier') skills[s.id] = 限(整数(skills[s.id], 35) + 15, 5, 90);
+        else if (mode === 'pool_highest' || mode === 'pool_count') skills[s.id] = 整数(skills[s.id], 1) + 1;
+        else skills[s.id] = 整数(skills[s.id], 0) + 2;
       }
     });
     var derived = K.计算派生(attrs, PACK.派生);
@@ -455,8 +476,11 @@
       }
     });
     var items = {};
+    var presetHasInit = !isCustomMode && preset && Array.isArray(preset.init_items);
     (PACK.道具 || []).forEach(function (it) {
       if (!it || !it.id) return;
+      var owned = presetHasInit ? (preset.init_items.indexOf(it.id) >= 0) : (it.start_owned !== false);
+      if (!owned) return;
       if (it.consume_mode === 'usage_die') {
         items[it.id] = { mode: 'usage_die', die: (it.usage_chain && it.usage_chain[0]) || 'd8', charges: 1 };
       } else if (it.consume_mode === 'infinite') {
@@ -465,32 +489,62 @@
         items[it.id] = { mode: 'charges', charges: 整数(it.init_charges, 1) };
       }
     });
+    var initTags = [];
+    if (!isCustomMode && preset && Array.isArray(preset.init_tags)) {
+      preset.init_tags.forEach(function (tid) { if (tid) initTags.push({ id: tid, rem: -1 }); });
+    } else if (isCustomMode && 文(ex.trait)) {
+      initTags.push({ id: 文(ex.trait), rem: -1 });
+    }
+    var initAbilities = [];
+    if (!isCustomMode && preset && Array.isArray(preset.init_abilities)) {
+      initAbilities = preset.init_abilities.filter(Boolean);
+    } else if (isCustomMode) {
+      initAbilities = (PACK.特技 || []).filter(function (ab) { return ab && ab.unlocked_by_default; }).map(function (ab) { return ab.id; });
+      if (!initAbilities.length && PACK.特技 && PACK.特技[0] && PACK.特技[0].id) initAbilities.push(PACK.特技[0].id);
+    }
+    var openId = 文(ex.openId || STATE.selectedOpenId || STATE.openId);
+    var startScene = (PACK.开场路线 && openId && PACK.开场路线[openId]) || '';
+    if (!startScene && openId) {
+      var opSc = (PACK.场景 || []).filter(function (s) { return s && s.opening_id === openId; })[0];
+      if (opSc) startScene = opSc.id;
+    }
+    if (!startScene) startScene = (PACK.场景 && PACK.场景[0] && PACK.场景[0].id) || '';
     return {
       pc: {
-        id: (preset && preset.id) || 'pc_custom',
+        id: isCustomMode ? 'pc_custom' : ((preset && preset.id) || 'pc_custom'),
         name: 文(customName) || (preset && preset.name) || '调查员',
         role: isCustomMode ? '自建角色' : ((preset && preset.role) || '')
       },
-      scene: (PACK.场景 && PACK.场景[0] && PACK.场景[0].id) || '',
+      scene: startScene,
       phase: 'explore',
       attrs: attrs,
       skills: skills,
       resources: resources,
       clocks: {},
       clocks_fired: {},
-      tags: [],
+      tags: initTags,
       decks: {},
       items: items,
       clues: {},
       flags: {},
       encounter: null,
-      followup_queue: []
+      followup_queue: [],
+      abilities: initAbilities,
+      dyn_tags: [],
+      dyn_abilities: [],
+      dyn_skills: [],
+      dyn_items: [],
+      dyn_quests: [],
+      party: [],
+      affinity: {},
+      credit: 0,
+      wealth: 1
     };
   }
 
   async function 写入检查点与契约(ckptObj, contractVars) {
     var patch = Object.assign({}, contractVars || {});
-    patch._trpg_ckpt = K.编码检查点(ckptObj, SALT);
+    patch._trpg_ckpt = K.编码检查点(ckptObj, SALT, PACK);
     STATE.ckpt = ckptObj;
     if (api && api.variables && typeof api.variables.merge === 'function') {
       await api.variables.merge(patch);
@@ -508,9 +562,9 @@
     return [];
   }
 
-  function 构造掷骰规格(skillId, hotzone) {
+  function 构造掷骰规格(skillId, hotzone, extraOpts) {
     var st = STATE.ckpt.state;
-    return K.构造检定(st, PACK, skillId, hotzone, {});
+    return K.构造检定(st, PACK, skillId, hotzone, extraOpts || {});
   }
 
   function 遭遇体力定性(enc) {
@@ -522,11 +576,27 @@
     return '气息强盛';
   }
 
+  function 全部技能(st) {
+    var base = PACK.技能 || [];
+    var dyn = (st && Array.isArray(st.dyn_skills)) ? st.dyn_skills : [];
+    return base.concat(dyn);
+  }
+
   function 执行并准备提交(actionText, hotzone, skillId, opts) {
     if (是否忙()) return;
     var o = opts || {};
     var st = STATE.ckpt.state;
     var aid = STATE.ckpt.baseAid || 'open';
+    var targetSkillId = skillId || (hotzone && hotzone.skill) || '';
+    var usedAb = o.usedBoostAb || STATE.armedAbility || null;
+    if (usedAb && usedAb.kind === 'boost' && usedAb.skill && targetSkillId && usedAb.skill !== targetSkillId) {
+      usedAb = null;
+    }
+    var abExtra = {};
+    if (usedAb) {
+      abExtra.flat_mod = 整数(usedAb.flat_mod != null ? usedAb.flat_mod : usedAb.flat, 0);
+      abExtra.bonus_dice = 整数(usedAb.bonus_dice, 0);
+    }
     var lockKey = aid + '::' + (hotzone ? ('hz:' + hotzone.id) : ('sk:' + (skillId || 'chat')));
 
     if (hotzone && hotzone.impossible) {
@@ -537,11 +607,11 @@
 
     if (hotzone && hotzone.no_roll) {
       var resNoRoll = { degree: 'success', degreeLabel: '直接行动', roll: null, complications: [], blind: false };
-      应用判定并处理队列(st, resNoRoll, actionText, skillId || (hotzone && hotzone.skill) || '', hotzone, o.extraHints || []);
+      应用判定并处理队列(st, resNoRoll, actionText, skillId || (hotzone && hotzone.skill) || '', hotzone, o.extraHints || [], usedAb);
       return;
     }
 
-    var built = 构造掷骰规格(skillId || (hotzone && hotzone.skill) || '', hotzone);
+    var built = 构造掷骰规格(skillId || (hotzone && hotzone.skill) || '', hotzone, abExtra);
     var cached = STATE.locks[lockKey];
     var resolution;
     if (cached && cached.res && !o.forceNew) {
@@ -561,7 +631,11 @@
       });
     }
 
-    var interOps = K.可用干涉(st, PACK, resolution);
+    var ivCheckSt = st;
+    if (usedAb && usedAb.cost_res && 整数(usedAb.cost_val, 0) > 0) {
+      ivCheckSt = K.执行效果(st, PACK, [{ op: 'mod_resource', target: usedAb.cost_res, delta: -Math.abs(整数(usedAb.cost_val, 1)) }], { isFollowup: true, isAbilityCost: true }).nextState;
+    }
+    var interOps = K.可用干涉(ivCheckSt, PACK, resolution);
     if (interOps.length && !o.skipIntervention) {
       STATE.pendingIntervention = {
         lockKey: lockKey,
@@ -572,21 +646,62 @@
         resolution: resolution,
         ops: interOps,
         state: st,
-        extraHints: o.extraHints || []
+        extraHints: o.extraHints || [],
+        usedBoostAb: usedAb
       };
       渲染UI();
       return;
     }
 
-    应用判定并处理队列(st, resolution, actionText, built.skillId || skillId || (hotzone && hotzone.skill) || '', hotzone, o.extraHints || []);
+    应用判定并处理队列(st, resolution, actionText, built.skillId || skillId || (hotzone && hotzone.skill) || '', hotzone, o.extraHints || [], usedAb);
   }
 
-  function 应用判定并处理队列(state, resolution, actionText, skillId, hotzone, extraHints) {
-    var efList = 取档效果(hotzone && hotzone.outcomes, resolution.degree);
-    var efRes = K.执行效果(state, PACK, efList, { skillId: skillId });
-    var allHints = (extraHints || []).concat(efRes.contractHints || []);
+  function 应用判定并处理队列(state, resolution, actionText, skillId, hotzone, extraHints, usedBoostAb) {
+    var workState = 深(state || {});
+    var preHints = [].concat(extraHints || []);
+    if (usedBoostAb) {
+      STATE.armedAbility = null;
+      if (usedBoostAb.cost_res && 整数(usedBoostAb.cost_val, 0) > 0) {
+        var cRes = K.执行效果(workState, PACK, [{ op: 'mod_resource', target: usedBoostAb.cost_res, delta: -Math.abs(整数(usedBoostAb.cost_val, 1)) }], { isFollowup: true, isAbilityCost: true });
+        workState = cRes.nextState;
+      }
+      if (usedBoostAb.once_encounter) {
+        if (!workState.flags) workState.flags = {};
+        workState.flags['ab_used_' + usedBoostAb.id] = true;
+      }
+      if (Array.isArray(usedBoostAb.effects) && usedBoostAb.effects.length &&
+          (usedBoostAb.kind !== 'combat' || (resolution && resolution.degree !== 'failure' && resolution.degree !== 'crit_failure'))) {
+        var abEf = K.执行效果(workState, PACK, usedBoostAb.effects, { isFollowup: true, skillId: skillId });
+        workState = abEf.nextState;
+        preHints = preHints.concat(abEf.contractHints || []);
+      }
+      preHints.unshift('催动特技「' + usedBoostAb.name + '」');
+    }
 
-    /* BitD 立场/效果真实生效：仅在有实际掷骰时影响风险时钟推进与定性叙事力度 */
+    var efList = 取档效果(hotzone && hotzone.outcomes, resolution.degree);
+    var efRes = K.执行效果(workState, PACK, efList, { skillId: skillId });
+    var allHints = preHints.concat(efRes.contractHints || []);
+    if (hotzone && hotzone.once && hotzone.id) {
+      if (!efRes.nextState.flags) efRes.nextState.flags = {};
+      efRes.nextState.flags['done_' + hotzone.id] = true;
+    }
+
+    var hadCausal = !!(resolution && (resolution.degree === 'crit_success' || resolution.degree === 'success'));
+    if (hadCausal) {
+      efRes.nextState.credit = 限(整数(efRes.nextState.credit, 0) + 1, 0, 2);
+    }
+
+    if (hotzone && hotzone._risk) {
+      var rkEfs = K.构造突发风险效果(efRes.nextState, PACK, hotzone._risk, resolution.degree);
+      if (rkEfs.length) {
+        var rkRes = K.执行效果(efRes.nextState, PACK, rkEfs, { isFollowup: true });
+        efRes.nextState = rkRes.nextState;
+        allHints = allHints.concat(rkRes.contractHints || []);
+        hadCausal = true;
+      }
+    }
+
+    /* BitD 立场/效果真实生效 */
     if (PACK.规则 && PACK.规则.enable_position_effect && resolution && resolution.roll) {
       var posLabel = STATE.position === 'controlled' ? '可控立场' : (STATE.position === 'desperate' ? '绝境搏命' : '冒险立场');
       var effLabel = STATE.effect === 'limited' ? '有限收效' : (STATE.effect === 'great' ? '极佳收效' : '标准收效');
@@ -603,38 +718,67 @@
       }
     }
 
-    /* 遭遇战双向闭环：玩家命中削减敌方 hp_cur，归零自动击败脱战；未压制则吃预告意图 */
+    /* 遭遇战双向闭环：队友协同、弱点增伤、动作打断、命中削减 hp_cur */
     if (efRes.nextState.encounter && efRes.nextState.encounter.threat_id) {
       var th = (PACK.威胁 || []).filter(function (x) { return x && x.id === efRes.nextState.encounter.threat_id; })[0];
       if (th) {
         var enc = efRes.nextState.encounter;
+        var thTitle = enc.custom_name || th.name;
         if (enc.hp_max == null) enc.hp_max = Math.max(1, 整数(th.hp_tiers, 3));
         if (enc.hp_cur == null) enc.hp_cur = enc.hp_max;
 
         var isEncounterRoll = !!(hotzone && (hotzone.threat_id || hotzone._isEncounterAction));
-        if (isEncounterRoll) {
+        if (isEncounterRoll && STATE.encAllyAssist && !enc.ally_used && Array.isArray(efRes.nextState.party) && efRes.nextState.party.length) {
+          STATE.encAllyAssist = false;
+          var allyId = efRes.nextState.party[0];
+          var allyDef = (PACK.人物 || []).filter(function (n) { return n && (n.id === allyId || n.name === allyId); })[0];
+          enc.ally_used = true;
+          hadCausal = true;
+          if (allyDef && Array.isArray(allyDef.assist_effects) && allyDef.assist_effects.length && resolution && resolution.degree !== 'crit_failure') {
+            var alRes = K.执行效果(efRes.nextState, PACK, allyDef.assist_effects, { isFollowup: true });
+            efRes.nextState = alRes.nextState;
+            allHints = allHints.concat(alRes.contractHints || []);
+          }
+          allHints.push((allyDef && allyDef.assist_text) || (((allyDef && allyDef.name) || allyId) + '从旁出手协力牵制「' + thTitle + '」'));
+          enc = efRes.nextState.encounter;
+        }
+        if (isEncounterRoll && enc) {
           if (hotzone._isEscape) {
             if (resolution.degree === 'crit_success' || resolution.degree === 'success') {
               efRes.nextState.phase = 'explore';
               efRes.nextState.encounter = null;
-              allHints.push('你抓准空档顺利甩脱了「' + th.name + '」的纠缠');
+              Object.keys(efRes.nextState.flags || {}).forEach(function (fk) { if (fk.indexOf('ab_used_') === 0) delete efRes.nextState.flags[fk]; });
+              allHints.push('你抓准空档顺利甩脱了「' + thTitle + '」的纠缠');
               enc = null;
             } else {
-              allHints.push('脱身受阻，「' + th.name + '」仍死死咬住不放');
+              allHints.push('脱身受阻，「' + thTitle + '」仍死死咬住不放');
             }
           } else {
+            var weakHit = false;
+            if (th.weakness_tag) {
+              var activeTags = K.收集标签修正(efRes.nextState, PACK, {}).tags || [];
+              weakHit = activeTags.some(function (tg) { return tg && tg.id === th.weakness_tag; });
+            }
             if (resolution.degree === 'crit_success') {
-              enc.hp_cur = Math.max(0, enc.hp_cur - 2);
-              allHints.push('你抓准要害重创了「' + th.name + '」');
+              enc.hp_cur = Math.max(0, enc.hp_cur - (weakHit ? 3 : 2));
+              allHints.push('你抓准要害重创了「' + thTitle + '」' + (weakHit ? '（正中其忌惮弱点）' : ''));
             } else if (resolution.degree === 'success' || resolution.degree === 'partial') {
-              enc.hp_cur = Math.max(0, enc.hp_cur - 1);
-              allHints.push('你成功压制了「' + th.name + '」的势头');
+              enc.hp_cur = Math.max(0, enc.hp_cur - (weakHit ? 2 : 1));
+              allHints.push('你成功压制了「' + thTitle + '」的势头' + (weakHit ? '（乘弱点扩伤）' : ''));
             }
             if (enc.hp_cur <= 0) {
               efRes.nextState.phase = 'explore';
               efRes.nextState.encounter = null;
               efRes.nextState.flags['defeated_' + th.id] = true;
-              allHints.push('彻底击退并瓦解了强敌「' + th.name + '」，危机暂告解除');
+              efRes.nextState.credit = 限(整数(efRes.nextState.credit, 0) + 1, 0, 2);
+              Object.keys(efRes.nextState.flags || {}).forEach(function (fk) { if (fk.indexOf('ab_used_') === 0) delete efRes.nextState.flags[fk]; });
+              hadCausal = true;
+              allHints.push('彻底击退并瓦解了强敌「' + thTitle + '」，危机暂告解除');
+              if (Array.isArray(th.on_defeat) && th.on_defeat.length) {
+                var defRes = K.执行效果(efRes.nextState, PACK, th.on_defeat, { isFollowup: true });
+                efRes.nextState = defRes.nextState;
+                allHints = allHints.concat(defRes.contractHints || []);
+              }
               enc = null;
             }
           }
@@ -643,7 +787,10 @@
         if (enc && Array.isArray(th.intents) && th.intents.length) {
           var idx = 整数(enc.intent_idx, 0) % th.intents.length;
           var intent = th.intents[idx];
-          if (resolution.degree === 'failure' || resolution.degree === 'crit_failure' || resolution.degree === 'partial') {
+          if (enc.interrupted) {
+            delete enc.interrupted;
+            allHints.push('「' + thTitle + '」先手攻势已被打断，未能落成反击');
+          } else if (resolution.degree === 'failure' || resolution.degree === 'crit_failure' || resolution.degree === 'partial') {
             if (intent && Array.isArray(intent.effects)) {
               var enemyRes = K.执行效果(efRes.nextState, PACK, intent.effects, { isFollowup: true });
               efRes.nextState = enemyRes.nextState;
@@ -664,14 +811,15 @@
         primaryResolution: resolution,
         state: efRes.nextState,
         hints: allHints,
-        queue: efRes.followups.slice(0, 3)
+        queue: efRes.followups.slice(0, 3),
+        hadCausal: hadCausal
       };
       STATE.pendingIntervention = null;
       渲染UI();
       return;
     }
 
-    提交并发送AI(efRes.nextState, resolution, allHints, actionText);
+    提交并发送AI(efRes.nextState, resolution, allHints, actionText, null, { hadCausal: hadCausal });
   }
 
   function 完成效果并发送(state, efList, resolution, actionText, skillId) {
@@ -720,16 +868,17 @@
     pf.hints.push(item.reason + '（' + res.degreeLabel + '）');
     pf.hints = pf.hints.concat(efOut.contractHints || []);
     if (!pf.queue.length) {
-      var finalState = pf.state, finalRes = pf.primaryResolution, finalHints = pf.hints, finalAct = pf.actionText;
+      var finalState = pf.state, finalRes = pf.primaryResolution, finalHints = pf.hints, finalAct = pf.actionText, finalCausal = !!pf.hadCausal;
       STATE.pendingFollowups = null;
-      提交并发送AI(finalState, finalRes, finalHints, finalAct);
+      提交并发送AI(finalState, finalRes, finalHints, finalAct, null, { hadCausal: finalCausal });
     } else {
       渲染UI();
     }
   }
 
-  async function 提交并发送AI(nextState, resolution, hints, actionText, prebuiltContract) {
+  async function 提交并发送AI(nextState, resolution, hints, actionText, prebuiltContract, opts) {
     if (是否忙()) return false;
+    var o = opts || {};
     STATE.pendingIntervention = null;
     STATE.pendingPrecheck = null;
     STATE.pendingFollowups = null;
@@ -738,18 +887,20 @@
     var contract = prebuiltContract ? 深(prebuiltContract) : K.生成契约(nextState, PACK, { resolution: resolution, hints: hints, narrativeStyle: PREFS.narrativeStyle }, actionText);
     var txId = 'tx_' + Date.now().toString(36) + '_' + Math.floor(Math.random() * 1000).toString(36);
     var diffPatch = K.计算状态差分(STATE.ckpt.state, nextState);
+    var sdObj = {
+      txId: txId,
+      parentAid: STATE.ckpt.baseAid || '',
+      patch: diffPatch,
+      actionText: 文(actionText).slice(0, 36)
+    };
+    if (o.hadCausal) sdObj.hadCausal = true;
     var newCkpt = {
-      v: 1,
+      v: 3,
       state: STATE.ckpt.state,
       baseAid: STATE.ckpt.baseAid || '',
       evtAid: STATE.ckpt.evtAid || '',
       openId: STATE.openId || STATE.ckpt.openId || '',
-      stagedDelta: {
-        txId: txId,
-        parentAid: STATE.ckpt.baseAid || '',
-        patch: diffPatch,
-        actionText: actionText
-      }
+      stagedDelta: sdObj
     };
     STATE.sending = true;
     渲染UI();
@@ -817,7 +968,7 @@
     var cleanVars = K.生成契约(st, PACK, {
       resolution: null,
       narrativeStyle: PREFS.narrativeStyle,
-      hints: ['自动判断玩家行动是否需要检定：纯对话或日常轻问询直接自然演出；一旦涉及暗中搜查、套话、潜行、动手、试探机关或直面诡异等不确定风险，停在悬念处并在末行独占一行输出 @@CHK 技能|regular|简短事件@@']
+      hints: ['自动判断玩家行动是否需要检定：纯对话或日常轻问询直接自然演出；一旦涉及暗中搜查、套话、潜行、动手、试探机关或直面诡异，停在悬念处并在末行输出 @@CHK 技能|难度|事件|风险(low/mid/high)@@']
     }, text);
     STATE.sending = true;
     渲染UI();
@@ -1109,7 +1260,7 @@
     wrap.hidden = false;
     if (!sbar) return;
     var h = '<button type="button" class="trpg-chip' + (!STATE.selectedSkillId ? ' on' : '') + '" data-trpg-skill="">💬 纯对话</button>';
-    (PACK.技能 || []).forEach(function (sk) {
+    全部技能(STATE.ckpt && STATE.ckpt.state).forEach(function (sk) {
       if (!sk || !sk.id) return;
       h += '<button type="button" class="trpg-chip' + (STATE.selectedSkillId === sk.id ? ' on' : '') + '" data-trpg-skill="' + 安(sk.id) + '">🎲 ' + 安(sk.name) + '</button>';
     });
@@ -1171,7 +1322,7 @@
 
     if (STATE.pendingFollowups && STATE.pendingFollowups.queue.length) {
       var curFu = STATE.pendingFollowups.queue[0];
-      var fuSkDef = (PACK.技能 || []).filter(function (s) { return s && s.id === curFu.skill; })[0];
+      var fuSkDef = 全部技能(st).filter(function (s) { return s && s.id === curFu.skill; })[0];
       h += '<div class="trpg-card alert"><b>⚠ 突发连带检定</b>：' + 安(curFu.reason) +
         '<div class="trpg-row" style="margin-top:6px"><button type="button" class="trpg-act-btn danger" data-trpg-followup="1"' + disBusy + '>🎲 立即进行连带检定（' + 安((fuSkDef && fuSkDef.name) || curFu.skill) + '）</button></div></div>';
       h += '</div>';
@@ -1190,14 +1341,50 @@
       return h;
     }
 
+    var endInfo = K.检查结局(st, PACK);
+    if (endInfo && endInfo.reached && STATE.endingDismissed) {
+      h += '<div class="trpg-card ok"><b>🏁 已触发结局：「' + 安((endInfo.ending && endInfo.ending.title) || '终局') + '」</b> ' +
+        '<button type="button" class="trpg-btn-mini" data-trpg-reopen-ending="1">📖 查看结局卷宗</button></div>';
+    }
+
+    if (STATE.pendingReceipts && STATE.pendingReceipts.length) {
+      STATE.pendingReceipts.forEach(function (rec, ri) {
+        if (!rec) return;
+        h += '<div class="trpg-card ' + (rec.canDecline ? 'ok' : 'alert') + '"><b>✨ ' + 安(rec.label) + '</b>' +
+          (rec.desc ? ('<br><span class="trpg-note">' + 安(rec.desc) + '</span>') : '') +
+          '<div class="trpg-row" style="margin-top:6px">' +
+          (rec.canDecline
+            ? '<button type="button" class="trpg-btn-mini on" data-trpg-rec-accept="' + ri + '"' + disBusy + '>✓ 收下</button><button type="button" class="trpg-btn-mini" data-trpg-rec-decline="' + ri + '"' + disBusy + '>✕ 婉拒</button>'
+            : '<button type="button" class="trpg-btn-mini" data-trpg-rec-accept="' + ri + '"' + disBusy + '>知道了</button>') +
+          '</div></div>';
+      });
+    }
+
+    if (st.pending_trial && st.pending_trial.label) {
+      var trObj = st.pending_trial;
+      var trSkDef = 全部技能(st).filter(function (s) { return s && s.id === trObj.skill; })[0];
+      h += '<div class="trpg-card alert"><b>⚡ 奇遇领悟考验：' + 安(trObj.label) + '</b><br>' +
+        '<span class="trpg-note">此番造化需经真实骰运验证（「' + 安((trSkDef && trSkDef.name) || trObj.skill || '意志') + '」困难检定）方能化为己用。</span>' +
+        '<div class="trpg-row" style="margin-top:6px">' +
+        '<button type="button" class="trpg-act-btn primary" data-trpg-trial-roll="1"' + disBusy + '>🎲 投骰领悟</button>' +
+        '<button type="button" class="trpg-act-btn" data-trpg-trial-dismiss="1"' + disBusy + '>✕ 散去</button>' +
+        '</div></div>';
+    }
+
+    if (STATE.armedAbility) {
+      h += '<div class="trpg-card trpg-stage-bar"><b>✨ 已蓄势特技：「' + 安(STATE.armedAbility.name) + '」</b> · 将在下一次检定时生效 ' +
+        '<button type="button" class="trpg-btn-mini" data-trpg-cancel-arm="1">✕ 取消蓄势</button></div>';
+    }
+
     if (STATE.pendingAction && STATE.pendingAction.label) {
       var pa = STATE.pendingAction;
-      var paPrefix = pa.type === 'move' ? '📍 准备前往：' : (pa.type === 'item' ? '🎒 准备使用：' : '🎲 准备行动：');
-      var paOkText = pa.type === 'move' ? '✅ 确认出发' : (pa.type === 'item' ? '✅ 确认使用' : (pa.blind ? '🕶 确认暗骰行动' : (pa.no_roll ? '✅ 确认行动' : '🎲 确认行动')));
+      var paPrefix = pa.type === 'move' ? '📍 准备前往：' : (pa.type === 'item' ? '🎒 准备使用：' : (pa.type === 'ability_direct' ? '✨ 准备施放：' : '🎲 准备行动：'));
+      var paOkText = pa.type === 'move' ? '✅ 确认出发' : (pa.type === 'item' ? '✅ 确认使用' : (pa.type === 'ability_direct' ? '✨ 确认施放' : (pa.blind ? '🕶 确认暗骰行动' : (pa.no_roll ? '✅ 确认行动' : '🎲 确认行动'))));
       var paNote = pa.type === 'move'
         ? '点「确认出发」，或在下方输入框补充顺带对话/举动后点「发送」生效；点「取消」或再点一次地点即可撤回。'
-        : '点确认直接行动，也可在下方输入框补充具体做法或台词后点「发送」；点「取消」即可撤回。';
+        : '点确认直接生效，也可在下方输入框补充具体做法或台词后点「发送」；点「取消」即可撤回。';
       h += '<div class="trpg-card trpg-stage-bar"><b>' + paPrefix + '「' + 安(pa.label) + '」</b>' +
+        (pa.desc ? ('<div class="trpg-note" style="margin-top:2px">' + 安(pa.desc) + '</div>') : '') +
         '<div class="trpg-note" style="margin-top:4px">' + paNote + '</div>' +
         '<div class="trpg-row" style="margin-top:6px">' +
         '<button type="button" class="trpg-act-btn primary" data-trpg-stage-confirm="1"' + disBusy + '>' + paOkText + '</button>' +
@@ -1209,79 +1396,159 @@
     if (STATE.latestChk && chkKeyNow !== STATE.dismissedChkKey) {
       var chkBuiltPreview = K.构造检定(st, PACK, STATE.chkSkillOverride || STATE.latestChk.skill, { difficulty: STATE.latestChk.difficulty }, {});
       var curChkSkillId = STATE.chkSkillOverride || chkBuiltPreview.skillId || STATE.latestChk.skill;
-      var skillOpts = (PACK.技能 || []).map(function (sk) {
+      var skillOpts = 全部技能(st).map(function (sk) {
         if (!sk || !sk.id) return '';
         return '<option value="' + 安(sk.id) + '"' + (sk.id === curChkSkillId ? ' selected' : '') + '>' + 安(sk.name) + '</option>';
       }).join('');
-      h += '<div class="trpg-card alert"><b>⚡ 突发检定</b>：' + 安(STATE.latestChk.reason || STATE.latestChk.skill) +
+      var riskTag = STATE.latestChk.risk === 'high' ? '（凶险）' : (STATE.latestChk.risk === 'mid' ? '（有风险）' : '');
+      h += '<div class="trpg-card alert"><b>⚡ 突发检定' + riskTag + '</b>：' + 安(STATE.latestChk.reason || STATE.latestChk.skill) +
         '<div class="trpg-row" style="margin-top:6px">' +
         (skillOpts ? '<select id="trpg-chk-skill-sel" class="inline-sel" title="也可改用其他技能应对">' + skillOpts + '</select>' : '') +
         '<button type="button" class="trpg-act-btn danger" data-trpg-chk="1"' + disBusy + '>🎲 应对检定：' + 安(chkBuiltPreview.skillName || STATE.latestChk.skill) + '</button>' +
         '<button type="button" class="trpg-act-btn" data-trpg-chk-dismiss="1">✕ 暂不检定</button></div></div>';
     }
 
+    var availAbs = (typeof K.可用特技列表 === 'function') ? K.可用特技列表(st, PACK) : [];
+
     if (st.phase === 'encounter' && st.encounter && st.encounter.threat_id) {
       var th = (PACK.威胁 || []).filter(function (x) { return x && x.id === st.encounter.threat_id; })[0];
       if (th) {
         var idx = 整数(st.encounter.intent_idx, 0) % Math.max(1, (th.intents || []).length);
-        var nextIntent = (th.intents && th.intents[idx]) ? th.intents[idx].telegraph : '正紧盯着你的破绽准备扑击';
-        var rsk = (PACK.技能 || []).filter(function (s) { return s && s.id === th.resist_skill; })[0];
-        var rskName = (rsk && rsk.name) || th.resist_skill || '应对';
-        h += '<div class="trpg-card alert"><b>⚔ 遭遇强敌：' + 安(th.name) + '（' + 安(遭遇体力定性(st.encounter)) + '）</b>' +
+        var nextIntent = st.encounter.interrupted
+          ? '先手蓄势已被打断（本轮不会反击）'
+          : ((th.intents && th.intents[idx]) ? th.intents[idx].telegraph : '正紧盯着你的破绽准备扑击');
+        var encChoices = [];
+        if (th.resist_skill) encChoices.push(th.resist_skill);
+        (th.alt_skills || []).forEach(function (as) { if (as && encChoices.indexOf(as) < 0) encChoices.push(as); });
+        全部技能(st).forEach(function (s) { if (s && s.id && encChoices.indexOf(s.id) < 0) encChoices.push(s.id); });
+        var curEncSkill = STATE.encSkillOverride || th.resist_skill || encChoices[0] || '';
+        var encOpts = encChoices.map(function (sid) {
+          var sd2 = 全部技能(st).filter(function (s) { return s && s.id === sid; })[0];
+          return '<option value="' + 安(sid) + '"' + (sid === curEncSkill ? ' selected' : '') + '>' + 安((sd2 && sd2.name) || sid) + '</option>';
+        }).join('');
+        var rsk = 全部技能(st).filter(function (s) { return s && s.id === curEncSkill; })[0];
+        var rskName = (rsk && rsk.name) || curEncSkill || '应对';
+        var thDisplay = st.encounter.custom_name || th.name;
+        var hasWeak = th.weakness_tag && (K.收集标签修正(st, PACK, {}).tags || []).some(function (tg) { return tg && tg.id === th.weakness_tag; });
+        var canAlly = Array.isArray(st.party) && st.party.length > 0 && !st.encounter.ally_used;
+        var allyDef0 = canAlly ? (PACK.人物 || []).filter(function (n) { return n && (n.id === st.party[0] || n.name === st.party[0]); })[0] : null;
+        var combatAbs = availAbs.filter(function (ab) { return ab && ab.kind === 'combat'; });
+        h += '<div class="trpg-card alert"><b>⚔ 遭遇强敌：' + 安(thDisplay) + '（' + 安(遭遇体力定性(st.encounter)) + '）</b>' +
+          (hasWeak ? ' <span class="trpg-pill">🔥 弱点压制中</span>' : '') +
           '<br>⚠ 敌方意图预告：' + 安(nextIntent) +
           '<div class="trpg-row" style="margin-top:6px">' +
+          (encOpts ? '<select id="trpg-enc-skill-sel" class="inline-sel" title="切换应对方式">' + encOpts + '</select>' : '') +
           '<button type="button" class="trpg-act-btn danger" data-trpg-enc-act="1"' + disBusy + '>⚔ 迎击周旋（' + 安(rskName) + '）</button>' +
+          (canAlly ? '<button type="button" class="trpg-btn-mini' + (STATE.encAllyAssist ? ' on' : '') + '" data-trpg-enc-ally="1"' + disBusy + '>🤝 ' + 安((allyDef0 && allyDef0.name) || st.party[0]) + '协同' + (STATE.encAllyAssist ? '✓' : '') + '</button>' : '') +
           '<button type="button" class="trpg-act-btn" data-trpg-enc-escape="1"' + disBusy + '>🏃 伺机脱身</button>' +
-          '</div></div>';
+          '</div>';
+        if (combatAbs.length) {
+          h += '<div class="trpg-row" style="margin-top:6px">';
+          combatAbs.forEach(function (ab) {
+            h += '<button type="button" class="trpg-btn-mini" data-trpg-ability="' + 安(ab.id) + '"' + ((!ab.can_afford || busy) ? ' disabled' : '') + ' title="' + 安(ab.desc) + '">⚔ ' + 安(ab.name) + (ab.in_cooldown ? '(已用)' : '') + '</button>';
+          });
+          h += '</div>';
+        }
+        h += '</div>';
       }
+    }
+
+    if (st.ext_scene && st.ext_scene.name) {
+      h += '<div class="trpg-card trpg-stage-bar"><b>🧭 临时离图探索：「' + 安(st.ext_scene.name) + '」</b> ' +
+        '<button type="button" class="trpg-btn-mini" data-trpg-exit-ext="1"' + disBusy + '>↩ 返回主场景</button></div>';
     }
 
     var sc = 当前场景对象();
     if (sc && Array.isArray(sc.hotzones) && sc.hotzones.length) {
-      h += '<div class="trpg-row">';
+      var hzButtons = [];
       sc.hotzones.forEach(function (hz) {
         if (!hz) return;
+        var doneOnce = hz.once && st.flags && st.flags['done_' + hz.id];
+        var doneThreat = hz.threat_id && st.flags && st.flags['defeated_' + hz.threat_id];
+        if (doneOnce || doneThreat) return;
+        var okHz = (typeof K.热点可用 === 'function') ? K.热点可用(hz, st) : true;
+        if (!okHz) {
+          if (hz.locked_hint) {
+            hzButtons.push('<button type="button" class="trpg-act-btn" disabled title="' + 安(hz.locked_hint) + '">🔒 ' + 安(hz.label) + '</button>');
+          }
+          return;
+        }
         var dis = (hz.impossible || busy) ? ' disabled' : '';
         var tag = hz.blind ? ' 🕶暗骰' : (hz.no_roll ? ' 🚶' : ' 🎲');
         var isStagedHz = !!(STATE.pendingAction && STATE.pendingAction.type === 'hotzone' && STATE.pendingAction.id === hz.id);
-        h += '<button type="button" class="trpg-act-btn' + (hz.threat_id ? ' danger' : '') + (isStagedHz ? ' on' : '') + '" data-trpg-hz="' + 安(hz.id) + '"' + dis + '>' + 安(hz.label) + tag + '</button>';
+        hzButtons.push('<button type="button" class="trpg-act-btn' + (hz.threat_id ? ' danger' : '') + (isStagedHz ? ' on' : '') + '" data-trpg-hz="' + 安(hz.id) + '"' + dis + '>' + 安(hz.label) + tag + '</button>');
       });
-      h += '</div>';
+      if (hzButtons.length) h += '<div class="trpg-row">' + hzButtons.join('') + '</div>';
     }
 
     var allowFreeMove = !(PACK.自由度 && PACK.自由度.allowFreeMove === false);
-    if (allowFreeMove && st.phase !== 'encounter' && sc && Array.isArray(sc.exits) && sc.exits.length) {
-      var exitDests = sc.exits.map(function (ex) {
-        var eid = typeof ex === 'string' ? ex : (ex && ex.target);
-        return (PACK.场景 || []).filter(function (s) { return s && s.id === eid; })[0] || null;
-      }).filter(Boolean);
-      if (STATE.lastSceneId && STATE.lastSceneId !== sc.id) {
-        exitDests.sort(function (a, b) {
-          return (a.id === STATE.lastSceneId ? -1 : 0) - (b.id === STATE.lastSceneId ? -1 : 0);
+    var restCheck = (typeof K.可执行休整 === 'function') ? K.可执行休整(st, PACK) : { ok: false };
+    if (st.phase !== 'encounter' && sc) {
+      var exitItems = [];
+      if (allowFreeMove && Array.isArray(sc.exits) && sc.exits.length) {
+        sc.exits.forEach(function (ex) {
+          var eid = typeof ex === 'string' ? ex : (ex && ex.target);
+          var dest = (PACK.场景 || []).filter(function (s) { return s && s.id === eid; })[0] || null;
+          if (!dest) return;
+          var locked = typeof ex === 'object' && ex && ex.when && !K.匹配条件(ex.when, { state: st });
+          if (locked && !ex.locked_hint) return;
+          exitItems.push({ dest: dest, locked: !!locked, hint: (ex && ex.locked_hint) || '' });
         });
+        if (STATE.lastSceneId && STATE.lastSceneId !== sc.id) {
+          exitItems.sort(function (a, b) {
+            return (a.dest.id === STATE.lastSceneId ? -1 : 0) - (b.dest.id === STATE.lastSceneId ? -1 : 0);
+          });
+        }
       }
-      var exitBtns = exitDests.map(function (dest) {
-        var isReturn = STATE.lastSceneId && dest.id === STATE.lastSceneId && dest.id !== sc.id;
-        var isStagedMv = !!(STATE.pendingAction && STATE.pendingAction.type === 'move' && STATE.pendingAction.id === dest.id);
-        var lbl = (isReturn ? '↩ 返回 · ' : '🚶 ') + 安(dest.name);
-        return '<button type="button" class="trpg-move-pill' + (isStagedMv ? ' on' : '') + '" data-trpg-move="' + 安(dest.id) + '"' + disBusy + '>' + lbl + '</button>';
+      var exitBtns = exitItems.map(function (item) {
+        if (item.locked) {
+          return '<button type="button" class="trpg-move-pill" disabled title="' + 安(item.hint) + '">🔒 ' + 安(item.dest.name) + '</button>';
+        }
+        var isReturn = STATE.lastSceneId && item.dest.id === STATE.lastSceneId && item.dest.id !== sc.id;
+        var isStagedMv = !!(STATE.pendingAction && STATE.pendingAction.type === 'move' && STATE.pendingAction.id === item.dest.id);
+        var lbl = (isReturn ? '↩ 返回 · ' : '🚶 ') + 安(item.dest.name);
+        return '<button type="button" class="trpg-move-pill' + (isStagedMv ? ' on' : '') + '" data-trpg-move="' + 安(item.dest.id) + '"' + disBusy + '>' + lbl + '</button>';
       }).join('');
-      if (exitBtns) h += '<div class="trpg-move-row"><span class="trpg-move-lbl">自由前往</span>' + exitBtns + '</div>';
+      var restBtn = restCheck.ok ? '<button type="button" class="trpg-move-pill" data-trpg-rest="1"' + disBusy + '>🍵 稍作休整</button>' : '';
+      if (exitBtns || restBtn) {
+        h += '<div class="trpg-move-row"><span class="trpg-move-lbl">自由前往</span>' + exitBtns + restBtn + '</div>';
+      }
     }
 
     var usableItems = (PACK.道具 || []).filter(function (it) {
       var cur = st.items && st.items[it.id];
       return cur && (cur.mode === 'infinite' || (cur.mode === 'usage_die' && cur.die !== 'empty') || cur.charges > 0);
     });
-    if (usableItems.length) {
-      h += '<details class="trpg-items-fold"><summary>🎒 随身道具（' + usableItems.length + ' 件）</summary><div class="trpg-row" style="margin-top:6px">';
-      usableItems.forEach(function (it) {
-        var cur = st.items[it.id];
-        var cnt = cur.mode === 'usage_die' ? cur.die : (cur.mode === 'infinite' ? '常备' : ('×' + cur.charges));
-        var isStagedIt = !!(STATE.pendingAction && STATE.pendingAction.type === 'item' && STATE.pendingAction.id === it.id);
-        h += '<button type="button" class="trpg-btn-mini' + (isStagedIt ? ' on' : '') + '" data-trpg-item="' + 安(it.id) + '"' + disBusy + '>🎒 ' + 安(it.name) + ' (' + 安(cnt) + ')</button>';
-      });
-      h += '</div></details>';
+    var dynItems = (st.dyn_items || []).filter(function (di) { return di && 整数(di.charges, 1) > 0; });
+    var totalItems = usableItems.length + dynItems.length;
+    if (totalItems || availAbs.length) {
+      h += '<div class="trpg-row" style="align-items:flex-start">';
+      if (totalItems) {
+        h += '<details class="trpg-items-fold" style="flex:1 1 200px"><summary>🎒 随身道具（' + totalItems + ' 件）</summary><div class="trpg-row" style="margin-top:6px">';
+        usableItems.forEach(function (it) {
+          var cur = st.items[it.id];
+          var cnt = cur.mode === 'usage_die' ? cur.die : (cur.mode === 'infinite' ? '常备' : ('×' + cur.charges));
+          var isStagedIt = !!(STATE.pendingAction && STATE.pendingAction.type === 'item' && STATE.pendingAction.id === it.id);
+          h += '<button type="button" class="trpg-btn-mini' + (isStagedIt ? ' on' : '') + '" data-trpg-item="' + 安(it.id) + '"' + disBusy + '>🎒 ' + 安(it.name) + ' (' + 安(cnt) + ')</button>';
+        });
+        dynItems.forEach(function (di) {
+          h += '<span class="trpg-pill" title="' + 安(STATE.dynLore['行囊添置：' + di.name] || '剧情获得物事') + '">📦 ' + 安(di.name) + '</span>';
+        });
+        h += '</div></details>';
+      }
+      if (availAbs.length) {
+        h += '<details class="trpg-items-fold" style="flex:1 1 200px"><summary>✨ 特技与法术（' + availAbs.length + ' 项）</summary><div class="trpg-row" style="margin-top:6px">';
+        availAbs.forEach(function (ab) {
+          var costDef = ab.cost_res ? (PACK.资源 || []).filter(function (r) { return r && r.id === ab.cost_res; })[0] : null;
+          var costTxt = ab.cost_res && ab.cost_val > 0 ? (((costDef && costDef.name) || ab.cost_res) + '-' + ab.cost_val) : '';
+          var isArmed = !!(STATE.armedAbility && STATE.armedAbility.id === ab.id);
+          var isStagedAb = !!(STATE.pendingAction && STATE.pendingAction.type === 'ability_direct' && STATE.pendingAction.id === ab.id);
+          var disAb = (!ab.can_afford || busy || (ab.kind === 'combat' && st.phase !== 'encounter')) ? ' disabled' : '';
+          h += '<button type="button" class="trpg-btn-mini' + ((isArmed || isStagedAb) ? ' on' : '') + '" data-trpg-ability="' + 安(ab.id) + '"' + disAb + ' title="' + 安(ab.desc) + '">✨ ' + 安(ab.name) + (costTxt ? ('(' + 安(costTxt) + ')') : '') + (ab.in_cooldown ? '[冷]' : '') + '</button>';
+        });
+        h += '</div></details>';
+      }
+      h += '</div>';
     }
 
     h += '</div>';
@@ -1291,7 +1558,11 @@
   function 渲染弹窗(force) {
     if (typeof document === 'undefined' || !document.body) return;
     var exist = document.getElementById('trpg-modal-root');
-    if (!STATE.creationOpen && !STATE.drawerOpen) {
+    var stCheck = (STATE.ckpt && STATE.ckpt.state) || null;
+    var endingRes = (!STATE.creationOpen && !STATE.drawerOpen && stCheck && !STATE.endingDismissed && typeof K.检查结局 === 'function')
+      ? K.检查结局(stCheck, PACK)
+      : { reached: false, ending: null };
+    if (!STATE.creationOpen && !STATE.drawerOpen && !(endingRes && endingRes.reached)) {
       if (exist) exist.remove();
       STATE.lastModalSig = '';
       return;
@@ -1304,6 +1575,24 @@
       exist.addEventListener('click', 处理弹窗点击);
       exist.addEventListener('input', 处理弹窗输入);
       exist.addEventListener('change', 处理弹窗输入);
+    }
+
+    if (endingRes && endingRes.reached && endingRes.ending && !STATE.creationOpen && !STATE.drawerOpen) {
+      var ed = endingRes.ending;
+      var eh = '<div class="trpg-dialog">' +
+        '<h3>' + (ed.type === 'ruin' ? '🕯 命运终局 · 迷雾沉沦' : '🏁 命运终局 · 篇章落幕') + '</h3>' +
+        '<div class="trpg-card ' + (ed.type === 'ruin' ? 'alert' : 'ok') + '"><b>「' + 安(ed.title || ed.id) + '」</b>' +
+        (ed.summary ? ('<div style="margin-top:8px;line-height:1.7">' + 安(ed.summary) + '</div>') : '') +
+        '</div>' +
+        '<div class="trpg-row" style="justify-content:flex-end">' +
+        '<button type="button" class="trpg-act-btn" data-trpg-end-stay="1">📖 继续自由漫游</button>' +
+        '<button type="button" class="trpg-act-btn primary" data-trpg-end-restart="1">🔄 重新开团建角</button>' +
+        '</div></div>';
+      if (force || eh !== STATE.lastModalSig) {
+        exist.innerHTML = eh;
+        STATE.lastModalSig = eh;
+      }
+      return;
     }
 
     /* 焦点在建角或设置控件中时，禁止后台 2 秒轮询重写 innerHTML 破坏输入法或下拉操作 */
@@ -1339,7 +1628,18 @@
         presets.forEach(function (pr, idx) {
           h += '<button type="button" class="trpg-act-btn' + (idx === STATE.creationPresetIdx ? ' primary' : '') + '" data-cr-preset="' + idx + '">' + 安(pr.name) + ' · ' + 安(pr.role) + '</button>';
         });
-        h += '</div><div class="trpg-card"><b>' + 安(curP.name) + '（' + 安(curP.role) + '）</b><br>' + 安(curP.bio) + '</div>';
+        var pTagNames = (curP.init_tags || []).map(function (tid) {
+          var td = (PACK.标签 || []).filter(function (x) { return x && x.id === tid; })[0];
+          return (td && td.name) || tid;
+        });
+        var pAbNames = (curP.init_abilities || []).map(function (aid) {
+          var ad = (PACK.特技 || []).filter(function (x) { return x && x.id === aid; })[0];
+          return (ad && ad.name) || aid;
+        });
+        h += '</div><div class="trpg-card"><b>' + 安(curP.name) + '（' + 安(curP.role) + '）</b><br>' + 安(curP.bio) +
+          (pTagNames.length ? ('<div class="trpg-note" style="margin-top:6px">🧬 初始特质：' + 安(pTagNames.join('、')) + '</div>') : '') +
+          (pAbNames.length ? ('<div class="trpg-note" style="margin-top:2px">✨ 初始特技：' + 安(pAbNames.join('、')) + '</div>') : '') +
+          '</div>';
       } else {
         if (STATE.creationTab === 'point_buy') {
           h += '<div class="trpg-card' + (budgetInfo.remaining < 0 ? ' alert' : '') + '">配点预算：已用 <b>' + 安(budgetInfo.used) + '</b> / 总预算 <b>' + 安(budgetInfo.budget) + '</b>（剩余 <b>' + 安(budgetInfo.remaining) + '</b>）</div>';
@@ -1356,14 +1656,31 @@
             '<button type="button" class="trpg-btn-mini" data-cr-attr="' + 安(a.id) + '" data-cr-delta="' + step + '"' + (canPlus ? '' : ' disabled') + '>＋</button></div>';
         });
         h += '</div>';
+        if ((PACK.技能 || []).length) {
+          h += '<div class="trpg-card"><b>选择专长技能（最多 2 项）</b><div class="trpg-row" style="margin-top:6px">';
+          (PACK.技能 || []).forEach(function (sk) {
+            var onSk = STATE.creationSkills.indexOf(sk.id) >= 0;
+            h += '<button type="button" class="trpg-btn-mini' + (onSk ? ' on' : '') + '" data-cr-skill="' + 安(sk.id) + '">' + (onSk ? '✓ ' : '') + 安(sk.name) + '</button>';
+          });
+          h += '</div></div>';
+        }
+        var traitCands = (PACK.标签 || []).filter(function (tg) { return tg && (tg.exclusiveGroup === 'trait' || tg.exclusiveGroup === 'armor' || tg.exclusiveGroup === 'station_trait' || tg.duration === -1); });
+        if (traitCands.length) {
+          h += '<div class="trpg-card"><b>初始特质（可选 1 项）</b><div class="trpg-row" style="margin-top:6px">';
+          traitCands.forEach(function (tg) {
+            var onTg = STATE.creationTrait === tg.id;
+            h += '<button type="button" class="trpg-btn-mini' + (onTg ? ' on' : '') + '" data-cr-trait="' + 安(tg.id) + '" title="' + 安(tg.aura_text || '') + '">' + (onTg ? '● ' : '○ ') + 安(tg.name) + '</button>';
+          });
+          h += '</div></div>';
+        }
         if (STATE.creationTab === 'roll') {
           h += '<button type="button" class="trpg-act-btn" data-cr-reroll="1">🎲 真随机重新摇一组属性</button>';
         }
       }
 
       var blockConfirm = STATE.creationTab === 'point_buy' && budgetInfo.remaining < 0;
-      h += '<label>角色名字<input type="text" id="trpg-cr-name" value="' + 安(STATE.creationName || curP.name) + '"></label>' +
-        '<label>人物简述<textarea id="trpg-cr-bio" rows="2">' + 安(STATE.creationBio || curP.bio) + '</textarea></label>' +
+      h += '<label>角色名字<input type="text" id="trpg-cr-name" value="' + 安(STATE.creationName || (STATE.creationTab === 'preset' ? curP.name : '新旅人')) + '"></label>' +
+        '<label>人物简述<textarea id="trpg-cr-bio" rows="2">' + 安(STATE.creationBio || (STATE.creationTab === 'preset' ? curP.bio : '')) + '</textarea></label>' +
         '<div class="trpg-row"><button type="button" class="trpg-act-btn primary" data-cr-confirm="1"' + (blockConfirm ? ' disabled' : '') + '>✅ 确认入团</button></div></div>';
       if (force || h !== STATE.lastModalSig) {
         exist.innerHTML = h;
@@ -1375,15 +1692,17 @@
     /* Drawer */
     var st = (STATE.ckpt && STATE.ckpt.state) || {};
     var tab = STATE.drawerTab || 'sheet';
-    var hd = '<div class="trpg-dialog"><div class="trpg-row" style="justify-content:space-between"><h3>📋 ' + 安(st.pc ? st.pc.name : '角色面板') + '</h3>' +
+    var hd = '<div class="trpg-dialog"><div class="trpg-row" style="justify-content:space-between"><h3>📋 ' + 安(st.pc ? st.pc.name : '角色面板') +
+      (st.title ? (' <span class="trpg-pill">🏅 ' + 安(st.title) + '</span>') : '') + '</h3>' +
       '<button type="button" class="trpg-btn-mini" data-trpg-close="1">关闭 ×</button></div>' +
       '<div class="trpg-tabs">' +
-      [['sheet', '属性与技能'], ['res', '资源与状态'], ['clocks', '时钟与牌堆'], ['clues', '线索板'], ['logs', '掷骰记录'], ['settings', '⚙ 模型与设定']].map(function (t) {
+      [['sheet', '属性与技能'], ['res', '资源与状态'], ['party', '🤝 队友与关系'], ['clocks', '时钟与牌堆'], ['clues', '线索板'], ['logs', '掷骰记录'], ['settings', '⚙ 模型与设定']].map(function (t) {
         return '<button type="button" class="' + (tab === t[0] ? 'on' : '') + '" data-dr-tab="' + t[0] + '">' + t[1] + '</button>';
       }).join('') + '</div>';
 
     if (tab === 'sheet') {
       if (STATE.pcBio) hd += '<div class="trpg-card">' + 安(STATE.pcBio) + '</div>';
+      hd += '<div class="trpg-card"><b>资财状况</b>：' + 安(typeof K.财富档位名 === 'function' ? K.财富档位名(st.wealth) : '手头拮据') + '</div>';
       hd += '<div class="trpg-grid">';
       (PACK.属性 || []).forEach(function (a) {
         hd += '<div class="trpg-kv"><b>' + 安(a.name) + '</b>' + 安(st.attrs ? st.attrs[a.id] : a.init) + '</div>';
@@ -1392,7 +1711,16 @@
       (PACK.技能 || []).forEach(function (s) {
         hd += '<div class="trpg-kv"><b>' + 安(s.name) + '</b>' + 安(st.skills ? st.skills[s.id] : s.base) + '</div>';
       });
+      (st.dyn_skills || []).forEach(function (ds) {
+        hd += '<div class="trpg-kv"><b>✨ ' + 安(ds.name) + '</b>' + 安(st.skills && st.skills[ds.id] != null ? st.skills[ds.id] : ds.base) + '</div>';
+      });
       hd += '</div>';
+      var absList = (typeof K.可用特技列表 === 'function') ? K.可用特技列表(st, PACK) : [];
+      if (absList.length) {
+        hd += '<div class="trpg-card"><b>已掌握特技</b><br>' + absList.map(function (ab) {
+          return '• ✨ ' + 安(ab.name) + (ab.desc ? ('：' + 安(ab.desc)) : '');
+        }).join('<br>') + '</div>';
+      }
     } else if (tab === 'res') {
       hd += '<div class="trpg-grid">';
       (PACK.资源 || []).forEach(function (r) {
@@ -1400,16 +1728,68 @@
         var txt = !o ? '—' : (r.type === 'usage_die' ? o.die : (o.cur + ' / ' + o.max));
         hd += '<div class="trpg-kv"><b>' + 安(r.name) + '</b>' + 安(txt) + '</div>';
       });
-      hd += '</div><div class="trpg-card"><b>生效状态标签</b><br>';
+      hd += '</div><div class="trpg-card"><b>生效状态、血脉与遗物特性</b><br>';
       var tags = st.tags || [];
-      if (!tags.length) hd += '暂无异常状态。';
-      else hd += tags.map(function (t) {
+      var tagLines = [];
+      tags.forEach(function (t) {
         var id = typeof t === 'string' ? t : t.id;
         var remStr = (typeof t === 'object' && t.rem > 0) ? ('（剩' + t.rem + '轮）') : '';
         var def = (PACK.标签 || []).filter(function (x) { return x && x.id === id; })[0];
-        return '• ' + 安((def && def.name) || id) + 安(remStr) + '：' + 安((def && def.aura_text) || '');
-      }).join('<br>');
+        tagLines.push('• ' + 安((def && def.name) || id) + 安(remStr) + '：' + 安((def && def.aura_text) || ''));
+      });
+      (st.dyn_tags || []).forEach(function (dt) {
+        var dLore = STATE.dynLore['血脉觉醒：' + dt.name] || STATE.dynLore['领悟天赋：' + dt.name] || dt.aura || '';
+        tagLines.push('• 🧬 ' + 安(dt.name) + (dLore ? ('：' + 安(dLore)) : ''));
+      });
+      ((PACK.道具 || [])).forEach(function (it) {
+        var cur = st.items && st.items[it.id];
+        if (it.passive_tag && cur && (cur.mode === 'infinite' || cur.charges > 0)) {
+          var pDef = (PACK.标签 || []).filter(function (x) { return x && x.id === it.passive_tag; })[0];
+          if (pDef) tagLines.push('• 📿 [' + 安(it.name) + '] ' + 安(pDef.name) + '：' + 安(pDef.aura_text || ''));
+        }
+      });
+      hd += tagLines.length ? tagLines.join('<br>') : '暂无异常状态。';
       hd += '</div>';
+    } else if (tab === 'party') {
+      var partyIds = st.party || [];
+      if (partyIds.length) {
+        hd += '<div class="trpg-card"><b>🤝 当前同行队友（上限 3 人）</b>';
+        partyIds.forEach(function (pid) {
+          var npc = (PACK.人物 || []).filter(function (n) { return n && (n.id === pid || n.name === pid); })[0];
+          var afVal = (st.affinity && st.affinity[pid] != null) ? st.affinity[pid] : 45;
+          var afTier = typeof K.好感档位名 === 'function' ? K.好感档位名(afVal) : '同行';
+          var nDesc = (npc && (npc.public_appearance || npc.known_gossip)) || STATE.dynLore['结伴同行：' + pid] || '';
+          hd += '<div class="trpg-row" style="justify-content:space-between;margin-top:8px;padding-top:6px;border-top:1px dashed var(--line)">' +
+            '<div><b>' + 安((npc && npc.name) || pid) + '</b>' + (npc && npc.role ? (' · ' + 安(npc.role)) : '') +
+            ' <span class="trpg-pill">' + 安(afTier) + '</span>' +
+            (nDesc ? ('<div class="trpg-note">' + 安(nDesc) + '</div>') : '') + '</div>' +
+            '<button type="button" class="trpg-btn-mini" data-trpg-leave-party="' + 安(pid) + '">暂别</button></div>';
+        });
+        hd += '</div>';
+      } else {
+        hd += '<div class="trpg-card"><b>🤝 同行队友</b><div class="trpg-note" style="margin-top:4px">当前独自前行。在剧情中与值得信赖之人深度互动或救险结缘后，对方可加入同行。</div></div>';
+      }
+      var otherRels = Object.keys(st.affinity || {}).filter(function (nid) { return partyIds.indexOf(nid) < 0; });
+      if (otherRels.length) {
+        hd += '<div class="trpg-card"><b>📜 在场人物印象与关系</b><br>' + otherRels.map(function (nid) {
+          var npc2 = (PACK.人物 || []).filter(function (n) { return n && (n.id === nid || n.name === nid); })[0];
+          var tier2 = typeof K.好感档位名 === 'function' ? K.好感档位名(st.affinity[nid]) : '';
+          return '• ' + 安((npc2 && npc2.name) || nid) + '：<b>' + 安(tier2) + '</b>';
+        }).join('<br>') + '</div>';
+      }
+      var dqList = st.dyn_quests || [];
+      if (dqList.length) {
+        hd += '<div class="trpg-card"><b>📌 临时委托与目标</b><br>' + dqList.map(function (q) {
+          return (q.done ? '✓ [已成] ' : '• ') + 安(q.name);
+        }).join('<br>') + '</div>';
+      }
+      var dynAll = [];
+      (st.dyn_tags || []).forEach(function (x) { dynAll.push('🧬 ' + x.name + (x.aura ? ('（' + x.aura + '）') : '')); });
+      (st.dyn_abilities || []).forEach(function (x) { dynAll.push('✨ ' + x.name); });
+      (st.dyn_items || []).forEach(function (x) { dynAll.push('📦 ' + x.name); });
+      if (dynAll.length) {
+        hd += '<div class="trpg-card"><b>🌟 剧情奇遇所得</b><br>' + dynAll.map(安).join('<br>') + '</div>';
+      }
     } else if (tab === 'clocks') {
       if (!(PACK.时钟 || []).length && !(PACK.牌堆 || []).length) hd += '<div class="trpg-card">本框架当前未配置倒计时时钟或事件牌堆。</div>';
       (PACK.时钟 || []).forEach(function (ck) {
@@ -1573,6 +1953,33 @@
   async function 处理弹窗点击(e) {
     var t = e.target;
     if (!t || !t.closest) return;
+    if (t.closest('[data-trpg-end-stay]')) {
+      STATE.endingDismissed = true;
+      渲染弹窗(true);
+      渲染UI();
+      return;
+    }
+    if (t.closest('[data-trpg-end-restart]')) {
+      STATE.endingDismissed = false;
+      STATE.creationOpen = true;
+      STATE.creationSkills = [];
+      STATE.creationTrait = '';
+      STATE.lastModalSig = '';
+      刷新开场列表().then(function () { 渲染弹窗(true); });
+      渲染弹窗(true);
+      return;
+    }
+    var lp = t.closest('[data-trpg-leave-party]');
+    if (lp && STATE.ckpt && STATE.ckpt.state) {
+      var lpid = lp.getAttribute('data-trpg-leave-party');
+      await 持锁(async function () {
+        var copy = 深(STATE.ckpt);
+        copy.state.party = (copy.state.party || []).filter(function (x) { return x !== lpid; });
+        await 写入检查点与契约(copy, {});
+      });
+      渲染弹窗(true);
+      return;
+    }
     if (t.closest('[data-trpg-close]')) { STATE.drawerOpen = false; 渲染弹窗(true); return; }
     var dt = t.closest('[data-dr-tab]');
     if (dt) {
@@ -1680,6 +2087,23 @@
       渲染弹窗(true);
       return;
     }
+    var csk = t.closest('[data-cr-skill]');
+    if (csk) {
+      var sid = csk.getAttribute('data-cr-skill');
+      var idxSk = STATE.creationSkills.indexOf(sid);
+      if (idxSk >= 0) STATE.creationSkills.splice(idxSk, 1);
+      else if (STATE.creationSkills.length < 2) STATE.creationSkills.push(sid);
+      else { STATE.creationSkills.shift(); STATE.creationSkills.push(sid); }
+      渲染弹窗(true);
+      return;
+    }
+    var ctg = t.closest('[data-cr-trait]');
+    if (ctg) {
+      var tid = ctg.getAttribute('data-cr-trait');
+      STATE.creationTrait = STATE.creationTrait === tid ? '' : tid;
+      渲染弹窗(true);
+      return;
+    }
     if (t.closest('[data-cr-reroll]')) {
       (PACK.属性 || []).forEach(function (a) {
         STATE.creationAttrs[a.id] = K.安全随机整数(数(a.min, 6), 数(a.max, 18));
@@ -1693,16 +2117,22 @@
       var preset = prList[STATE.creationPresetIdx] || prList[0] || null;
       var isCustom = STATE.creationTab !== 'preset';
       var attrsOverride = isCustom ? STATE.creationAttrs : null;
-      var fullBio = 文(STATE.creationBio) || (preset && preset.bio) || '';
-      var initSt = 建角初始状态(preset, STATE.creationName, attrsOverride, isCustom);
+      var fullBio = 文(STATE.creationBio) || (isCustom ? '' : (preset && preset.bio) || '');
+      var initSt = 建角初始状态(preset, STATE.creationName || (isCustom ? '新旅人' : ''), attrsOverride, isCustom, {
+        skills: STATE.creationSkills,
+        trait: STATE.creationTrait,
+        openId: STATE.selectedOpenId || STATE.openId
+      });
 
       if (STATE.selectedOpenId && STATE.selectedOpenId !== STATE.openId && api && api.openings && typeof api.openings.select === 'function') {
         try { await api.openings.select(STATE.selectedOpenId); STATE.openId = STATE.selectedOpenId; } catch (e) {}
       }
 
       var aid0 = (STATE.latestMessages[0] && STATE.latestMessages[0].id) || 'opening-0';
-      var newCkpt = { v: 1, state: initSt, baseAid: aid0, evtAid: aid0, openId: STATE.openId || '', stagedDelta: null };
+      var newCkpt = { v: 3, state: initSt, baseAid: aid0, evtAid: aid0, openId: STATE.openId || '', stagedDelta: null };
       STATE.creationOpen = false;
+      STATE.endingDismissed = false;
+      STATE.armedAbility = null;
       STATE.pcBio = fullBio;
       await 写IDB({ pcBio: fullBio });
       await 持锁(async function () {
@@ -1730,6 +2160,9 @@
         slotEl.addEventListener('change', function (e) {
           if (e && e.target && e.target.id === 'trpg-chk-skill-sel') {
             STATE.chkSkillOverride = e.target.value || '';
+            渲染UI();
+          } else if (e && e.target && e.target.id === 'trpg-enc-skill-sel') {
+            STATE.encSkillOverride = e.target.value || '';
             渲染UI();
           }
         });
@@ -1783,6 +2216,23 @@
       提交并发送AI(out.nextState, { degree: 'success', degreeLabel: '使用随身物品', complications: [] }, out.contractHints, txt || ('使用「' + it.name + '」'));
       return true;
     }
+    if (act.type === 'ability_direct') {
+      var abs = (typeof K.可用特技列表 === 'function') ? K.可用特技列表(st, PACK) : [];
+      var ab = abs.filter(function (a) { return a && a.id === act.id; })[0];
+      if (!ab || !ab.can_afford) { 渲染UI(); return false; }
+      var wSt = 深(st);
+      if (ab.cost_res && 整数(ab.cost_val, 0) > 0) {
+        wSt = K.执行效果(wSt, PACK, [{ op: 'mod_resource', target: ab.cost_res, delta: -Math.abs(整数(ab.cost_val, 1)) }], { isFollowup: true, isAbilityCost: true }).nextState;
+      }
+      if (ab.once_encounter) {
+        if (!wSt.flags) wSt.flags = {};
+        wSt.flags['ab_used_' + ab.id] = true;
+      }
+      var abOut = K.执行效果(wSt, PACK, ab.effects || [], { skillId: ab.skill || '' });
+      abOut.contractHints.unshift('施放特技「' + ab.name + '」');
+      提交并发送AI(abOut.nextState, { degree: 'success', degreeLabel: '施展特技', complications: [] }, abOut.contractHints, txt || ('施展「' + ab.name + '」'));
+      return true;
+    }
     渲染UI();
     return false;
   }
@@ -1796,7 +2246,175 @@
       渲染弹窗(true);
       return true;
     }
+    if (target.closest('[data-trpg-reopen-ending]')) {
+      STATE.endingDismissed = false;
+      渲染弹窗(true);
+      return true;
+    }
     if (是否忙()) return true;
+
+    if (target.closest('[data-trpg-cancel-arm]')) {
+      STATE.armedAbility = null;
+      渲染UI();
+      return true;
+    }
+
+    if ((el = target.closest('[data-trpg-rec-accept]'))) {
+      var riA = Number(el.getAttribute('data-trpg-rec-accept'));
+      var recA = STATE.pendingReceipts[riA];
+      if (recA && STATE.ckpt) {
+        if (!STATE.declinedReceipts[STATE.ckpt.baseAid || '']) STATE.declinedReceipts[STATE.ckpt.baseAid || ''] = {};
+        STATE.declinedReceipts[STATE.ckpt.baseAid || ''][recA.label] = true;
+      }
+      STATE.pendingReceipts.splice(riA, 1);
+      渲染UI();
+      return true;
+    }
+    if ((el = target.closest('[data-trpg-rec-decline]'))) {
+      var riD = Number(el.getAttribute('data-trpg-rec-decline'));
+      var recD = STATE.pendingReceipts[riD];
+      STATE.pendingReceipts.splice(riD, 1);
+      if (recD && recD.undo && STATE.ckpt && STATE.ckpt.state && typeof K.撤销事件回执 === 'function') {
+        var curAidD = STATE.ckpt.baseAid || '';
+        if (!STATE.declinedReceipts[curAidD]) STATE.declinedReceipts[curAidD] = {};
+        STATE.declinedReceipts[curAidD][recD.label] = true;
+        持锁(async function () {
+          var copy = 深(STATE.ckpt);
+          copy.state = K.撤销事件回执(copy.state, recD.undo);
+          copy.evtAid = copy.baseAid;
+          await 写入检查点与契约(copy, {});
+          STATE.statusTip = '已婉拒「' + recD.label + '」，状态已还原';
+          渲染UI();
+        });
+      } else {
+        渲染UI();
+      }
+      return true;
+    }
+
+    if (target.closest('[data-trpg-trial-dismiss]') && STATE.ckpt && STATE.ckpt.state) {
+      持锁(async function () {
+        var copy = 深(STATE.ckpt);
+        delete copy.state.pending_trial;
+        await 写入检查点与契约(copy, {});
+        STATE.statusTip = '已放弃此次领悟考验';
+        渲染UI();
+      });
+      return true;
+    }
+    if (target.closest('[data-trpg-trial-roll]') && STATE.ckpt && STATE.ckpt.state && STATE.ckpt.state.pending_trial) {
+      var trSt = STATE.ckpt.state;
+      var tr = trSt.pending_trial;
+      var trLockKey = ((STATE.ckpt && STATE.ckpt.baseAid) || 'open') + '::trial:' + (tr.label || tr.skill);
+      var trCached = STATE.locks[trLockKey];
+      var trBuilt = K.构造检定(trSt, PACK, tr.skill, { difficulty: tr.diff || 'hard' }, {});
+      var trRes;
+      if (trCached && trCached.res) {
+        trRes = 深(trCached.res);
+      } else {
+        var trRoll = K.掷骰(trBuilt.spec, trBuilt.opts);
+        trRes = K.判定(trRoll, trBuilt.targetSpec, PACK.规则, PACK.规则.degree_labels);
+        记骰录与锁(trLockKey, trRes, {
+          ts: Date.now(),
+          action: '奇遇考验 · ' + tr.label,
+          skill: trBuilt.skillName,
+          degree: trRes.degreeLabel,
+          blind: false,
+          rolls: trRoll.rolls || [],
+          total: trRes.total,
+          target: trRes.effectiveTarget != null ? trRes.effectiveTarget : trRes.target
+        });
+      }
+      var passed = trRes.degree === 'crit_success' || trRes.degree === 'success' || trRes.degree === 'partial';
+      var trOut = K.兑现试炼(trSt, PACK, passed);
+      持锁(async function () {
+        var copy = 深(STATE.ckpt);
+        copy.state = trOut.nextState;
+        await 写入检查点与契约(copy, {});
+        if (passed && trOut.receipt) {
+          STATE.dynLore[trOut.receipt.label] = trOut.receipt.desc || '';
+          写IDB({ dynLore: STATE.dynLore });
+          STATE.statusTip = '🎲 试炼成事（' + trRes.degreeLabel + '）：已正式获得「' + trOut.receipt.label + '」';
+        } else {
+          STATE.statusTip = '🎲 试炼未成（' + trRes.degreeLabel + '），机缘暂且消散';
+        }
+        渲染UI();
+      });
+      return true;
+    }
+
+    if (target.closest('[data-trpg-exit-ext]') && STATE.ckpt && STATE.ckpt.state && STATE.ckpt.state.ext_scene) {
+      var stEx = 深(STATE.ckpt.state);
+      delete stEx.ext_scene;
+      提交并发送AI(stEx, null, ['已结束临时离图探索，返回原先主场景'], '返回原先主场景');
+      return true;
+    }
+
+    if (target.closest('[data-trpg-rest]') && STATE.ckpt && STATE.ckpt.state && typeof K.执行休整 === 'function') {
+      var rOut = K.执行休整(STATE.ckpt.state, PACK);
+      if (!rOut.ok) {
+        STATE.statusTip = rOut.reason;
+        渲染UI();
+        return true;
+      }
+      提交并发送AI(rOut.nextState, { degree: 'success', degreeLabel: '休整喘息', complications: [] }, rOut.hints, '就地稍作休整并整理线索头绪');
+      return true;
+    }
+
+    if (target.closest('[data-trpg-enc-ally]')) {
+      STATE.encAllyAssist = !STATE.encAllyAssist;
+      渲染UI();
+      return true;
+    }
+
+    if ((el = target.closest('[data-trpg-ability]')) && STATE.ckpt && STATE.ckpt.state) {
+      var abid = el.getAttribute('data-trpg-ability');
+      var absList = (typeof K.可用特技列表 === 'function') ? K.可用特技列表(STATE.ckpt.state, PACK) : [];
+      var abItem = absList.filter(function (a) { return a && a.id === abid; })[0];
+      if (!abItem || !abItem.can_afford) return true;
+      if (abItem.kind === 'boost') {
+        STATE.armedAbility = (STATE.armedAbility && STATE.armedAbility.id === abItem.id) ? null : abItem;
+        STATE.statusTip = STATE.armedAbility ? ('已蓄势「' + abItem.name + '」，下一次检定将自动加持') : '';
+        渲染UI();
+        return true;
+      }
+      if (abItem.kind === 'combat' && STATE.ckpt.state.phase === 'encounter' && STATE.ckpt.state.encounter) {
+        var cSt = STATE.ckpt.state;
+        var encTh2 = (PACK.威胁 || []).filter(function (x) { return x && x.id === cSt.encounter.threat_id; })[0];
+        var abSk = abItem.skill || STATE.encSkillOverride || (encTh2 && encTh2.resist_skill) || '';
+        var cbHz = {
+          id: 'enc_ab_' + abItem.id,
+          label: abItem.name,
+          skill: abSk,
+          difficulty: 'regular',
+          dc: 11,
+          threat_id: encTh2 && encTh2.id,
+          _isEncounterAction: true,
+          outcomes: {}
+        };
+        if (abItem.effects && abItem.effects.length && !abSk) {
+          var directW = 深(cSt);
+          if (abItem.cost_res && abItem.cost_val > 0) {
+            directW = K.执行效果(directW, PACK, [{ op: 'mod_resource', target: abItem.cost_res, delta: -Math.abs(abItem.cost_val) }], { isFollowup: true, isAbilityCost: true }).nextState;
+          }
+          if (abItem.once_encounter) { directW.flags = directW.flags || {}; directW.flags['ab_used_' + abItem.id] = true; }
+          var dOut = K.执行效果(directW, PACK, abItem.effects, { skillId: abSk });
+          提交并发送AI(dOut.nextState, { degree: 'success', degreeLabel: '特技命中', complications: [] }, ['施展战技「' + abItem.name + '」'].concat(dOut.contractHints), '施展「' + abItem.name + '」迎击强敌');
+          return true;
+        }
+        执行并准备提交('施展「' + abItem.name + '」迎击「' + ((encTh2 && encTh2.name) || '强敌') + '」', cbHz, abSk, { usedBoostAb: abItem });
+        return true;
+      }
+      if (STATE.pendingAction && STATE.pendingAction.type === 'ability_direct' && STATE.pendingAction.id === abItem.id) {
+        STATE.pendingAction = null;
+      } else {
+        STATE.pendingAction = { type: 'ability_direct', id: abItem.id, label: abItem.name, desc: abItem.desc };
+      }
+      STATE.statusTip = '';
+      刷新输入框占位();
+      渲染UI();
+      return true;
+    }
 
     if (target.closest('[data-trpg-stage-cancel]')) {
       STATE.pendingAction = null;
@@ -1837,16 +2455,18 @@
     }
     if (target.closest('[data-trpg-enc-act]') && STATE.ckpt && STATE.ckpt.state && STATE.ckpt.state.encounter) {
       var encTh = (PACK.威胁 || []).filter(function (x) { return x && x.id === STATE.ckpt.state.encounter.threat_id; })[0];
-      var encSkill = (encTh && encTh.resist_skill) || (PACK.技能 && PACK.技能[0] && PACK.技能[0].id) || '';
+      var selEncEl = (typeof document !== 'undefined') ? document.getElementById('trpg-enc-skill-sel') : null;
+      var encSkill = (selEncEl && selEncEl.value) || STATE.encSkillOverride || (encTh && encTh.resist_skill) || (PACK.技能 && PACK.技能[0] && PACK.技能[0].id) || '';
       var encHz = { id: 'enc_act_' + (encTh ? encTh.id : 'th'), label: '迎击强敌', skill: encSkill, difficulty: 'regular', dc: 12, threat_id: encTh && encTh.id, _isEncounterAction: true, outcomes: {} };
-      执行并准备提交('迎击周旋「' + ((encTh && encTh.name) || '强敌') + '」', encHz, encSkill);
+      执行并准备提交('迎击周旋「' + (STATE.ckpt.state.encounter.custom_name || (encTh && encTh.name) || '强敌') + '」', encHz, encSkill);
       return true;
     }
     if (target.closest('[data-trpg-enc-escape]') && STATE.ckpt && STATE.ckpt.state && STATE.ckpt.state.encounter) {
       var escTh = (PACK.威胁 || []).filter(function (x) { return x && x.id === STATE.ckpt.state.encounter.threat_id; })[0];
-      var escSkill = (escTh && escTh.resist_skill) || (PACK.技能 && PACK.技能[0] && PACK.技能[0].id) || '';
+      var selEscEl = (typeof document !== 'undefined') ? document.getElementById('trpg-enc-skill-sel') : null;
+      var escSkill = (selEscEl && selEscEl.value) || STATE.encSkillOverride || (escTh && escTh.resist_skill) || (PACK.技能 && PACK.技能[0] && PACK.技能[0].id) || '';
       var escHz = { id: 'enc_esc_' + (escTh ? escTh.id : 'th'), label: '伺机脱身', skill: escSkill, difficulty: 'regular', dc: 12, threat_id: escTh && escTh.id, _isEncounterAction: true, _isEscape: true, outcomes: {} };
-      执行并准备提交('寻找破绽伺机脱离「' + ((escTh && escTh.name) || '强敌') + '」', escHz, escSkill);
+      执行并准备提交('寻找破绽伺机脱离「' + (STATE.ckpt.state.encounter.custom_name || (escTh && escTh.name) || '强敌') + '」', escHz, escSkill);
       return true;
     }
     if ((el = target.closest('[data-trpg-item]'))) {
@@ -1866,7 +2486,7 @@
     }
     if (target.closest('[data-trpg-commit-iv]')) {
       var iv = STATE.pendingIntervention;
-      if (iv) 应用判定并处理队列(iv.state, iv.resolution, iv.actionText, iv.skillId, iv.hotzone, iv.extraHints);
+      if (iv) 应用判定并处理队列(iv.state, iv.resolution, iv.actionText, iv.skillId, iv.hotzone, iv.extraHints, iv.usedBoostAb);
       return true;
     }
     if ((el = target.closest('[data-trpg-iv]'))) {
@@ -1888,7 +2508,7 @@
             total: r.resolution.blind ? null : r.resolution.total,
             target: r.resolution.blind ? null : (r.resolution.effectiveTarget != null ? r.resolution.effectiveTarget : r.resolution.target)
           });
-          应用判定并处理队列(r.state, r.resolution, iv2.actionText, iv2.skillId, iv2.hotzone, iv2.extraHints);
+          应用判定并处理队列(r.state, r.resolution, iv2.actionText, iv2.skillId, iv2.hotzone, iv2.extraHints, iv2.usedBoostAb);
         } else {
           STATE.statusTip = r.错;
           渲染UI();
@@ -1926,7 +2546,7 @@
       var chkBuilt = K.构造检定(STATE.ckpt.state, PACK, chosenSkill, { difficulty: chk.difficulty }, {});
       执行并准备提交(
         chk.reason || ('应对「' + chkBuilt.skillName + '」'),
-        { id: 'chk_' + chkBuilt.skillId, skill: chkBuilt.skillId, difficulty: chkBuilt.targetSpec.difficulty, dc: chkBuilt.targetSpec.target, label: chk.reason, outcomes: {} },
+        { id: 'chk_' + chkBuilt.skillId, skill: chkBuilt.skillId, difficulty: chkBuilt.targetSpec.difficulty, dc: chkBuilt.targetSpec.target, label: chk.reason, _risk: chk.risk || '', outcomes: {} },
         chkBuilt.skillId
       );
       return true;
@@ -1986,9 +2606,16 @@
       STATE.locks = saved.locks || {};
       STATE.rollLogs = saved.logs || [];
       STATE.txContracts = saved.txContracts || {};
+      STATE.dynLore = saved.dynLore || {};
       STATE.pcBio = saved.pcBio || '';
       STATE.ckpt = null;
       STATE.pendingAction = null;
+      STATE.armedAbility = null;
+      STATE.pendingReceipts = [];
+      STATE.declinedReceipts = {};
+      STATE.endingDismissed = false;
+      STATE.encSkillOverride = '';
+      STATE.encAllyAssist = false;
       STATE.lastSceneId = '';
       STATE.dismissedChkKey = '';
       STATE.lastHudSig = '';
@@ -2023,8 +2650,8 @@
       } catch (e) {}
       var msgCkptStr = anchorMsg && anchorMsg.快照 && anchorMsg.快照._trpg_ckpt;
       var hostCkptStr = hostVars._trpg_ckpt;
-      var hostCkpt = K.解码检查点(hostCkptStr, SALT);
-      var msgCkpt = K.解码检查点(msgCkptStr, SALT);
+      var hostCkpt = K.解码检查点(hostCkptStr, SALT, PACK);
+      var msgCkpt = K.解码检查点(msgCkptStr, SALT, PACK);
       var fold = K.折叠状态({
         curAid: curAid,
         curOpenId: curOpen,
@@ -2038,7 +2665,11 @@
         STATE.locks = {};
         STATE.rollLogs = [];
         STATE.txContracts = {};
-        await 写IDB({ locks: {}, logs: [], txContracts: {} });
+        STATE.dynLore = {};
+        STATE.pendingReceipts = [];
+        STATE.declinedReceipts = {};
+        STATE.endingDismissed = false;
+        await 写IDB({ locks: {}, logs: [], txContracts: {}, dynLore: {} });
       }
       if (fold.needsCreation) {
         STATE.ckpt = null;
@@ -2049,6 +2680,18 @@
       } else {
         var changed = !fold.reusedLive;
         STATE.ckpt = fold.ckpt;
+        if (Array.isArray(fold.receipts) && fold.receipts.length) {
+          var decMap = STATE.declinedReceipts[curAid] || {};
+          var loreChanged = false;
+          fold.receipts.forEach(function (rec) {
+            if (!rec || decMap[rec.label]) return;
+            if (rec.desc) { STATE.dynLore[rec.label] = rec.desc; loreChanged = true; }
+            if (!STATE.pendingReceipts.some(function (x) { return x && x.label === rec.label; })) {
+              STATE.pendingReceipts.push(rec);
+            }
+          });
+          if (loreChanged) await 写IDB({ dynLore: STATE.dynLore });
+        }
         if (!fold.ckpt.stagedDelta && STATE.statusTip && /请稍候|超时|尚未送达|发送未完成/.test(STATE.statusTip)) {
           STATE.statusTip = '';
         }
@@ -2073,12 +2716,13 @@
     if (STATE.pendingAction) {
       return 提交待定动作(t);
     }
+    var st = STATE.ckpt.state;
     var sc = 当前场景对象();
     if (!STATE.selectedSkillId) {
-      var autoHit = (typeof K.自动匹配行动 === 'function') ? K.自动匹配行动(t, sc, PACK) : null;
-      if (autoHit && autoHit.kind === 'move' && STATE.ckpt.state.phase !== 'encounter') {
-        STATE.lastSceneId = STATE.ckpt.state.scene || '';
-        var mvOutAuto = K.执行效果(STATE.ckpt.state, PACK, [{ op: 'move_scene', target: autoHit.scene.id }], {});
+      var autoHit = (typeof K.自动匹配行动 === 'function') ? K.自动匹配行动(t, sc, PACK, st) : null;
+      if (autoHit && autoHit.kind === 'move' && st.phase !== 'encounter') {
+        STATE.lastSceneId = st.scene || '';
+        var mvOutAuto = K.执行效果(st, PACK, [{ op: 'move_scene', target: autoHit.scene.id }], {});
         提交并发送AI(mvOutAuto.nextState, null, mvOutAuto.contractHints, t);
         return true;
       }
@@ -2089,7 +2733,7 @@
       发送纯对话(t);
       return true;
     }
-    var hitHz = K.匹配目标吸附(t, sc, PACK);
+    var hitHz = K.匹配目标吸附(t, sc, PACK, st);
     if (hitHz) {
       var chk = K.检定错配预检(STATE.selectedSkillId, hitHz, PACK);
       if (chk.mismatch) {

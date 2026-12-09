@@ -118,7 +118,10 @@
       clue: pack.线索,
       threat: pack.威胁,
       clock: pack.时钟,
-      deck: pack.牌堆
+      deck: pack.牌堆,
+      ability: pack.特技,
+      npc: pack.人物,
+      ending: pack.结局
     };
     return map[kind] || [];
   }
@@ -417,6 +420,7 @@
     /* 2.0 作品名称、题材外观、自由度与开场白 */
     var themesList = (lib && typeof lib.主题列表 === 'function') ? lib.主题列表() : [];
     var hintModeVal = (p.自由度 && p.自由度.hintMode) || 'fold';
+    var grantModeVal = (p.规则 && p.规则.dynamicGrantMode) || 'open';
     h += '<div class="trpg-card">' +
       '<div class="trpg-field-grid">' +
       '<label><span>跑团作品标题</span><input type="text" class="trpg-inp" data-trpg-root="名称" value="' + esc(p.名称 || '') + '"></label>' +
@@ -428,6 +432,9 @@
       '</select></label>' +
       '<label><span>行动灵感（@@O）默认策略</span><select class="trpg-sel" data-trpg-free="hintMode">' +
       下拉选项([{ id: 'fold', name: '默认折叠（自由输入优先）' }, { id: 'hide', name: '彻底隐藏（纯自由跑团）' }, { id: 'show', name: '直接展开（新手引导）' }], hintModeVal) +
+      '</select></label>' +
+      '<label><span>AI 动态成长与剧情变量</span><select class="trpg-sel" data-trpg-rule="dynamicGrantMode">' +
+      下拉选项([{ id: 'open', name: '开放（因果门禁 + 奇遇试炼）' }, { id: 'disabled', name: '关闭（仅允许静态配表项）' }], grantModeVal) +
       '</select></label></div>' +
       '<label class="trpg-block-label"><span>开场背景导语（玩家开局第一眼看到的引子）</span><textarea class="trpg-ta" rows="2" data-trpg-root="开场白">' + esc(p.开场白 || '') + '</textarea></label>' +
       '</div>';
@@ -448,6 +455,8 @@
       h += '<div class="trpg-field-grid" style="margin-top:8px">' +
         '<label><span>场景名</span><input type="text" class="trpg-inp" data-trpg-sc="name" value="' + esc(curSc.name || '') + '"></label>' +
         '<label><span>在场 NPC 外在征兆（禁写真相）</span><input type="text" class="trpg-inp" data-trpg-sc="npc_tell" value="' + esc(curSc.npc_tell || '') + '"></label>' +
+        '<label><span>关联多开场 ID（留空为默认起点）</span><input type="text" class="trpg-inp" data-trpg-sc="opening_id" value="' + esc(curSc.opening_id || '') + '" placeholder="可选：open_id"></label>' +
+        '<label class="trpg-chk" style="flex-direction:row;align-items:center;margin-top:18px"><input type="checkbox" data-trpg-sc-bool="safe_rest"' + (curSc.safe_rest !== false ? ' checked' : '') + '> 允许就地安全休整（清误导线索）</label>' +
         '</div>' +
         '<label class="trpg-block-label"><span>场景环境氛围</span><input type="text" class="trpg-inp" data-trpg-sc="atmo" value="' + esc(curSc.atmo || '') + '"></label>' +
         '<div class="trpg-subhead"><span>本场景交互热点</span><button type="button" class="run-btn ghost" id="trpg-add-hz">＋ 新增热点</button></div>';
@@ -460,7 +469,10 @@
             ? '<select class="trpg-sel" data-trpg-hz="' + hi + '" data-k="difficulty">' + 下拉选项([{ id: 'regular', name: '常规难度' }, { id: 'hard', name: '困难(1/2)' }, { id: 'extreme', name: '极难(1/5)' }], hz.difficulty || 'regular') + '</select>'
             : '<input type="number" class="trpg-num" data-trpg-hz="' + hi + '" data-k="dc" value="' + esc(hz.dc != null ? hz.dc : 12) + '" title="判定难度 DC">') +
           '<select class="trpg-sel" data-trpg-hz="' + hi + '" data-k="clue">' + 下拉选项(p.线索, firstClue, '不绑线索') + '</select>' +
+          '<input type="text" class="trpg-inp" data-trpg-hz="' + hi + '" data-k="when" value="' + esc(hz.when || '') + '" placeholder="条件如 flag:key" title="可选显示条件">' +
+          '<input type="text" class="trpg-inp" data-trpg-hz="' + hi + '" data-k="locked_hint" value="' + esc(hz.locked_hint || '') + '" placeholder="受阻提示" title="条件未满足时的锁定提示">' +
           '<label class="trpg-chk"><input type="checkbox" data-trpg-hz="' + hi + '" data-k="blind"' + (hz.blind ? ' checked' : '') + '> 暗骰</label>' +
+          '<label class="trpg-chk"><input type="checkbox" data-trpg-hz="' + hi + '" data-k="once"' + (hz.once ? ' checked' : '') + '> 一次性</label>' +
           '<label class="trpg-chk"><input type="checkbox" data-trpg-hz="' + hi + '" data-k="impossible"' + (hz.impossible ? ' checked' : '') + '> 禁硬闯</label>' +
           '<button type="button" class="run-btn ghost" data-trpg-del-hz="' + hi + '">删</button>' +
           '</div>';
@@ -496,14 +508,38 @@
         '<input type="number" class="trpg-num" data-trpg-skill="' + si + '" data-k="base" value="' + esc(sk.base != null ? sk.base : 0) + '" title="基础值/加值">' +
         '<button type="button" class="run-btn ghost" data-trpg-del-skill="' + si + '">删</button></div>';
     });
-    h += '<div class="trpg-subhead" style="margin-top:10px"><span>道具与消耗品</span><button type="button" class="run-btn ghost" id="trpg-add-item">＋ 新增道具</button></div>';
+    h += '<div class="trpg-subhead" style="margin-top:10px"><span>道具、遗物被动与消耗品</span><button type="button" class="run-btn ghost" id="trpg-add-item">＋ 新增道具</button></div>';
     (p.道具 || []).forEach(function (it, ii) {
       h += '<div class="trpg-hz-row">' +
         '<input type="text" class="trpg-inp" data-trpg-item="' + ii + '" data-k="name" value="' + esc(it.name || '') + '" placeholder="道具名">' +
-        '<select class="trpg-sel" data-trpg-item="' + ii + '" data-k="consume_mode">' + 下拉选项([{ id: 'charges', name: '次数消耗' }, { id: 'usage_die', name: 'Usage Die 耗竭骰' }, { id: 'infinite', name: '无限常备' }], it.consume_mode || 'charges') + '</select>' +
+        '<select class="trpg-sel" data-trpg-item="' + ii + '" data-k="consume_mode">' + 下拉选项([{ id: 'charges', name: '次数消耗' }, { id: 'usage_die', name: 'Usage Die 耗竭骰' }, { id: 'infinite', name: '无限常备/遗物' }], it.consume_mode || 'charges') + '</select>' +
+        '<select class="trpg-sel" data-trpg-item="' + ii + '" data-k="passive_tag">' + 下拉选项(p.标签, it.passive_tag || '', '无常驻被动标签') + '</select>' +
+        '<label class="trpg-chk"><input type="checkbox" data-trpg-item="' + ii + '" data-k="start_owned"' + (it.start_owned !== false ? ' checked' : '') + '> 开局持有</label>' +
         '<button type="button" class="run-btn ghost" data-trpg-del-item="' + ii + '">删</button></div>';
     });
+    h += '<div class="trpg-subhead" style="margin-top:10px"><span>主动特技与法术（共 ' + (p.特技 || []).length + ' 项）</span><button type="button" class="run-btn ghost" id="trpg-add-ability">＋ 新增特技</button></div>';
+    (p.特技 || []).forEach(function (ab, abi) {
+      h += '<div class="trpg-hz-row">' +
+        '<input type="text" class="trpg-inp" data-trpg-ability="' + abi + '" data-k="name" value="' + esc(ab.name || '') + '" placeholder="特技名称">' +
+        '<select class="trpg-sel" data-trpg-ability="' + abi + '" data-k="kind">' + 下拉选项([{ id: 'boost', name: '检定蓄势(boost)' }, { id: 'direct', name: '直接施放(direct)' }, { id: 'combat', name: '遭遇战技(combat)' }], ab.kind || 'boost') + '</select>' +
+        '<select class="trpg-sel" data-trpg-ability="' + abi + '" data-k="skill">' + 下拉选项(p.技能, ab.skill || '', '不限技能') + '</select>' +
+        '<select class="trpg-sel" data-trpg-ability="' + abi + '" data-k="cost_res">' + 下拉选项(p.资源, ab.cost_res || '', '无消耗') + '</select>' +
+        '<input type="number" class="trpg-num" data-trpg-ability="' + abi + '" data-k="cost_val" value="' + esc(ab.cost_val != null ? ab.cost_val : 1) + '" min="0" max="20" title="消耗值">' +
+        '<label class="trpg-chk"><input type="checkbox" data-trpg-ability="' + abi + '" data-k="once_encounter"' + (ab.once_encounter ? ' checked' : '') + '> 每战限次</label>' +
+        '<label class="trpg-chk"><input type="checkbox" data-trpg-ability="' + abi + '" data-k="unlocked_by_default"' + (ab.unlocked_by_default ? ' checked' : '') + '> 初始解锁</label>' +
+        '<button type="button" class="run-btn ghost" data-trpg-del-ability="' + abi + '">删</button></div>';
+    });
     if (!isSimple) {
+      h += '<div class="trpg-subhead" style="margin-top:10px"><span>在场人物与同行队友（共 ' + (p.人物 || []).length + ' 位）</span><button type="button" class="run-btn ghost" id="trpg-add-npc">＋ 新增人物</button></div>';
+      (p.人物 || []).forEach(function (npc, ni) {
+        h += '<div class="trpg-hz-row">' +
+          '<input type="text" class="trpg-inp" data-trpg-npc="' + ni + '" data-k="name" value="' + esc(npc.name || '') + '" placeholder="姓名">' +
+          '<input type="text" class="trpg-inp" data-trpg-npc="' + ni + '" data-k="role" value="' + esc(npc.role || '') + '" placeholder="身份/定位">' +
+          '<select class="trpg-sel" data-trpg-npc="' + ni + '" data-k="assist_skill">' + 下拉选项(p.技能, npc.assist_skill || '', '协同技能') + '</select>' +
+          '<input type="text" class="trpg-inp" data-trpg-npc="' + ni + '" data-k="public_appearance" value="' + esc(npc.public_appearance || '') + '" placeholder="公开外貌/言行">' +
+          '<input type="text" class="trpg-inp" data-trpg-npc="' + ni + '" data-k="assist_text" value="' + esc(npc.assist_text || '') + '" placeholder="入队协同台词">' +
+          '<button type="button" class="run-btn ghost" data-trpg-del-npc="' + ni + '">删</button></div>';
+      });
       h += '<div class="trpg-subhead" style="margin-top:10px"><span>状态标签与光环（零数字）</span><button type="button" class="run-btn ghost" id="trpg-add-tag">＋ 新增标签</button></div>';
       (p.标签 || []).forEach(function (tg, ti) {
         h += '<div class="trpg-hz-row">' +
@@ -532,6 +568,7 @@
           '<input type="text" class="trpg-inp" data-trpg-res="' + ri + '" data-k="name" value="' + esc(rs.name || '') + '" placeholder="资源名">' +
           '<input type="number" class="trpg-num" data-trpg-res="' + ri + '" data-k="init" value="' + esc(rs.init != null ? rs.init : 10) + '" title="初值">' +
           '<input type="number" class="trpg-num" data-trpg-res="' + ri + '" data-k="max" value="' + esc(rs.max != null ? rs.max : 10) + '" title="上限">' +
+          '<input type="number" class="trpg-num" data-trpg-res="' + ri + '" data-k="shock_gte" value="' + esc(rs.shock_gte != null ? rs.shock_gte : '') + '" placeholder="剧变阈" title="单次损耗达此值触发休克/因果">' +
           '<select class="trpg-sel" data-trpg-res="' + ri + '" data-k="direction">' + 下拉选项([{ id: 'down_is_bad', name: '扣减不利(HP/SAN)' }, { id: 'up_is_bad', name: '累加不利(压力)' }], rs.direction || 'down_is_bad') + '</select>' +
           '<button type="button" class="run-btn ghost" data-trpg-del-res="' + ri + '">删</button></div>';
       });
@@ -542,14 +579,26 @@
           '<input type="text" class="trpg-inp" data-trpg-threat="' + thi + '" data-k="name" value="' + esc(th.name || '') + '" placeholder="威胁名">' +
           '<input type="number" class="trpg-num" data-trpg-threat="' + thi + '" data-k="hp_tiers" value="' + esc(th.hp_tiers || 3) + '" min="1" max="10" title="抗击档数">' +
           '<select class="trpg-sel" data-trpg-threat="' + thi + '" data-k="resist_skill">' + 下拉选项(p.技能, th.resist_skill, '选应对技能') + '</select>' +
+          '<select class="trpg-sel" data-trpg-threat="' + thi + '" data-k="weakness_tag">' + 下拉选项(p.标签, th.weakness_tag || '', '无忌惮弱点') + '</select>' +
           '<input type="text" class="trpg-inp" data-trpg-threat="' + thi + '" data-k="telegraph" value="' + esc(firstTele) + '" placeholder="首条预告征兆（禁数字）">' +
           '<button type="button" class="run-btn ghost" data-trpg-del-threat="' + thi + '">删</button></div>';
+      });
+      h += '<div class="trpg-subhead" style="margin-top:10px"><span>命运结局档案（共 ' + (p.结局 || []).length + ' 条）</span><button type="button" class="run-btn ghost" id="trpg-add-ending">＋ 新增结局</button></div>';
+      (p.结局 || []).forEach(function (ed, edi) {
+        h += '<div class="trpg-hz-row">' +
+          '<input type="text" class="trpg-inp" data-trpg-ending="' + edi + '" data-k="title" value="' + esc(ed.title || '') + '" placeholder="结局标题">' +
+          '<select class="trpg-sel" data-trpg-ending="' + edi + '" data-k="type">' + 下拉选项([{ id: 'triumph', name: '凯旋大捷' }, { id: 'neutral', name: '余韵收束' }, { id: 'ruin', name: '沉沦折戟' }], ed.type || 'triumph') + '</select>' +
+          '<input type="text" class="trpg-inp" data-trpg-ending="' + edi + '" data-k="when" value="' + esc(ed.when || '') + '" placeholder="触发条件(如 flag:case_solved)">' +
+          '<input type="text" class="trpg-inp" data-trpg-ending="' + edi + '" data-k="summary" value="' + esc(ed.summary || '') + '" placeholder="结局结语">' +
+          '<button type="button" class="run-btn ghost" data-trpg-del-ending="' + edi + '">删</button></div>';
       });
       h += '<div class="trpg-subhead" style="margin-top:10px"><span>预设开团角色（共 ' + ((p.建角 && p.建角.presets) || []).length + ' 位）</span><button type="button" class="run-btn ghost" id="trpg-add-preset">＋ 新增预设</button></div>';
       ((p.建角 && p.建角.presets) || []).forEach(function (pr, pri) {
         h += '<div class="trpg-hz-row">' +
           '<input type="text" class="trpg-inp" data-trpg-preset="' + pri + '" data-k="name" value="' + esc(pr.name || '') + '" placeholder="角色名">' +
           '<input type="text" class="trpg-inp" data-trpg-preset="' + pri + '" data-k="role" value="' + esc(pr.role || '') + '" placeholder="身份/职业">' +
+          '<input type="text" class="trpg-inp" data-trpg-preset="' + pri + '" data-k="init_tags_str" value="' + esc((pr.init_tags || []).join(',')) + '" placeholder="初始特质ID(逗号分隔)">' +
+          '<input type="text" class="trpg-inp" data-trpg-preset="' + pri + '" data-k="init_abilities_str" value="' + esc((pr.init_abilities || []).join(',')) + '" placeholder="初始特技ID(逗号分隔)">' +
           '<input type="text" class="trpg-inp" data-trpg-preset="' + pri + '" data-k="bio" value="' + esc(pr.bio || '') + '" placeholder="人物简述">' +
           '<button type="button" class="run-btn ghost" data-trpg-del-preset="' + pri + '">删</button></div>';
       });
@@ -557,8 +606,8 @@
     h += '</div></details>';
 
     /* 2.4 AI 增量补丁导入器 */
-    h += '<details class="trpg-fold"><summary>✨ 导入 AI 生成的跑团增量补丁（JSON · 零代码批量加场景/线索/技能）</summary><div class="trpg-fold-b">' +
-      '<p class="trpg-note">让大模型按 <code>?doc=trpg-guide</code> 生成 <code>{ addSkills, addClues, addScenes, addThreats, addClocks }</code> 补丁贴入下方，本地 0-Token 校验通过后再确认并入。</p>' +
+    h += '<details class="trpg-fold"><summary>✨ 导入 AI 生成的跑团增量补丁（JSON · 零代码批量加场景/线索/特技/人物）</summary><div class="trpg-fold-b">' +
+      '<p class="trpg-note">让大模型按 <code>?doc=trpg-guide</code> 生成 <code>{ addSkills, addAbilities, addClues, addScenes, addNpcs, addEndings, addThreats, addClocks }</code> 补丁贴入下方，本地 0-Token 校验通过后再确认并入。</p>' +
       '<textarea class="trpg-ta" rows="4" id="trpg-ai-patch-text" placeholder=\'{"addClues":[{"id":"cl_new","title":"...","core_clue":true,"surface":"...","truth":"...","polluted":"..."}]}\'>' + esc(本地状态.AI补丁文本) + '</textarea>' +
       '<div class="trpg-row" style="margin-top:6px"><button type="button" class="run-btn" id="trpg-ai-patch-check"' + (conflict ? ' disabled' : '') + '>校验增量补丁</button>' +
       (本地状态.AI补丁预览 ? '<button type="button" class="run-btn" id="trpg-ai-patch-apply"' + (conflict ? ' disabled' : '') + '>✅ 确认并入跑团配置</button>' : '') + '</div>' +
@@ -723,6 +772,42 @@
         安全写入并查孤儿(p);
         return;
       }
+      if (t.closest('#trpg-add-ability')) {
+        p.特技 = p.特技 || [];
+        var skFirstAb = (p.技能 && p.技能[0] && p.技能[0].id) || '';
+        var resFirstAb = (p.资源 && p.资源[0] && p.资源[0].id) || '';
+        p.特技.push({ id: 'ab_' + Date.now().toString(36), name: '新特技', kind: 'boost', skill: skFirstAb, cost_res: resFirstAb, cost_val: 1, flat_mod: 10, desc: '主动发力稳住当前局势。', effects: [] });
+        写设置(p);
+        return;
+      }
+      if ((b = t.closest('[data-trpg-del-ability]'))) {
+        p.特技.splice(Number(b.getAttribute('data-trpg-del-ability')), 1);
+        安全写入并查孤儿(p);
+        return;
+      }
+      if (t.closest('#trpg-add-npc')) {
+        p.人物 = p.人物 || [];
+        var skFirstNp = (p.技能 && p.技能[0] && p.技能[0].id) || '';
+        p.人物.push({ id: 'npc_' + Date.now().toString(36), name: '新在场人物', role: '街坊/旅人', public_appearance: '描述外貌举止与脾气特征', voice_and_manner: '', known_gossip: '', assist_skill: skFirstNp, assist_text: '从旁出手替你稳住局面', assist_effects: [] });
+        写设置(p);
+        return;
+      }
+      if ((b = t.closest('[data-trpg-del-npc]'))) {
+        p.人物.splice(Number(b.getAttribute('data-trpg-del-npc')), 1);
+        安全写入并查孤儿(p);
+        return;
+      }
+      if (t.closest('#trpg-add-ending')) {
+        p.结局 = p.结局 || [];
+        p.结局.push({ id: 'end_' + Date.now().toString(36), title: '新命运终局', type: 'triumph', when: '', summary: '在此写下命运收束的结局纪要。' });
+        写设置(p);
+        return;
+      }
+      if ((b = t.closest('[data-trpg-del-ending]'))) {
+        p.结局.splice(Number(b.getAttribute('data-trpg-del-ending')), 1);
+        安全写入并查孤儿(p);
+        return;
+      }
       if (t.closest('#trpg-add-tag')) {
         p.标签 = p.标签 || [];
         p.标签.push({ id: 'tg_' + Date.now().toString(36), name: '新状态', exclusiveGroup: '', priority: 1, duration: 2, when: '', mod: {}, aura_text: '状态略有变化' });
@@ -867,13 +952,18 @@
         if (sc) { sc[t.getAttribute('data-trpg-sc')] = t.value; 写设置(p, { 不重画: true }); 局部刷门禁条(el, p); }
         return;
       }
+      if (t.hasAttribute('data-trpg-sc-bool')) {
+        var scB = (p.场景 || [])[本地状态.选场景];
+        if (scB) { scB[t.getAttribute('data-trpg-sc-bool')] = !!t.checked; 写设置(p, { 不重画: true }); 局部刷门禁条(el, p); }
+        return;
+      }
       if (t.hasAttribute('data-trpg-hz')) {
         var hi = Number(t.getAttribute('data-trpg-hz'));
         var k = t.getAttribute('data-k');
         var sc2 = (p.场景 || [])[本地状态.选场景];
         var hz = sc2 && sc2.hotzones && sc2.hotzones[hi];
         if (!hz) return;
-        if (k === 'blind' || k === 'impossible') hz[k] = !!t.checked;
+        if (k === 'blind' || k === 'impossible' || k === 'once') hz[k] = !!t.checked;
         else if (k === 'dc') hz.dc = Number(t.value) || 10;
         else if (k === 'clue') {
           hz.outcomes = hz.outcomes || {};
@@ -945,7 +1035,33 @@
       if (t.hasAttribute('data-trpg-item')) {
         var ii = Number(t.getAttribute('data-trpg-item'));
         var ik = t.getAttribute('data-k');
-        if (p.道具 && p.道具[ii]) { p.道具[ii][ik] = t.value; 写设置(p, { 不重画: true }); 局部刷门禁条(el, p); }
+        if (p.道具 && p.道具[ii]) {
+          p.道具[ii][ik] = ik === 'start_owned' ? !!t.checked : t.value;
+          写设置(p, { 不重画: true });
+          局部刷门禁条(el, p);
+        }
+        return;
+      }
+      if (t.hasAttribute('data-trpg-ability')) {
+        var abi = Number(t.getAttribute('data-trpg-ability'));
+        var abk = t.getAttribute('data-k');
+        if (p.特技 && p.特技[abi]) {
+          p.特技[abi][abk] = (abk === 'once_encounter' || abk === 'unlocked_by_default') ? !!t.checked : (abk === 'cost_val' ? (Number(t.value) || 0) : t.value);
+          写设置(p, { 不重画: true });
+          局部刷门禁条(el, p);
+        }
+        return;
+      }
+      if (t.hasAttribute('data-trpg-npc')) {
+        var ni = Number(t.getAttribute('data-trpg-npc'));
+        var nk = t.getAttribute('data-k');
+        if (p.人物 && p.人物[ni]) { p.人物[ni][nk] = t.value; 写设置(p, { 不重画: true }); 局部刷门禁条(el, p); }
+        return;
+      }
+      if (t.hasAttribute('data-trpg-ending')) {
+        var edi = Number(t.getAttribute('data-trpg-ending'));
+        var edk = t.getAttribute('data-k');
+        if (p.结局 && p.结局[edi]) { p.结局[edi][edk] = t.value; 写设置(p, { 不重画: true }); 局部刷门禁条(el, p); }
         return;
       }
       if (t.hasAttribute('data-trpg-tag')) {
@@ -969,7 +1085,16 @@
       if (t.hasAttribute('data-trpg-res')) {
         var ri = Number(t.getAttribute('data-trpg-res'));
         var rrk = t.getAttribute('data-k');
-        if (p.资源 && p.资源[ri]) { p.资源[ri][rrk] = (rrk === 'name' || rrk === 'direction') ? t.value : (Number(t.value) || 0); 写设置(p, { 不重画: true }); 局部刷门禁条(el, p); }
+        if (p.资源 && p.资源[ri]) {
+          if (rrk === 'shock_gte') {
+            var sv = Number(t.value);
+            if (sv > 0) p.资源[ri].shock_gte = sv;
+            else delete p.资源[ri].shock_gte;
+          } else {
+            p.资源[ri][rrk] = (rrk === 'name' || rrk === 'direction') ? t.value : (Number(t.value) || 0);
+          }
+          写设置(p, { 不重画: true }); 局部刷门禁条(el, p);
+        }
         return;
       }
       if (t.hasAttribute('data-trpg-threat')) {
@@ -991,7 +1116,9 @@
         var pri = Number(t.getAttribute('data-trpg-preset'));
         var prk = t.getAttribute('data-k');
         if (p.建角 && p.建角.presets && p.建角.presets[pri]) {
-          p.建角.presets[pri][prk] = t.value;
+          if (prk === 'init_tags_str') p.建角.presets[pri].init_tags = String(t.value || '').split(/[,，]/).map(文).filter(Boolean);
+          else if (prk === 'init_abilities_str') p.建角.presets[pri].init_abilities = String(t.value || '').split(/[,，]/).map(文).filter(Boolean);
+          else p.建角.presets[pri][prk] = t.value;
           写设置(p, { 不重画: true });
           局部刷门禁条(el, p);
         }
