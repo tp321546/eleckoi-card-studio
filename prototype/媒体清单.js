@@ -1253,8 +1253,18 @@
       return 现场 + '<% var 人 = Array.from(new Set((Array.isArray(现场.在场) ? 现场.在场 : []).filter(名 => typeof 名 === "string" && 名 && 名 !== getvar("姓名")))); %>本场人物：<%= 人.join("、") || "无人" %>。<% var 表情 = 现场.专属表情; if (typeof 现场.可用表情 === "string") { var 标准 = ' + JSON.stringify(素()?.Gal立绘表情 || []) + '; 表情 = 现场.可用表情.split("；").map(function (行) { var 位 = 行.indexOf("："); if (位 < 0) return ""; var 词 = 行.slice(位 + 1).split("、").filter(function (名) { return !标准.includes(名); }); return 词.length ? 行.slice(0, 位 + 1) + 词.join("、") : ""; }).filter(Boolean).join("；"); } if (表情) { %>可用专属表情：<%= 表情 %>。<% } %>' + 服装 + 尾;
     }
     if (!数组(本卡地点).length && !Object.entries(分配).some(([id, 项]) => 项.CG && !信号定义?.[id])) return '';
-    // 地点词表只随既有按需条目提供，不增加常驻提示、天气清单或额外输出字段。
-    var 地点词 = 数组(本卡地点).map(function (p) { return [p.名].concat(p.精确 ? [] : 数组(p.别名)).filter(Boolean).join('/'); }).filter(Boolean).join('、');
+    // 地点词表只随既有按需条目提供，不增加常驻提示、天气清单或额外输出字段；过滤天气/季节排列噪点，仅保留干净别名。
+    var 可给AI地点别名 = function (v) {
+      var s = 文(v);
+      if (!s || s.length > 10) return false;
+      if (/[·\-_（）()\[\]]/.test(s)) return false;
+      if (/(?:晴天|雨天|雪天|下雨|下雪|白天|黄昏|夜晚|春季|夏季|秋季|冬季|人多|无人|开场|标题画面)/.test(s)) return false;
+      return true;
+    };
+    var 地点词 = 数组(本卡地点).map(function (p) {
+      var 别名 = p.精确 ? [] : 数组(p.别名).filter(function (a) { return a !== p.名 && 可给AI地点别名(a); }).slice(0, 2);
+      return [p.名].concat(别名).filter(Boolean).join('/');
+    }).filter(Boolean).join('、');
     var 地点表 = 地点词 ? '登记地点：<%= ' + JSON.stringify(地点词) + ' %>。' : '';
     return 地点表 + 现场 + '<% if (现场.地点) { %>本场地点：<%= 现场.地点 %>。<% } if (现场.场景CG) { %>当前场景 CG：<%= 现场.场景CG %>。<% } %>' + 尾;
   }

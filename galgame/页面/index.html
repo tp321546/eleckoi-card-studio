@@ -82,7 +82,7 @@
   #dlgmore { color: #8b8ba3; font-size: calc(12px * var(--界面缩放, 1)); margin: -2px 0 6px; }
   #dlgmore b { color: var(--gold2); font-weight: 600; }
   #veil { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0) 45%, rgba(6,7,10,.86)); }
-  #hud { position: absolute; z-index: 5; top: 10px; right: 10px; width: 210px; padding: calc(9px * var(--界面缩放, 1)) calc(11px * var(--界面缩放, 1)); border: 1px solid var(--line);
+  #hud { position: absolute; z-index: 5; top: 10px; right: 10px; width: 228px; padding: calc(9px * var(--界面缩放, 1)) calc(11px * var(--界面缩放, 1)); border: 1px solid var(--line);
     border-radius: 12px; background: linear-gradient(180deg, rgba(255,255,255,.05), rgba(0,0,0,.2)); font-size: calc(12.5px * var(--界面缩放, 1)); }
   #hud h4 { margin: 0 0 6px; font-size: calc(12px * var(--界面缩放, 1)); color: var(--dim); font-weight: 600; }
   .hrow { display: flex; align-items: center; gap: 8px; padding: 2px 0; }
@@ -90,6 +90,13 @@
   .bar { flex: 1; min-width: 28px; height: 8px; border-radius: 4px; background: rgba(255,255,255,.09); overflow: hidden; }
   .bar > i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold), var(--gold2)); }
   .hrow .v { margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; flex-shrink: 0; }
+  .hrow.hrow-bar { display: grid; grid-template-columns: var(--hud-kw, 4.5em) minmax(36px, 1fr) var(--hud-vw, 4.4em); align-items: center; column-gap: 8px; }
+  .hrow.hrow-bar .k { min-width: 0; max-width: none; width: 100%; }
+  .hrow.hrow-bar .bar { width: 100%; min-width: 0; }
+  .hrow.hrow-bar .v { margin-left: 0; width: 100%; display: inline-flex; align-items: baseline; justify-content: flex-end; }
+  .hrow.hrow-bar .vn { display: inline-block; min-width: var(--hud-nw, 1.35em); text-align: right; font-variant-numeric: tabular-nums; }
+  .hrow.hrow-bar .vs { font-style: normal; opacity: .72; padding: 0 .22em; }
+  .hrow.hrow-bar .vt { display: inline-block; min-width: var(--hud-tw, 2.05em); text-align: left; }
   /* 详细人设摘要（只读）：数据来自 assets/制作.json，前端不存、不回写 */
   .hud-persona { display: flex; gap: 8px; padding: 3px 0 1px; font-size: calc(11px * var(--界面缩放, 1)); line-height: 1.55; color: #b9a8d8; }
   .hud-persona .k { flex: 0 0 3.2em; color: #8f7fb8; }
@@ -942,7 +949,8 @@
   /* 手机（竖屏）：立绘矮一点、字小一点、HUD 缩窄 —— 比例都不动，所以不会变形 */
   @media (max-width: 620px) {
     #root { --立绘高: 46%; --对话字: 14px; }
-    #hud { width: 150px; font-size: 11.5px; }
+    #hud { width: min(50vw, 186px); font-size: 11.5px; }
+    .hrow.hrow-bar { column-gap: 5px; grid-template-columns: min(var(--hud-kw, 4.5em), 4.2em) minmax(24px, 1fr) var(--hud-vw, 4.2em); }
     #dlg { padding: 12px 14px 14px; } #choices button { padding: 9px 12px; }
     #bar { gap: 10px; font-size: 12px; flex-wrap: wrap; row-gap: 4px; }
     #titlebox .tgame { font-size: 22px; }
@@ -1096,7 +1104,7 @@
       padding-right: max(8px, env(safe-area-inset-right));
       padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px)); }
     #dlg { width: 100%; margin: 0; border-radius: 14px 14px 0 0; }
-    #hud { width: min(44vw, 168px); }
+    #hud { width: min(50vw, 186px); }
     #tmenu { width: min(320px, 100%); }
   }
   /* 横屏保持现有比例：只补安全区，不改立绘/对话尺寸 */
@@ -5420,22 +5428,51 @@
     if (r.隐藏条件 && 评估关系隐藏条件(r.隐藏条件, 变量)) return true;
     return false;
   }
+  function 测字em(文) {
+    var s = String(文 || ""), n = 0;
+    for (var i = 0; i < s.length; i++) n += s.charCodeAt(i) > 127 ? 1 : 0.62;
+    return n;
+  }
   function 画HUD() {
-    var h = $("hud"), 行 = [];
+    var h = $("hud"), 行 = [], 关系项 = [];
     var 头 = 普通模式 ? 普通状态HTML() : "";
     var 关系 = (图 && 图.关系) || [];
+    var 最大名宽 = 0, 最大数宽 = 0, 最大档宽 = 0;
     for (var i = 0; i < 关系.length; i++) {
       var r = 关系[i];
       if (关系应隐藏(r)) continue;
       var v = Number(变量[r.变量]);
       if (!isFinite(v)) v = 0;
       var 档 = E.取档位(v, r.档) || { 名: "" };
-      行.push('<div class="hrow"><span class="k">' + r.人物 + '</span><span class="bar"><i style="width:' + Math.max(0, Math.min(100, v)) + '%"></i></span><span class="v">' + v + " · " + 档.名 + "</span></div>");
+      var 档名 = String(档.名 || "");
+      关系项.push({ 名: r.人物, 值: v, 档: 档名 });
+      最大名宽 = Math.max(最大名宽, 测字em(r.人物));
+      最大数宽 = Math.max(最大数宽, 测字em(String(v)));
+      最大档宽 = Math.max(最大档宽, 测字em(档名));
+    }
+    var 有气血 = 变量["气血"] !== undefined;
+    if (有气血) {
+      最大名宽 = Math.max(最大名宽, 2);
+      最大数宽 = Math.max(最大数宽, 测字em(String(变量["气血"])));
+    }
+    if (关系项.length || 有气血) {
+      var 名宽 = Math.min(5.5, Math.max(2.2, Math.ceil((最大名宽 + 0.15) * 20) / 20));
+      var 数宽 = Math.min(2.6, Math.max(1.25, Math.ceil((最大数宽 + 0.08) * 20) / 20));
+      var 档宽 = 最大档宽 > 0 ? Math.min(4.2, Math.max(2.0, Math.ceil((最大档宽 + 0.08) * 20) / 20)) : 0;
+      var 值宽 = 档宽 > 0 ? Number((数宽 + 0.72 + 档宽).toFixed(2)) : Number(数宽.toFixed(2));
+      h.style.setProperty("--hud-kw", 名宽.toFixed(2) + "em");
+      h.style.setProperty("--hud-nw", 数宽.toFixed(2) + "em");
+      h.style.setProperty("--hud-tw", 档宽.toFixed(2) + "em");
+      h.style.setProperty("--hud-vw", 值宽.toFixed(2) + "em");
+    }
+    for (var ri = 0; ri < 关系项.length; ri++) {
+      var it = 关系项[ri];
+      行.push('<div class="hrow hrow-bar"><span class="k">' + 逃(it.名) + '</span><span class="bar"><i style="width:' + Math.max(0, Math.min(100, it.值)) + '%"></i></span><span class="v"><span class="vn">' + it.值 + '</span>' + (it.档 ? '<i class="vs">·</i><span class="vt">' + 逃(it.档) + '</span>' : '') + "</span></div>");
     }
     var 固定 = ["气血", "心情", "所在地"];
     for (var j = 0; j < 固定.length; j++) {
       var k = 固定[j]; if (变量[k] === undefined) continue;
-      if (k === "气血") 行.push('<div class="hrow"><span class="k">气血</span><span class="bar"><i style="width:' + Math.max(0, Math.min(100, Number(变量[k]) || 0)) + '%"></i></span><span class="v">' + 变量[k] + "</span></div>");
+      if (k === "气血") 行.push('<div class="hrow hrow-bar"><span class="k">气血</span><span class="bar"><i style="width:' + Math.max(0, Math.min(100, Number(变量[k]) || 0)) + '%"></i></span><span class="v"><span class="vn">' + 逃(String(变量[k])) + "</span></span></div>");
       else 行.push('<div class="hrow"><span class="k">' + k + '</span><span class="v">' + String(变量[k]) + "</span></div>");
     }
     /* 普通卡：状态区列出**卡里自己的变量**（实测 G4）。
