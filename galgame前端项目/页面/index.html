@@ -15206,6 +15206,8 @@ function 挂Galgame() {
   var tts在途 = new Map();
   var tts原生音频元 = null, tts音频元 = null, tts当前音频元 = null, ttsCtx = null, ttsLowShelf = null, ttsHighShelf = null, ttsGain = null;
   var tts当前BlobUrl = "", tts发声中 = false, tts合成中 = false, tts播放序号 = 0, tts最近重播项 = null;
+  var tts原生音频元已解锁 = false, tts待手势重播 = null, tts最近错误 = "";
+  var tts静音解锁WAV = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
   var tts当前Live控制器 = null, tts预载代次 = 0, tts预载运行中 = false, tts屏代次 = 1, tts本轮已流式预热 = new Set(), tts流式待预热队 = [], tts流式预热运行中 = false, tts流式预热代次 = 0;
   var tts检测推荐并行 = 3, tts显存已探 = false, tts批量接口不支持 = false, tts流式批量不支持 = false, tts云端限流降级 = {}, tts火山记忆档位 = {};
   var tts面板已绑 = false;
@@ -16283,6 +16285,133 @@ function 挂Galgame() {
     }
     return { chunks: chunks, errMsg: errMsg, errCode: errCode };
   }
+  async function 读取豆包30响应(resp) {
+    if (!resp || !resp.body || typeof resp.body.getReader !== "function") {
+      var fallbackTxt = resp ? (await resp.text().catch(function () { return ""; })) : "";
+      return 解析豆包30JSONL(fallbackTxt);
+    }
+    var reader = resp.body.getReader();
+    var dec = new TextDecoder("utf-8");
+    var carry = "", chunks = [], errMsg = "", errCode = "", stopNow = false;
+    function absorbLine(rawLn) {
+      var ln = String(rawLn || "").trim();
+      if (!ln) return;
+      if (ln.indexOf("data:") === 0) ln = ln.slice(5).trim();
+      if (!ln || ln === "[DONE]") return;
+      try {
+        var obj = JSON.parse(ln);
+        if (!obj || typeof obj !== "object") return;
+        if (obj.event === "audio" && obj.audio) {
+          chunks.push(base64转字节(obj.audio));
+        } else if (obj.event === "error") {
+          var er = obj.error && typeof obj.error === "object" ? obj.error : obj;
+          errCode = er.code || er.type || obj.code || "";
+          errMsg = er.message || obj.message || "火山豆包 3.0 合成失败";
+          stopNow = true;
+        } else if (obj.event === "final") {
+          stopNow = true;
+        }
+      } catch (eJ) {}
+    }
+    try {
+      while (!stopNow) {
+        var step = await reader.read();
+        if (step.value) {
+          carry += dec.decode(step.value, { stream: !step.done });
+          var parts = carry.split(/\r?\n/);
+          carry = parts.pop() || "";
+          for (var i = 0; i < parts.length; i++) {
+            absorbLine(parts[i]);
+            if (stopNow) break;
+          }
+        }
+        if (step.done || stopNow) {
+          if (stopNow) { try { reader.cancel().catch(function () {}); } catch (eC) {} }
+          break;
+        }
+      }
+      carry += dec.decode();
+      if (carry) absorbLine(carry);
+    } finally {
+      try { reader.releaseLock(); } catch (eRel) {}
+    }
+    return { chunks: chunks, errMsg: errMsg, errCode: errCode };
+  }
+  function 等待音频播完(音, url, signal, 播始回调) {
+    return new Promise(function (resolve, reject) {
+      if (!音 || (signal && signal.aborted)) { resolve(); return; }
+      var settled = false, timer = null, stallCount = 0, nearEndCount = 0, lastTime = -1;
+      function cleanup() {
+        if (timer) { clearInterval(timer); timer = null; }
+        音.onended = null;
+        音.onerror = null;
+        if (signal) { try { signal.removeEventListener("abort", onAbort); } catch (eR) {} }
+      }
+      function finishOk() {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        resolve();
+      }
+      function finishErr(err) {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(err);
+      }
+      function onAbort() {
+        try { 音.pause(); } catch (eP) {}
+        finishOk();
+      }
+      if (signal) signal.addEventListener("abort", onAbort, { once: true });
+      try { 音.pause(); } catch (ePause) {}
+      音.src = url;
+      try { if (typeof 音.load === "function") 音.load(); } catch (eLoad) {}
+      音.onended = finishOk;
+      音.onerror = function () { finishErr(new Error("音频解码或播放失败")); };
+      var startAt = Date.now();
+      function armWatchdog() {
+        if (settled || timer) return;
+        var dur = Number(音.duration);
+        var rate = Math.max(0.5, Number(音.playbackRate) || 1);
+        var maxMs = (Number.isFinite(dur) && dur > 0) ? Math.max(8000, Math.ceil((dur / rate) * 1000) + 3500) : 45000;
+        timer = setInterval(function () {
+          if (settled) { cleanup(); return; }
+          if (signal && signal.aborted) { finishOk(); return; }
+          if (音.ended) { finishOk(); return; }
+          var ct = Number(音.currentTime) || 0;
+          var dNow = Number(音.duration);
+          if (音.paused && ct > 0) { finishOk(); return; }
+          if (Number.isFinite(dNow) && dNow > 0 && ct >= dNow - 0.06) {
+            if (++nearEndCount >= 1) { finishOk(); return; }
+          } else {
+            nearEndCount = 0;
+          }
+          if (ct > 0 && Math.abs(ct - lastTime) < 0.005) {
+            if (++stallCount >= 4) { finishOk(); return; }
+          } else {
+            stallCount = 0;
+          }
+          lastTime = ct;
+          if (Date.now() - startAt >= maxMs) { finishOk(); }
+        }, 350);
+      }
+      var p;
+      try { p = 音.play(); } catch (ePlay) { finishErr(ePlay); return; }
+      if (p && typeof p.then === "function") {
+        p.then(function () {
+          if (settled) return;
+          tts原生音频元已解锁 = true;
+          if (typeof 播始回调 === "function") { try { 播始回调(); } catch (eCb) {} }
+          armWatchdog();
+        }, finishErr);
+      } else {
+        tts原生音频元已解锁 = true;
+        if (typeof 播始回调 === "function") { try { 播始回调(); } catch (eCb2) {} }
+        armWatchdog();
+      }
+    });
+  }
   var tts直连译缓存 = new Map();
   var ttsGoogle译熔断至 = 0;
   async function 直连轻译台词(台词, 目标语, signal) {
@@ -16611,9 +16740,11 @@ function 挂Galgame() {
             buf = base64转字节(vcj.data).buffer;
           }
         } else if (useSeed30) {
-          var v30Voice = /^(?:multi_|S_)|_v3_/i.test(vExtra)
-            ? vExtra
-            : 解析直连音色("volcengine_v3", bind.voiceId, bind.gender);
+          var v30Voice = 选项._v30FallbackTried
+            ? String(选项._v30FallbackTried)
+            : (/^(?:multi_|S_)|_v3_/i.test(vExtra)
+              ? vExtra
+              : 解析直连音色("volcengine_v3", bind.voiceId, bind.gender));
           var v30Base = (!基 || /openspeech\.bytedance\.com/i.test(基))
             ? 平台默认地址表.volcengine
             : 基.replace(/\/+$/, "");
@@ -16644,29 +16775,48 @@ function 挂Galgame() {
               voice_settings: { speed: v30Spd, volume: 1.0, pitch: 0, instructions: v30Inst }
             })
           });
-          var v30Txt = await v30Resp.text().catch(function () { return ""; });
-          var v30Parsed = 解析豆包30JSONL(v30Txt);
-          var v30RateLimited = v30Resp.status === 429 || String(v30Parsed.errCode || "") === "rate_limit_exceeded";
+          var v30Parsed = await 读取豆包30响应(v30Resp);
+          var v30ErrMix = String(v30Parsed.errCode || "") + " " + String(v30Parsed.errMsg || "");
+          var v30RateLimited = v30Resp.status === 429 || /rate_limit_exceeded|concurrent_limit_exceeded|too.?many|concurrency/i.test(v30ErrMix);
+          var v30VoiceDenied = (v30Resp.status === 400 || v30Resp.status === 403 || v30Resp.status === 404) && /voice_access_denied|voice_not_found|invalid_voice_id/i.test(v30ErrMix);
+          var v30RetryCnt = Number(选项._retried429 || 0);
           if (!v30Resp.ok || (v30Parsed.errMsg && !v30Parsed.chunks.length)) {
-            if (v30RateLimited && !选项._retried429 && !ac.signal.aborted) {
+            if (v30VoiceDenied && !选项._v30FallbackTried && !ac.signal.aborted) {
+              var v30Fb = bind.gender === "男"
+                ? "multi_male_fanjuanqingnian_v3_uranus_bigtts"
+                : (v30Voice === "multi_female_shuangkuaisisi_v3_uranus_bigtts"
+                  ? "multi_female_vv_v3_uranus_bigtts"
+                  : "multi_female_shuangkuaisisi_v3_uranus_bigtts");
+              if (v30Fb !== v30Voice) {
+                tts在途.delete(键);
+                return 请求语音字节(名, 净, mood, { priority: 优先级, signal: 选项.signal, 已清洗: true, 严格报错: 选项.严格报错, _retried429: v30RetryCnt, _v30FallbackTried: v30Fb });
+              }
+            }
+            if (v30RateLimited && v30RetryCnt < 2 && !ac.signal.aborted) {
               tts云端限流降级.volcengine = 1;
               同步并行档位UI();
+              var v30Delay = 880 * (v30RetryCnt + 1) + Math.floor(Math.random() * 420);
               var v30Wait = await new Promise(function (res) {
-                var tv30 = setTimeout(function () { res(true); }, 820);
+                var tv30 = setTimeout(function () { res(true); }, v30Delay);
                 ac.signal.addEventListener("abort", function () { clearTimeout(tv30); res(false); }, { once: true });
               });
               if (!v30Wait || ac.signal.aborted) return null;
               tts在途.delete(键);
-              return 请求语音字节(名, 净, mood, { priority: 优先级, signal: 选项.signal, 已清洗: true, 严格报错: 选项.严格报错, _retried429: true });
+              return 请求语音字节(名, 净, mood, { priority: 优先级, signal: 选项.signal, 已清洗: true, 严格报错: 选项.严格报错, _retried429: v30RetryCnt + 1, _v30FallbackTried: 选项._v30FallbackTried });
             }
-            if (优先级 === "prefetch" || !选项.严格报错) return null;
-            var v30ErrText = String(v30Parsed.errMsg || v30Txt || ("HTTP " + v30Resp.status));
-            if (v30Resp.status === 401 || /Invalid X-Api-Key|unauthorized/i.test(v30ErrText)) {
+            var v30ErrText = String(v30Parsed.errMsg || ("HTTP " + v30Resp.status));
+            if (v30Resp.status === 401 || /Invalid X-Api-Key|invalid_api_key|unauthorized/i.test(v30ErrText)) {
               v30ErrText += "（提示：豆包 3.0 需填写控制台「API Key 管理」生成的单个 API Key）";
             }
+            if (优先级 !== "prefetch") tts最近错误 = 名 + "（" + v30Voice + "）：" + v30ErrText.slice(0, 140);
+            if (优先级 === "prefetch" || !选项.严格报错) return null;
             throw new Error(v30ErrText.slice(0, 200));
           }
-          if (!v30Parsed.chunks.length) throw new Error("火山豆包 3.0 未返回音频分片");
+          if (!v30Parsed.chunks.length) {
+            if (优先级 !== "prefetch") tts最近错误 = 名 + "（" + v30Voice + "）：火山豆包 3.0 未返回音频分片";
+            throw new Error("火山豆包 3.0 未返回音频分片");
+          }
+          tts最近错误 = "";
           buf = 拼接字节数组(v30Parsed.chunks).buffer;
           mime = "audio/mpeg";
           r = { ok: true, status: 200, headers: null };
@@ -16897,6 +17047,9 @@ function 挂Galgame() {
       }
       return 存入语音缓存(键, buf, mime);
     })().catch(function (err) {
+      if (优先级 !== "prefetch" && !ac.signal.aborted && !是非致命异步取消(err) && !tts最近错误) {
+        tts最近错误 = 名 + "：" + 美化TTS错误(err);
+      }
       if (优先级 === "prefetch" || !选项.严格报错 || ac.signal.aborted || 是非致命异步取消(err)) return null;
       throw err;
     }).finally(function () {
@@ -17174,9 +17327,10 @@ function 挂Galgame() {
     tts预载运行中 = true;
     var 工们 = [];
     for (var w = 0; w < 路数; w++) {
-      工们.push((async function () {
+      工们.push((async function (workerIdx) {
         while (云游标 < 待载.length) {
           if (本代 !== tts预载代次 || !语音配置.enabled || Number(设置.音量语音) <= 0) return;
+          if (workerIdx > 0 && tts云端限流降级[语音配置.provider || ""]) return;
           var 项 = 待载[云游标++];
           if (!项 || tts缓存.has(项.键)) continue;
           try {
@@ -17186,7 +17340,7 @@ function 挂Galgame() {
             if (本代 !== tts预载代次) return;
           }
         }
-      })());
+      })(w));
     }
     Promise.allSettled(工们).then(function () { if (本代 === tts预载代次) tts预载运行中 = false; });
   }
@@ -17411,9 +17565,10 @@ function 挂Galgame() {
       var 路数 = Math.max(1, Math.min(3, 解析有效并行数()));
       var 工们 = [];
       for (var w = 0; w < 路数; w++) {
-        工们.push((async function () {
+        工们.push((async function (workerIdx) {
           while (tts流式待预热队.length > 0) {
             if (本流代 !== tts流式预热代次 || !语音配置.enabled || Number(设置.音量语音) <= 0) return;
+            if (workerIdx > 0 && tts云端限流降级[语音配置.provider || ""]) return;
             var 项 = tts流式待预热队.shift();
             if (!项 || tts缓存.has(项.键) || tts在途.has(项.键)) continue;
             try {
@@ -17422,7 +17577,7 @@ function 挂Galgame() {
               if (本流代 !== tts流式预热代次) return;
             }
           }
-        })());
+        })(w));
       }
       Promise.allSettled(工们).then(function () {
         if (本流代 === tts流式预热代次) {
@@ -17509,7 +17664,7 @@ function 挂Galgame() {
     if (新增 || (tts流式待预热队.length > 0 && !tts流式预热运行中)) 启动流式语音预热泵();
   }
 
-  async function 播放设备原生语音(名, 句们, mood, bind, 静默失败, 播后续载) {
+  async function 播放设备原生语音(名, 句们, mood, bind, 静默失败, 播后续载, 播始回调) {
     var synth = (typeof window !== "undefined" && window.speechSynthesis) ? window.speechSynthesis : null;
     if (!synth || typeof SpeechSynthesisUtterance === "undefined") {
       throw new Error("当前浏览器或宿主 WebView 不支持设备原生语音 (Web Speech API)");
@@ -17566,6 +17721,7 @@ function 挂Galgame() {
           }, { once: true });
           try { synth.cancel(); } catch (ePreC) {}
           synth.speak(utter);
+          if (i === 0 && typeof 播始回调 === "function") { try { 播始回调(); } catch (eCbN) {} }
         });
       }
       if (本次号 !== tts播放序号) return;
@@ -17591,7 +17747,7 @@ function 挂Galgame() {
     }
   }
 
-  async function 播放合成语音(名, 文, mood, 静默失败, 播后续载) {
+  async function 播放合成语音(名, 文, mood, 静默失败, 播后续载, 播始回调) {
     var 本次号 = 0;
     var liveAC = null;
     try {
@@ -17603,7 +17759,7 @@ function 挂Galgame() {
       }
       var bind = 确保人物声线绑定(名);
       if (语音配置.provider === "webspeech") {
-        await 播放设备原生语音(名, 句们, mood, bind, 静默失败, 播后续载);
+        await 播放设备原生语音(名, 句们, mood, bind, 静默失败, 播后续载, 播始回调);
         return;
       }
       var 首键 = 计算语音缓存键(名, 句们[0], mood);
@@ -17633,24 +17789,36 @@ function 挂Galgame() {
         if (tts合成中 && !tts发声中) 更新语音按钮态("loading");
         var 包 = null;
         try {
-          包 = await 请求语音字节(名, 当前句, mood, { priority: "live", signal: liveAC.signal, 已清洗: true, 严格报错: 严格 });
+          包 = await 请求语音字节(名, 当前句, mood, { priority: "live", signal: liveAC.signal, 已清洗: true, 严格报错: true });
         } catch (eFirst) {
           if (本次号 === tts播放序号 && !liveAC.signal.aborted && !是非致命异步取消(eFirst)) {
+            if (!tts最近错误) tts最近错误 = 名 + "：" + 美化TTS错误(eFirst);
             if (严格) throw eFirst;
           } else return;
         }
         if (!包 && 本次号 === tts播放序号 && !liveAC.signal.aborted) {
-          包 = await 请求语音字节(名, 当前句, mood, { priority: "live", signal: liveAC.signal, 已清洗: true, 严格报错: 严格 });
+          try {
+            包 = await 请求语音字节(名, 当前句, mood, { priority: "live", signal: liveAC.signal, 已清洗: true, 严格报错: 严格 });
+          } catch (eSecond) {
+            if (本次号 === tts播放序号 && !liveAC.signal.aborted && !是非致命异步取消(eSecond)) {
+              if (!tts最近错误) tts最近错误 = 名 + "：" + 美化TTS错误(eSecond);
+              if (严格) throw eSecond;
+            } else return;
+          }
         }
         if (!包 || 本次号 !== tts播放序号 || liveAC.signal.aborted) {
           if (本次号 === tts播放序号) {
             tts合成中 = false;
+            var vbMiss = $("dlgvoice");
+            if (vbMiss && tts最近错误) vbMiss.title = "语音合成失败（点击可重试）：" + tts最近错误;
             更新语音按钮态("idle");
             if (!打字.进行中) 排自动();
           }
           return;
         }
         tts合成中 = false;
+        tts最近错误 = "";
+        tts待手势重播 = null;
 
         /* 当前句开始播放：若刚才命中缓存且后台锅已在跑，保持原锅继续；否则立即从下一句启动整屏 Batch 预载 */
         if (idx + 1 < 句们.length) {
@@ -17667,17 +17835,11 @@ function 挂Galgame() {
         tts当前音频元 = 音;
         应用实时声线滤波(bind, 音);
         tts当前BlobUrl = URL.createObjectURL(new Blob([包.buf], { type: 包.mime }));
-        音.src = tts当前BlobUrl;
         tts发声中 = true;
         更新语音按钮态("speaking");
         调整页面场景音量();
 
-        await new Promise(function (resolve, reject) {
-          音.onended = function () { resolve(); };
-          音.onerror = function () { reject(new Error("音频解码或播放失败")); };
-          var p = 音.play();
-          if (p && p.catch) p.catch(reject);
-        });
+        await 等待音频播完(音, tts当前BlobUrl, liveAC.signal, idx === 0 ? 播始回调 : null);
       }
       if (本次号 !== tts播放序号) return;
       tts发声中 = false;
@@ -17693,6 +17855,16 @@ function 挂Galgame() {
       if (本次号 !== tts播放序号) return;
       tts发声中 = false;
       tts合成中 = false;
+      var msgErr = String((err && err.message) || err || "");
+      var 是自动播被拦 = (err && err.name === "NotAllowedError") || /NotAllowedError|didn't interact|gesture|interaction|自动播放|交互/i.test(msgErr);
+      if (是自动播被拦) {
+        tts待手势重播 = { who: 名, text: 文, mood: mood };
+        tts最近错误 = "移动端限制自动发声，请轻点屏幕或对话右上角 🔊 按钮唤醒语音";
+        if ($("dlgvoice")) $("dlgvoice").title = tts最近错误;
+      } else if (!是非致命异步取消(err) && !tts最近错误) {
+        tts最近错误 = 名 + "：" + 美化TTS错误(err);
+        if ($("dlgvoice")) $("dlgvoice").title = "语音播放失败（点击可重试）：" + tts最近错误;
+      }
       更新语音按钮态("idle");
       调整页面场景音量();
       if (!打字.进行中) 排自动();
@@ -17783,7 +17955,7 @@ function 挂Galgame() {
     播放合成语音(目标.who, 目标.text, 目标.mood, true, function (命中缓存) {
       调度整屏语音预载(当前行队, Number(下标) + 1, !!命中缓存);
     }).catch(function () {});
-    if (!是本地语音引擎()) {
+    if (!是本地语音引擎() && ["volcengine", "minimax", "elevenlabs"].indexOf(语音配置.provider) < 0) {
       调度整屏语音预载(当前行队, Number(下标) + 1, true);
     }
   }
@@ -18063,9 +18235,19 @@ function 挂Galgame() {
     if ($("ttsmodal")) $("ttsmodal").className = "";
   }
   function 关闭TTS弹窗() {
+    if ($("f-tts-url")) 语音配置.baseUrl = $("f-tts-url").value.trim() || 语音配置.baseUrl;
+    if ($("f-tts-key")) {
+      var kw = $("f-tts-key").value.trim();
+      if (kw !== 语音配置.apiKey) 语音配置.apiKey = kw;
+    }
+    if ($("f-tts-extra")) 语音配置.extraParam = $("f-tts-extra").value.trim();
+    保存TTS设置();
     if ($("ttsmodal")) $("ttsmodal").className = "hide";
     if ($("f-tts-panel") && $("f-tts-box") && $("f-tts-panel").parentNode !== $("f-tts-box")) {
       $("f-tts-box").appendChild($("f-tts-panel"));
+    }
+    if (语音配置.enabled && tts最近重播项 && !tts发声中 && !tts合成中) {
+      更新语音按钮态("idle");
     }
   }
   function 初始化语音配置面板(进弹窗) {
@@ -18088,6 +18270,9 @@ function 挂Galgame() {
       $("f-tts-narrator-voice").value = 语音配置.narratorVoice || "protag_male";
       $("f-tts-narrator-voice").disabled = !语音配置.speakNarrator;
     }
+    if ($("f-tts-status") && tts最近错误 && !$("f-tts-status").textContent.trim()) {
+      $("f-tts-status").textContent = "⚠ 最近一次局内配音失败：" + tts最近错误;
+    }
     void 自动探测本机显存档位();
     同步并行档位UI();
     一键自动配音色(false);
@@ -18096,16 +18281,39 @@ function 挂Galgame() {
 
     if (tts面板已绑) return;
     tts面板已绑 = true;
-    /* 移动端/WebView 首次点击或按键时若配音已开，预热原生音频元与已创建的 AudioContext */
+    /* 移动端/WebView 首次点击或按键时用静音 WAV 实际 play 一次解锁原生音频元，并补播因手势限制挂起的台词 */
     var 被动唤醒TTS = function () {
-      if (语音配置.enabled) {
-        try {
-          确保原生TTS音频元(false);
-          if (ttsCtx && ttsCtx.state === "suspended") ttsCtx.resume().catch(function () {});
-        } catch (eU) {}
-      }
+      try {
+        if (ttsCtx && ttsCtx.state === "suspended") ttsCtx.resume().catch(function () {});
+        if (!语音配置.enabled) return;
+        var a0 = 确保原生TTS音频元(false);
+        if (!tts原生音频元已解锁 && !tts发声中 && !tts合成中 && a0) {
+          tts原生音频元已解锁 = true;
+          try {
+            a0.muted = true;
+            a0.src = tts静音解锁WAV;
+            var pr0 = a0.play();
+            if (pr0 && typeof pr0.then === "function") {
+              pr0.then(function () {
+                try { if (!tts发声中) { a0.pause(); a0.currentTime = 0; } a0.muted = false; } catch (eM0) {}
+              }, function () {
+                try { a0.muted = false; } catch (eM1) {}
+                tts原生音频元已解锁 = false;
+              });
+            } else {
+              a0.muted = false;
+            }
+          } catch (eU0) { try { a0.muted = false; } catch (eM2) {} }
+        }
+        if (tts待手势重播 && !tts发声中 && !tts合成中) {
+          var pend = tts待手势重播;
+          tts待手势重播 = null;
+          播放合成语音(pend.who, pend.text, pend.mood, true).catch(function () {});
+        }
+      } catch (eU) {}
     };
     document.addEventListener("pointerdown", 被动唤醒TTS, { capture: true, passive: true });
+    document.addEventListener("touchstart", 被动唤醒TTS, { capture: true, passive: true });
     document.addEventListener("keydown", 被动唤醒TTS, { capture: true, passive: true });
     var vb = $("dlgvoice");
     if (vb) {
@@ -18116,12 +18324,16 @@ function 挂Galgame() {
         ev.stopPropagation();
         ev.preventDefault();
         上次触摸 = Date.now();
-        if (tts最近重播项) 播放合成语音(tts最近重播项.who, tts最近重播项.text, tts最近重播项.mood, true).catch(function () {});
+        if (tts最近重播项) 播放合成语音(tts最近重播项.who, tts最近重播项.text, tts最近重播项.mood, false).catch(function (eR0) {
+          提示("语音播放失败：" + 美化TTS错误(eR0), "通知");
+        });
       });
       vb.addEventListener("click", function (ev) {
         ev.stopPropagation();
         if (Date.now() - 上次触摸 < 500) return;
-        if (tts最近重播项) 播放合成语音(tts最近重播项.who, tts最近重播项.text, tts最近重播项.mood, true).catch(function () {});
+        if (tts最近重播项) 播放合成语音(tts最近重播项.who, tts最近重播项.text, tts最近重播项.mood, false).catch(function (eR1) {
+          提示("语音播放失败：" + 美化TTS错误(eR1), "通知");
+        });
       });
     }
     if ($("set-tts-open")) {
@@ -18351,11 +18563,18 @@ function 挂Galgame() {
               }
             } catch (eH) {}
           }
-          await 播放合成语音(首角.name, "你好，角色语音连接测试成功，祝你旅途愉快。", "微笑", false);
-          语音配置.enabled = true;
-          if ($("f-tts-enable")) $("f-tts-enable").checked = true;
-          保存TTS设置();
-          if (状) 状.textContent = "✓ 语音合成发声正常，已自动开启角色配音！" + 旧服提醒;
+          var 测试已标通 = false;
+          var 标通 = function () {
+            if (测试已标通) return;
+            测试已标通 = true;
+            语音配置.enabled = true;
+            if ($("f-tts-enable")) $("f-tts-enable").checked = true;
+            tts最近错误 = "";
+            保存TTS设置();
+            if (状) 状.textContent = "✓ 语音合成发声正常，已自动开启角色配音！" + 旧服提醒;
+          };
+          await 播放合成语音(首角.name, "你好，角色语音连接测试成功，祝你旅途愉快。", "微笑", false, null, 标通);
+          标通();
         } catch (e) {
           if (状) 状.textContent = "✗ 连接失败：" + 美化TTS错误(e);
         }

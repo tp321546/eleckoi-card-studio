@@ -1992,4 +1992,94 @@ check('Test 50: 火山豆包 Seed-TTS 3.0 跨域直连与 JSONL 解码回归', (
   assert.equal(parsedErr.errMsg, 'Invalid X-Api-Key');
 });
 
+await checkAsync('Test 51: 豆包3.0测试连接即时生效、音频onended防挂起看门狗、流式final即停与防并发踩踏回归', async () => {
+  const html = fs.readFileSync(path.join(ROOT, 'galgame前端项目', '页面', 'index.html'), 'utf8');
+  const gw = fs.readFileSync(path.join(ROOT, 'lib-tts-gateway.mjs'), 'utf8');
+
+  assert.ok(html.includes('await 播放合成语音(首角.name, "你好，角色语音连接测试成功，祝你旅途愉快。", "微笑", false, null, 标通);'), 'Test button enables voice immediately on playback start via 播始回调');
+  assert.ok(html.includes('["volcengine", "minimax", "elevenlabs"].indexOf(语音配置.provider) < 0'), 'Triggers prefetch only after live response on strict-rate cloud providers');
+  assert.ok(html.includes('concurrent_limit_exceeded') && html.includes('voice_access_denied'), 'Frontend handles Seed-TTS 3.0 concurrency limits and voice access fallback');
+  assert.ok(html.includes('tts静音解锁WAV') && html.includes('tts最近错误'), 'Includes silent WAV gesture unlock and in-game diagnostic error');
+  assert.ok(gw.includes('concurrent_limit_exceeded') && gw.includes('voice_access_denied'), 'Gateway synced with Seed-TTS 3.0 concurrency retry and voice fallback');
+
+  const mStart = html.indexOf('  function base64转字节(b64)');
+  const mEnd = html.indexOf('  var tts直连译缓存 = new Map();');
+  assert.ok(mStart > 0 && mEnd > mStart, 'Binary & Seed-TTS 3.0 playback helpers block found');
+  const helperCode = html.slice(mStart, mEnd);
+  const ctx = {
+    Uint8Array, Uint16Array, DataView, ArrayBuffer, TextEncoder, TextDecoder,
+    atob: (s) => Buffer.from(s, 'base64').toString('binary'),
+    encodeURIComponent, unescape, setInterval, clearInterval,
+    tts原生音频元已解锁: false,
+  };
+  vm.runInNewContext(helperCode, ctx);
+
+  // 1. 读取豆包30响应 stops immediately upon event === 'final' without waiting for hanging tail
+  let cancelled = false, reads = 0;
+  const enc = new TextEncoder();
+  const s1 = enc.encode(JSON.stringify({ event: 'ready', session_id: 's1' }) + '\n');
+  const s2 = enc.encode(JSON.stringify({ event: 'audio', audio: Buffer.from('HI').toString('base64') }) + '\n');
+  const s3 = enc.encode(JSON.stringify({ event: 'audio', audio: Buffer.from('JK!').toString('base64') }) + '\n' + JSON.stringify({ event: 'final', is_final: true }) + '\n');
+  const mockResp = {
+    body: {
+      getReader() {
+        return {
+          async read() {
+            reads++;
+            if (reads === 1) return { done: false, value: s1 };
+            if (reads === 2) return { done: false, value: s2 };
+            if (reads === 3) return { done: false, value: s3 };
+            throw new Error('Should have stopped reading right after final!');
+          },
+          async cancel() { cancelled = true; },
+          releaseLock() {},
+        };
+      },
+    },
+  };
+  const streamOut = await ctx.读取豆包30响应(mockResp);
+  assert.equal(cancelled, true, 'Reader cancels immediately on final event');
+  assert.equal(Buffer.from(ctx.拼接字节数组(streamOut.chunks)).toString('utf8'), 'HIJK!');
+
+  // 2a. 等待音频播完: normal ended + 播始回调
+  let startedCount = 0;
+  const audioOk = {
+    paused: false, ended: false, duration: 2.0, currentTime: 0, playbackRate: 1, src: '',
+    onended: null, onerror: null, load() {}, pause() { this.paused = true; },
+    play() {
+      this.paused = false;
+      setTimeout(() => { if (this.onended) this.onended(); }, 15);
+      return Promise.resolve();
+    },
+  };
+  await ctx.等待音频播完(audioOk, 'blob:ok', null, () => { startedCount++; });
+  assert.equal(startedCount, 1, '播始回调 invoked on play start');
+  assert.equal(ctx.tts原生音频元已解锁, true, 'Successful play marks native audio element unlocked');
+
+  // 2b. 等待音频播完: external AbortSignal resolves cleanly without hanging
+  const ac = new AbortController();
+  const audioHang = {
+    paused: false, ended: false, duration: 10.0, currentTime: 0.2, playbackRate: 1, src: '',
+    onended: null, onerror: null, load() {}, pause() { this.paused = true; },
+    play() { return Promise.resolve(); },
+  };
+  const hangP = ctx.等待音频播完(audioHang, 'blob:hang', ac.signal);
+  setTimeout(() => ac.abort(), 20);
+  await hangP;
+
+  // 2c. 等待音频播完: Android WebView paused=true & currentTime>0 without onended resolves via watchdog (<700ms)
+  const audioWebViewBug = {
+    paused: false, ended: false, duration: 1.0, currentTime: 0, playbackRate: 1, src: '',
+    onended: null, onerror: null, load() {}, pause() { this.paused = true; },
+    play() {
+      this.paused = false;
+      setTimeout(() => { this.paused = true; this.currentTime = 1.0; }, 30);
+      return Promise.resolve();
+    },
+  };
+  const tStart = Date.now();
+  await ctx.等待音频播完(audioWebViewBug, 'blob:wv', null);
+  assert.ok(Date.now() - tStart < 900, 'Watchdog resolves WebView missing onended promptly');
+});
+
 console.log(`\nALL ${passed} TRPG SELFTEST CHECKS PASSED.`);

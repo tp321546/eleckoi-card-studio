@@ -1666,59 +1666,79 @@ async function _执行合成角色语音(请求 = {}, HERE = '', 选项 = {}, pr
       return { audio: Buffer.from(j.data, 'base64'), mime: 'audio/mpeg', latencyMs: Date.now() - t0, spokenLang: 最终语 }
     }
     if (useSeed30) {
-      const v30Voice = /^(?:multi_|S_)|_v3_/i.test(extraParam)
+      const initVoice = /^(?:multi_|S_)|_v3_/i.test(extraParam)
         ? extraParam
         : 解析预设映射音色('volcengine_v3', voiceId, gender)
       let v30Base = (!baseUrl || /openspeech\.bytedance\.com/i.test(baseUrl))
         ? 'https://voice.cn-beijing.volces.com/api/v3/text-to-speech'
         : baseUrl.replace(/\/+$/, '')
-      let v30Url
-      if (v30Base.includes('{voice_id}')) {
-        v30Url = v30Base.replace(/\{voice_id\}/g, encodeURIComponent(v30Voice))
-      } else if (/\/streaming$/i.test(v30Base)) {
-        v30Url = v30Base
-      } else {
-        if (!/\/text-to-speech\b/i.test(v30Base)) v30Base = 'https://voice.cn-beijing.volces.com/api/v3/text-to-speech'
-        v30Url = `${v30Base}/${encodeURIComponent(v30Voice)}/streaming`
-      }
       const v30Lang = 最终语 === 'ja' ? 'ja' : (最终语 === 'en' ? 'en' : (最终语 === 'zh' ? 'zh' : 'auto'))
       const v30Spd = Math.max(0.5, Math.min(2.0, Number(speed) || 1.0))
       const v30Inst = MOOD_INSTRUCT_ZH[mood] ? [MOOD_INSTRUCT_ZH[mood]] : []
-      const r = await fetch(v30Url, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'X-Api-Key': cleanKey },
-        body: JSON.stringify({
-          text: 朗读文本,
-          model_id: 'doubao-seed-tts-3.0',
-          language_code: v30Lang,
-          enable_subtitle: false,
-          enable_inline_tag: false,
-          output_format: { format: 'mp3', sample_rate: 24000, bit_rate: 64000 },
-          voice_settings: { speed: v30Spd, volume: 1.0, pitch: 0, instructions: v30Inst },
-        }),
-        signal: 组合信号(运行信号, 35000),
-      })
-      const txt = await r.text().catch(() => '')
-      const segs = []
-      let errMsg = ''
-      for (const rawLine of txt.split(/\r?\n/)) {
-        let ln = rawLine.trim()
-        if (!ln) continue
-        if (ln.startsWith('data:')) ln = ln.slice(5).trim()
-        if (!ln || ln === '[DONE]') continue
-        try {
-          const obj = JSON.parse(ln)
-          if (obj?.event === 'audio' && obj.audio) segs.push(Buffer.from(obj.audio, 'base64'))
-          else if (obj?.event === 'error') {
-            errMsg = obj?.error?.message || obj?.message || '火山豆包 3.0 合成失败'
-          }
-        } catch {}
+      const runSeed30 = async (targetVoice) => {
+        let v30Url
+        if (v30Base.includes('{voice_id}')) {
+          v30Url = v30Base.replace(/\{voice_id\}/g, encodeURIComponent(targetVoice))
+        } else if (/\/streaming$/i.test(v30Base)) {
+          v30Url = v30Base
+        } else {
+          if (!/\/text-to-speech\b/i.test(v30Base)) v30Base = 'https://voice.cn-beijing.volces.com/api/v3/text-to-speech'
+          v30Url = `${v30Base}/${encodeURIComponent(targetVoice)}/streaming`
+        }
+        const r = await fetch(v30Url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'X-Api-Key': cleanKey },
+          body: JSON.stringify({
+            text: 朗读文本,
+            model_id: 'doubao-seed-tts-3.0',
+            language_code: v30Lang,
+            enable_subtitle: false,
+            enable_inline_tag: false,
+            output_format: { format: 'mp3', sample_rate: 24000, bit_rate: 64000 },
+            voice_settings: { speed: v30Spd, volume: 1.0, pitch: 0, instructions: v30Inst },
+          }),
+          signal: 组合信号(运行信号, 35000),
+        })
+        const txt = await r.text().catch(() => '')
+        const segs = []
+        let errMsg = '', errCode = ''
+        for (const rawLine of txt.split(/\r?\n/)) {
+          let ln = rawLine.trim()
+          if (!ln) continue
+          if (ln.startsWith('data:')) ln = ln.slice(5).trim()
+          if (!ln || ln === '[DONE]') continue
+          try {
+            const obj = JSON.parse(ln)
+            if (obj?.event === 'audio' && obj.audio) segs.push(Buffer.from(obj.audio, 'base64'))
+            else if (obj?.event === 'final') break
+            else if (obj?.event === 'error') {
+              errCode = obj?.error?.code || obj?.error?.type || obj?.code || ''
+              errMsg = obj?.error?.message || obj?.message || '火山豆包 3.0 合成失败'
+              break
+            }
+          } catch {}
+        }
+        return { ok: r.ok && !(errMsg && !segs.length), status: r.status, errCode, errMsg, txt, segs }
       }
-      if (!r.ok || (errMsg && !segs.length)) {
-        throw new Error(`火山豆包 3.0 返回 HTTP ${r.status}: ${String(errMsg || txt).slice(0, 180)}`)
+      let s30 = await runSeed30(initVoice)
+      const errMix0 = `${s30.errCode} ${s30.errMsg}`
+      if (!s30.ok && (s30.status === 400 || s30.status === 403 || s30.status === 404) && /voice_access_denied|voice_not_found|invalid_voice_id/i.test(errMix0)) {
+        const fbVoice = gender === '男'
+          ? 'multi_male_fanjuanqingnian_v3_uranus_bigtts'
+          : (initVoice === 'multi_female_shuangkuaisisi_v3_uranus_bigtts'
+            ? 'multi_female_vv_v3_uranus_bigtts'
+            : 'multi_female_shuangkuaisisi_v3_uranus_bigtts')
+        if (fbVoice !== initVoice) s30 = await runSeed30(fbVoice)
       }
-      if (!segs.length) throw new Error('火山豆包 3.0 未返回音频分片')
-      return { audio: Buffer.concat(segs), mime: 'audio/mpeg', latencyMs: Date.now() - t0, spokenLang: 最终语 }
+      if (!s30.ok && (s30.status === 429 || /rate_limit_exceeded|concurrent_limit_exceeded|too.?many|concurrency/i.test(`${s30.errCode} ${s30.errMsg}`))) {
+        await new Promise((res) => setTimeout(res, 900))
+        s30 = await runSeed30(initVoice)
+      }
+      if (!s30.ok) {
+        throw new Error(`火山豆包 3.0 返回 HTTP ${s30.status}: ${String(s30.errMsg || s30.txt).slice(0, 180)}`)
+      }
+      if (!s30.segs.length) throw new Error('火山豆包 3.0 未返回音频分片')
+      return { audio: Buffer.concat(s30.segs), mime: 'audio/mpeg', latencyMs: Date.now() - t0, spokenLang: 最终语 }
     }
     const [appid, token, resFromKey] = cleanKey.split('|').map((s) => s.trim())
     const vcUrl = (!baseUrl || /voice\.cn-beijing\.volces\.com/i.test(baseUrl))
