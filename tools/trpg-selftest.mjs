@@ -1872,4 +1872,69 @@ check('Test 48: Galgame 错峰语音行位-1回归 + 日语配音防方言串台
   assert.ok(py.includes('1.8.3') && py.includes('_ZH_ONLY_RE') && py.includes('_PURE_KANJI_JA_KANA') && py.includes('translate_fallback') && py.includes('expose_headers=["*"]') && py.includes('Access-Control-Expose-Headers'), 'galgame_api_server.py v1.8.3 carries anti-dialect Japanese translation fixes and CORS Expose-Headers');
 });
 
+check('Test 49: 全 14 平台 TTS 直连修复回归（豆包v3/百炼SSE+WAV/Azure/WebSpeech/OpenAI净化/x-tts-priority隔离/轻译熔断）', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'galgame前端项目', '页面', 'index.html'), 'utf8');
+  const gw = fs.readFileSync(path.join(ROOT, 'lib-tts-gateway.mjs'), 'utf8');
+
+  // 1. UI 3-group optgroup & 14 providers
+  assert.equal((html.match(/<optgroup\b/g) || []).length >= 3, true, 'Provider dropdown uses >= 3 optgroups');
+  assert.ok(html.includes('value="azure"') && html.includes('value="webspeech"'), 'Includes Azure and Web Speech options');
+
+  // 2. Volcengine v3 CORS-clean direct connect (X-Api-App-Key / X-Api-Access-Key / X-Api-Resource-Id, never unallowed headers)
+  assert.ok(html.includes('https://openspeech.bytedance.com/api/v3/tts/unidirectional'), 'Volcengine defaults to v3 unidirectional');
+  assert.ok(html.includes('"X-Api-App-Key"') && html.includes('"X-Api-Access-Key"') && html.includes('"X-Api-Resource-Id"'), 'Volcengine v3 uses CORS-whitelisted auth headers');
+  assert.equal(html.includes('"X-Api-App-Id"'), false, 'Must NOT send CORS-blocked X-Api-App-Id header');
+  assert.ok(html.includes('volcengine_v2') && html.includes('zh_female_vv_uranus_bigtts'), 'Includes Seed-TTS 2.0 uranus voice map');
+
+  // 3. Bailian SSE + WAV wrapper + HTTPS upgrade + language_type
+  assert.ok(html.includes('"X-DashScope-SSE"') && html.includes('language_type: blLangType') && html.includes('封装PCM为WAV'), 'Bailian enables SSE, passes language_type, wraps PCM in WAV');
+  assert.ok(html.includes('rawAudUrl.replace(/^http:\\/\\//i, "https://")'), 'Bailian upgrades http:// OSS URL to https://');
+
+  // 4. MiniMax domain + emotion + 1002/1039 rate-limit retry
+  assert.ok(html.includes('https://api.minimaxi.com/v1/t2a_v2') && html.includes('情绪映射MiniMax') && html.includes('mmCode === 1002 || mmCode === 1039'), 'MiniMax updates domain, maps emotion and retries on 1002/1039');
+
+  // 5. x-tts-priority isolated strictly to qwen_local (fixes local third-party CORS preflight)
+  assert.equal(html.includes('if (是本地语音引擎()) 头["x-tts-priority"]'), false, 'Old blanket x-tts-priority injection must be removed');
+  assert.ok(html.includes('if (prov === "qwen_local") 头["x-tts-priority"] = 优先级;'), 'x-tts-priority only sent for qwen_local');
+
+  // 6. OpenAI & SiliconFlow sanitized payloads + Azure + WebSpeech + Fish MsgPack + Translate circuit breaker
+  assert.ok(html.includes('oaBody.instructions = 情绪描述简表[mood]'), 'OpenAI uses legal instructions field for gpt-4o-mini-tts');
+  assert.ok(html.includes('model: "FunAudioLLM/CosyVoice2-0.5B", voice: spk, speed: spd, response_format: "mp3"'), 'SiliconFlow uses clean payload without language/mood');
+  assert.ok(html.includes('Ocp-Apim-Subscription-Key') && html.includes('application/ssml+xml'), 'Azure sends standard SSML');
+  assert.ok(html.includes('device_native') && html.includes('playbackRate = 原生调速') && html.includes('播放设备原生语音'), 'Web Speech runtime & device_native mode implemented');
+  assert.ok(html.includes('application/msgpack') && html.includes('编码MsgPack(fishBody)'), 'Fish uses MsgPack for inline reference cloning');
+  assert.ok(html.includes('ttsGoogle译熔断至') && html.includes('api.mymemory.translated.net'), 'Translator has Google 3-min circuit breaker and MyMemory fallback');
+
+  // 7. lib-tts-gateway.mjs parity
+  assert.ok(gw.includes("id: 'azure'") && gw.includes("id: 'webspeech'") && gw.includes('volcengine_v2') && gw.includes('api.minimaxi.com/v1/t2a_v2') && gw.includes('api/v3/tts/unidirectional'), 'lib-tts-gateway.mjs synced with new providers and v3 protocols');
+  assert.equal(gw.includes("头['x-tts-priority']"), false, 'lib-tts-gateway must not send x-tts-priority to third-party local servers');
+  assert.equal((gw.match(/['"]x-tts-priority['"]/g) || []).length, 2, 'Only qwen_local single & batch send x-tts-priority');
+
+  // 8. Dynamic execution of binary/XML helpers extracted from index.html
+  const mStart = html.indexOf('  function base64转字节(b64)');
+  const mEnd = html.indexOf('  var tts直连译缓存 = new Map();');
+  assert.ok(mStart > 0 && mEnd > mStart, 'Binary/XML helpers block found in index.html');
+  const helperCode = html.slice(mStart, mEnd);
+  const ctx = { Uint8Array, Uint16Array, DataView, ArrayBuffer, TextEncoder, atob: (s) => Buffer.from(s, 'base64').toString('binary'), encodeURIComponent, unescape };
+  vm.runInNewContext(helperCode, ctx);
+
+  const pcm = new Uint8Array([1, 2, 3, 4, 5, 6]);
+  const wav = ctx.封装PCM为WAV(pcm, 24000, 1, 16);
+  assert.equal(wav.length, 50, 'WAV header is 44 bytes + 6 bytes PCM');
+  assert.equal(String.fromCharCode(wav[0], wav[1], wav[2], wav[3]), 'RIFF');
+  assert.equal(String.fromCharCode(wav[8], wav[9], wav[10], wav[11]), 'WAVE');
+  const dv = new DataView(wav.buffer, wav.byteOffset, wav.byteLength);
+  assert.equal(dv.getUint32(4, true), 42, 'RIFF chunk size = 36 + 6');
+  assert.equal(dv.getUint32(24, true), 24000, 'Sample rate = 24000');
+  assert.equal(dv.getUint32(40, true), 6, 'Data chunk size = 6');
+  assert.equal(ctx.封装PCM为WAV(wav, 24000, 1, 16), wav, 'Already-RIFF buffer returned untouched');
+
+  const mp = ctx.编码MsgPack({ text: 'hello', format: 'mp3', references: [{ audio: new Uint8Array([0xaa, 0xbb]), text: 'hi' }] });
+  assert.ok(mp instanceof Uint8Array && mp.length > 20, 'MsgPack encodes nested object with Uint8Array binary');
+  assert.equal(mp[0] & 0xf0, 0x80, 'Top-level MsgPack value is a fixmap');
+  assert.ok(Buffer.from(mp).includes(Buffer.from([0xc4, 0x02, 0xaa, 0xbb])), 'MsgPack embeds binary bin8 marker + payload');
+
+  assert.equal(ctx.转义XML(`a&b<c>"d"'e'`), 'a&amp;b&lt;c&gt;&quot;d&quot;&apos;e&apos;');
+});
+
 console.log(`\nALL ${passed} TRPG SELFTEST CHECKS PASSED.`);

@@ -166,7 +166,7 @@ export const TTS_PROVIDERS = [
     id: 'minimax',
     name: 'MiniMax 海螺语音（speech-02-turbo / hd）',
     group: 'cloud',
-    defaultUrl: 'https://api.minimax.chat/v1/t2a_v2',
+    defaultUrl: 'https://api.minimaxi.com/v1/t2a_v2',
     needsKey: true,
     supportsCloneSeed: false,
     supportsNativeSpeed: true,
@@ -177,15 +177,15 @@ export const TTS_PROVIDERS = [
     parallelNote: '云端限流保护并发（默认 2 路，上限 3 路防 RPM/并发限流）',
     priceRef: 'turbo 约 $60 / 百万字符（折合每万字约 ¥4.3），hd 约 $100 / 百万字符（资源包更低）',
     freeQuota: '开放平台新号含体验金',
-    pros: '中文二次元少女/少年/御姐情绪张力极强，原生支持情绪枚举',
+    pros: '中文二次元少女/少年/御姐情绪张力极强，原生支持情绪枚举（国内新号默认 api.minimaxi.com）',
   },
   {
     id: 'volcengine',
-    name: '火山引擎·豆包语音（Seed-TTS）',
+    name: '火山引擎·豆包语音（Seed-TTS v3 直连）',
     group: 'cloud',
-    defaultUrl: 'https://openspeech.bytedance.com/api/v1/tts',
+    defaultUrl: 'https://openspeech.bytedance.com/api/v3/tts/unidirectional',
     needsKey: true,
-    keyHint: '格式：appid|access_token',
+    keyHint: '格式：appid|access_token（可选 |seed-tts-2.0）',
     supportsCloneSeed: false,
     supportsNativeSpeed: true,
     supportsBatch: false,
@@ -195,7 +195,42 @@ export const TTS_PROVIDERS = [
     parallelNote: '云端限流保护并发（默认 2 路，上限 3 路适配个人档并发连接数）',
     priceRef: '大模型音色约 ¥1.4~4.5 / 万字（首购流量包大幅优惠）',
     freeQuota: '控制台开通赠送免费试用额度',
-    pros: '抑扬顿挫与活人感顶尖，适合日常口语对白',
+    pros: '官方 v3 接口直接支持浏览器跨域直连（免反代），自动匹配 1.0/2.0 音色',
+  },
+  {
+    id: 'azure',
+    name: '微软 Azure 语音（免费 50 万字/月·直连）',
+    group: 'cloud',
+    defaultUrl: 'https://eastus.tts.speech.microsoft.com/cognitiveservices/v1',
+    needsKey: true,
+    keyHint: '填 Subscription Key 或 region|key（如 eastus|xxx）',
+    supportsCloneSeed: false,
+    supportsNativeSpeed: true,
+    supportsBatch: false,
+    parallelMode: 'cloud_http',
+    defaultParallel: 3,
+    maxParallel: 4,
+    parallelNote: '云端多路 HTTP 并发（默认 3 路，上限 4 路）',
+    priceRef: '免费层每月 50 万字符 Neural 神经语音（超出按量计费）',
+    freeQuota: 'F0 免费档每月 500,000 字符',
+    pros: '中/日/英三语全部原生高自然度直连，免代理且免费额度极其充裕',
+  },
+  {
+    id: 'webspeech',
+    name: '设备自带语音（Web Speech · 免费免配置兜底）',
+    group: 'device',
+    defaultUrl: '',
+    needsKey: false,
+    supportsCloneSeed: false,
+    supportsNativeSpeed: true,
+    supportsBatch: false,
+    parallelMode: 'device_native',
+    defaultParallel: 1,
+    maxParallel: 1,
+    parallelNote: '浏览器/WebView 原生逐句即时朗读',
+    priceRef: '¥0 完全免费（无需 API Key、无需网络请求）',
+    freeQuota: '无限制',
+    pros: '零配置零费用零 CORS 限制，适合未填任何 API 时即时体验配音',
   },
   {
     id: 'elevenlabs',
@@ -410,6 +445,82 @@ const PRESET_VOICE_MAP = {
     JA_M04_deep_mentor: 'male-qn-badao',
   },
   volcengine: {
+    F01_cool_girl: 'zh_female_shuangkuaisisi_moon_bigtts',
+    F02_natural_warm_girl: 'zh_female_wanwanxiaohe_moon_bigtts',
+    F03_playful_junior: 'zh_female_cancan_mars_bigtts',
+    F04_crisp_sister: 'zh_female_linjia_mars_bigtts',
+    F05_mature_oneesan: 'zh_female_meilinvyou_moon_bigtts',
+    F06_elegant_elder_sister: 'zh_female_shuangkuaisisi_moon_bigtts',
+    F07_cool_husky_girl: 'zh_female_meilinvyou_moon_bigtts',
+    F08_gentle_healer: 'zh_female_wanwanxiaohe_moon_bigtts',
+    F09_kind_grandma: 'zh_female_meilinvyou_moon_bigtts',
+    F10_sweet_child_girl: 'zh_female_cancan_mars_bigtts',
+    F11_warm_mother: 'zh_female_wanwanxiaohe_moon_bigtts',
+    F12_soft_sweet_girl: 'zh_female_linjia_mars_bigtts',
+    F13_bright_clear_girl: 'zh_female_linjia_mars_bigtts',
+    F14_warm_lilt_girl: 'zh_female_cancan_mars_bigtts',
+    F15_crisp_cool_girl: 'zh_female_shuangkuaisisi_moon_bigtts',
+    JA_F01_cool_rational: 'zh_female_shuangkuaisisi_moon_bigtts',
+    JA_F02_bright_cheerful: 'zh_female_cancan_mars_bigtts',
+    JA_F03_cute_playful: 'zh_female_cancan_mars_bigtts',
+    JA_F04_pure_gentle: 'zh_female_wanwanxiaohe_moon_bigtts',
+    JA_F05_soft_whisper: 'zh_female_linjia_mars_bigtts',
+    JA_F06_mature_oneesan: 'zh_female_meilinvyou_moon_bigtts',
+    M01_dry_cynical_boy: 'zh_male_shaonianzixin_moon_bigtts',
+    M02_sunny_youth: 'zh_male_yangguangqingnian_moon_bigtts',
+    M03_cool_elegant_boy: 'zh_male_wennuanahu_moon_bigtts',
+    M04_energetic_hotblood: 'zh_male_yangguangqingnian_moon_bigtts',
+    M05_steady_mentor: 'zh_male_yuanboxiaoshu_moon_bigtts',
+    M06_gentle_senior: 'zh_male_wennuanahu_moon_bigtts',
+    M07_wise_elder: 'zh_male_yuanboxiaoshu_moon_bigtts',
+    M08_lively_child_boy: 'zh_male_yangguangqingnian_moon_bigtts',
+    M09_stern_authority: 'zh_male_yuanboxiaoshu_moon_bigtts',
+    M10_deep_cynical_boy: 'zh_male_shaonianzixin_moon_bigtts',
+    M11_clear_child_boy: 'zh_male_yangguangqingnian_moon_bigtts',
+    JA_M01_low_cynical_youth: 'zh_male_shaonianzixin_moon_bigtts',
+    JA_M02_natural_youth: 'zh_male_yangguangqingnian_moon_bigtts',
+    JA_M03_clear_senior: 'zh_male_wennuanahu_moon_bigtts',
+    JA_M04_deep_mentor: 'zh_male_yuanboxiaoshu_moon_bigtts',
+  },
+  volcengine_v2: {
+    F01_cool_girl: 'zh_female_vv_uranus_bigtts',
+    F02_natural_warm_girl: 'zh_female_xiaohe_uranus_bigtts',
+    F03_playful_junior: 'zh_female_sajiaoxuemei_uranus_bigtts',
+    F04_crisp_sister: 'zh_female_vv_uranus_bigtts',
+    F05_mature_oneesan: 'zh_female_xiaohe_uranus_bigtts',
+    F06_elegant_elder_sister: 'zh_female_vv_uranus_bigtts',
+    F07_cool_husky_girl: 'zh_female_vv_uranus_bigtts',
+    F08_gentle_healer: 'zh_female_xiaohe_uranus_bigtts',
+    F09_kind_grandma: 'zh_female_xiaohe_uranus_bigtts',
+    F10_sweet_child_girl: 'zh_female_sajiaoxuemei_uranus_bigtts',
+    F11_warm_mother: 'zh_female_xiaohe_uranus_bigtts',
+    F12_soft_sweet_girl: 'zh_female_sajiaoxuemei_uranus_bigtts',
+    F13_bright_clear_girl: 'zh_female_sajiaoxuemei_uranus_bigtts',
+    F14_warm_lilt_girl: 'zh_female_xiaohe_uranus_bigtts',
+    F15_crisp_cool_girl: 'zh_female_vv_uranus_bigtts',
+    JA_F01_cool_rational: 'zh_female_vv_uranus_bigtts',
+    JA_F02_bright_cheerful: 'zh_female_sajiaoxuemei_uranus_bigtts',
+    JA_F03_cute_playful: 'zh_female_sajiaoxuemei_uranus_bigtts',
+    JA_F04_pure_gentle: 'zh_female_xiaohe_uranus_bigtts',
+    JA_F05_soft_whisper: 'zh_female_xiaohe_uranus_bigtts',
+    JA_F06_mature_oneesan: 'zh_female_vv_uranus_bigtts',
+    M01_dry_cynical_boy: 'zh_male_m191_uranus_bigtts',
+    M02_sunny_youth: 'zh_male_liufei_uranus_bigtts',
+    M03_cool_elegant_boy: 'zh_male_liufei_uranus_bigtts',
+    M04_energetic_hotblood: 'zh_male_liufei_uranus_bigtts',
+    M05_steady_mentor: 'zh_male_m191_uranus_bigtts',
+    M06_gentle_senior: 'zh_male_liufei_uranus_bigtts',
+    M07_wise_elder: 'zh_male_m191_uranus_bigtts',
+    M08_lively_child_boy: 'zh_male_liufei_uranus_bigtts',
+    M09_stern_authority: 'zh_male_m191_uranus_bigtts',
+    M10_deep_cynical_boy: 'zh_male_m191_uranus_bigtts',
+    M11_clear_child_boy: 'zh_male_liufei_uranus_bigtts',
+    JA_M01_low_cynical_youth: 'zh_male_m191_uranus_bigtts',
+    JA_M02_natural_youth: 'zh_male_liufei_uranus_bigtts',
+    JA_M03_clear_senior: 'zh_male_liufei_uranus_bigtts',
+    JA_M04_deep_mentor: 'zh_male_m191_uranus_bigtts',
+  },
+  volcengine_v1: {
     F01_cool_girl: 'BV001_streaming',
     F02_natural_warm_girl: 'BV406_streaming',
     F03_playful_junior: 'BV421_streaming',
@@ -446,6 +557,120 @@ const PRESET_VOICE_MAP = {
     JA_M02_natural_youth: 'BV419_streaming',
     JA_M03_clear_senior: 'BV119_streaming',
     JA_M04_deep_mentor: 'BV102_streaming',
+  },
+  azure_zh: {
+    F01_cool_girl: 'zh-CN-XiaohanNeural',
+    F02_natural_warm_girl: 'zh-CN-XiaoxiaoNeural',
+    F03_playful_junior: 'zh-CN-XiaoyiNeural',
+    F04_crisp_sister: 'zh-CN-XiaomengNeural',
+    F05_mature_oneesan: 'zh-CN-XiaoruiNeural',
+    F06_elegant_elder_sister: 'zh-CN-XiaohanNeural',
+    F07_cool_husky_girl: 'zh-CN-XiaohanNeural',
+    F08_gentle_healer: 'zh-CN-XiaoxiaoNeural',
+    F09_kind_grandma: 'zh-CN-XiaoruiNeural',
+    F10_sweet_child_girl: 'zh-CN-XiaoshuangNeural',
+    F11_warm_mother: 'zh-CN-XiaoruiNeural',
+    F12_soft_sweet_girl: 'zh-CN-XiaomengNeural',
+    F13_bright_clear_girl: 'zh-CN-XiaoyiNeural',
+    F14_warm_lilt_girl: 'zh-CN-XiaomengNeural',
+    F15_crisp_cool_girl: 'zh-CN-XiaohanNeural',
+    JA_F01_cool_rational: 'zh-CN-XiaohanNeural',
+    JA_F02_bright_cheerful: 'zh-CN-XiaoyiNeural',
+    JA_F03_cute_playful: 'zh-CN-XiaomengNeural',
+    JA_F04_pure_gentle: 'zh-CN-XiaoxiaoNeural',
+    JA_F05_soft_whisper: 'zh-CN-XiaoxiaoNeural',
+    JA_F06_mature_oneesan: 'zh-CN-XiaoruiNeural',
+    M01_dry_cynical_boy: 'zh-CN-YunxiNeural',
+    M02_sunny_youth: 'zh-CN-YunjianNeural',
+    M03_cool_elegant_boy: 'zh-CN-YunyangNeural',
+    M04_energetic_hotblood: 'zh-CN-YunjianNeural',
+    M05_steady_mentor: 'zh-CN-YunzeNeural',
+    M06_gentle_senior: 'zh-CN-YunyangNeural',
+    M07_wise_elder: 'zh-CN-YunzeNeural',
+    M08_lively_child_boy: 'zh-CN-YunxiaNeural',
+    M09_stern_authority: 'zh-CN-YunzeNeural',
+    M10_deep_cynical_boy: 'zh-CN-YunxiNeural',
+    M11_clear_child_boy: 'zh-CN-YunxiaNeural',
+    JA_M01_low_cynical_youth: 'zh-CN-YunxiNeural',
+    JA_M02_natural_youth: 'zh-CN-YunjianNeural',
+    JA_M03_clear_senior: 'zh-CN-YunyangNeural',
+    JA_M04_deep_mentor: 'zh-CN-YunzeNeural',
+  },
+  azure_ja: {
+    F01_cool_girl: 'ja-JP-ShioriNeural',
+    F02_natural_warm_girl: 'ja-JP-NanamiNeural',
+    F03_playful_junior: 'ja-JP-AoiNeural',
+    F04_crisp_sister: 'ja-JP-MayuNeural',
+    F05_mature_oneesan: 'ja-JP-ShioriNeural',
+    F06_elegant_elder_sister: 'ja-JP-ShioriNeural',
+    F07_cool_husky_girl: 'ja-JP-ShioriNeural',
+    F08_gentle_healer: 'ja-JP-NanamiNeural',
+    F09_kind_grandma: 'ja-JP-ShioriNeural',
+    F10_sweet_child_girl: 'ja-JP-AoiNeural',
+    F11_warm_mother: 'ja-JP-NanamiNeural',
+    F12_soft_sweet_girl: 'ja-JP-MayuNeural',
+    F13_bright_clear_girl: 'ja-JP-AoiNeural',
+    F14_warm_lilt_girl: 'ja-JP-MayuNeural',
+    F15_crisp_cool_girl: 'ja-JP-ShioriNeural',
+    JA_F01_cool_rational: 'ja-JP-ShioriNeural',
+    JA_F02_bright_cheerful: 'ja-JP-AoiNeural',
+    JA_F03_cute_playful: 'ja-JP-MayuNeural',
+    JA_F04_pure_gentle: 'ja-JP-NanamiNeural',
+    JA_F05_soft_whisper: 'ja-JP-NanamiNeural',
+    JA_F06_mature_oneesan: 'ja-JP-ShioriNeural',
+    M01_dry_cynical_boy: 'ja-JP-DaichiNeural',
+    M02_sunny_youth: 'ja-JP-KeitaNeural',
+    M03_cool_elegant_boy: 'ja-JP-NaokiNeural',
+    M04_energetic_hotblood: 'ja-JP-KeitaNeural',
+    M05_steady_mentor: 'ja-JP-NaokiNeural',
+    M06_gentle_senior: 'ja-JP-KeitaNeural',
+    M07_wise_elder: 'ja-JP-NaokiNeural',
+    M08_lively_child_boy: 'ja-JP-KeitaNeural',
+    M09_stern_authority: 'ja-JP-NaokiNeural',
+    M10_deep_cynical_boy: 'ja-JP-DaichiNeural',
+    M11_clear_child_boy: 'ja-JP-KeitaNeural',
+    JA_M01_low_cynical_youth: 'ja-JP-DaichiNeural',
+    JA_M02_natural_youth: 'ja-JP-KeitaNeural',
+    JA_M03_clear_senior: 'ja-JP-NaokiNeural',
+    JA_M04_deep_mentor: 'ja-JP-NaokiNeural',
+  },
+  azure_en: {
+    F01_cool_girl: 'en-US-AriaNeural',
+    F02_natural_warm_girl: 'en-US-JennyNeural',
+    F03_playful_junior: 'en-US-AnaNeural',
+    F04_crisp_sister: 'en-US-MichelleNeural',
+    F05_mature_oneesan: 'en-US-AriaNeural',
+    F06_elegant_elder_sister: 'en-US-MichelleNeural',
+    F07_cool_husky_girl: 'en-US-AriaNeural',
+    F08_gentle_healer: 'en-US-JennyNeural',
+    F09_kind_grandma: 'en-US-MichelleNeural',
+    F10_sweet_child_girl: 'en-US-AnaNeural',
+    F11_warm_mother: 'en-US-MichelleNeural',
+    F12_soft_sweet_girl: 'en-US-JennyNeural',
+    F13_bright_clear_girl: 'en-US-AnaNeural',
+    F14_warm_lilt_girl: 'en-US-JennyNeural',
+    F15_crisp_cool_girl: 'en-US-AriaNeural',
+    JA_F01_cool_rational: 'en-US-AriaNeural',
+    JA_F02_bright_cheerful: 'en-US-AnaNeural',
+    JA_F03_cute_playful: 'en-US-JennyNeural',
+    JA_F04_pure_gentle: 'en-US-JennyNeural',
+    JA_F05_soft_whisper: 'en-US-MichelleNeural',
+    JA_F06_mature_oneesan: 'en-US-AriaNeural',
+    M01_dry_cynical_boy: 'en-US-GuyNeural',
+    M02_sunny_youth: 'en-US-AndrewNeural',
+    M03_cool_elegant_boy: 'en-US-ChristopherNeural',
+    M04_energetic_hotblood: 'en-US-AndrewNeural',
+    M05_steady_mentor: 'en-US-ChristopherNeural',
+    M06_gentle_senior: 'en-US-AndrewNeural',
+    M07_wise_elder: 'en-US-ChristopherNeural',
+    M08_lively_child_boy: 'en-US-AndrewNeural',
+    M09_stern_authority: 'en-US-ChristopherNeural',
+    M10_deep_cynical_boy: 'en-US-GuyNeural',
+    M11_clear_child_boy: 'en-US-AndrewNeural',
+    JA_M01_low_cynical_youth: 'en-US-GuyNeural',
+    JA_M02_natural_youth: 'en-US-AndrewNeural',
+    JA_M03_clear_senior: 'en-US-ChristopherNeural',
+    JA_M04_deep_mentor: 'en-US-ChristopherNeural',
   },
   elevenlabs: {
     F01_cool_girl: 'EXAVITQu4vr4xnSDxMaL',
@@ -987,6 +1212,7 @@ export async function 拉取平台音色(请求 = {}, HERE = '') {
 
 /* 跨语种轻翻译缓存（仅当玩家显式开启「中字日配」或「中字英配」时按需触发；无 AI 密钥时自动走免费轻译兜底） */
 const _译缓存 = new Map()
+let _google译熔断至 = 0
 async function 按需转译配音台词(台词, 源语, 目标语, 角色名, 轻译回调) {
   if (!目标语 || 目标语 === 'auto' || 目标语 === 源语) return 台词
   const 键 = `${目标语}|${角色名}|${台词}`
@@ -999,11 +1225,11 @@ async function 按需转译配音台词(台词, 源语, 目标语, 角色名, �
       译 = String(await 轻译回调(台词, 目标名, 角色名) || '').trim().replace(/^["「『]|["」』]$/g, '')
     } catch {}
   }
-  if (!译 && (目标语 === 'ja' || 目标语 === 'en')) {
+  if (!译 && (目标语 === 'ja' || 目标语 === 'en') && Date.now() >= _google译熔断至) {
     try {
       const sl = 源语 === 'ja' ? 'ja' : (源语 === 'en' ? 'en' : 'zh-CN')
       const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=${目标语}&dt=t&q=${encodeURIComponent(台词)}`
-      const r = await fetch(url, { signal: AbortSignal.timeout(4500), headers: { 'user-agent': 'Mozilla/5.0' } })
+      const r = await fetch(url, { signal: AbortSignal.timeout(3200), headers: { 'user-agent': 'Mozilla/5.0' } })
       if (r.ok) {
         const j = await r.json()
         if (Array.isArray(j) && Array.isArray(j[0])) {
@@ -1011,6 +1237,7 @@ async function 按需转译配音台词(台词, 源语, 目标语, 角色名, �
         }
       }
     } catch {}
+    if (!译) _google译熔断至 = Date.now() + 180000
   }
   if (!译 && (目标语 === 'ja' || 目标语 === 'en')) {
     try {
@@ -1255,7 +1482,7 @@ async function _执行合成角色语音(请求 = {}, HERE = '', 选项 = {}, pr
     if (!种子 || !种子.seedFile) throw new Error('GPT-SoVITS 需要有效的内置参考种子音频：' + voiceId)
     const r = await fetch(baseUrl + '/tts', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-tts-priority': 优先级 },
+      headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         text: 朗读文本,
         text_lang: 最终语,
@@ -1275,7 +1502,7 @@ async function _执行合成角色语音(请求 = {}, HERE = '', 选项 = {}, pr
   if (provider === 'fish_local' || provider === 'fish_cloud') {
     if (provider === 'fish_cloud' && !apiKey) throw new Error('请填写 Fish Audio API Key')
     const 头 = { 'content-type': 'application/json' }
-    if (provider === 'fish_local') 头['x-tts-priority'] = 优先级
+    if (provider === 'fish_cloud') 头.model = 请求.model || 's1'
     if (apiKey) 头.authorization = 'Bearer ' + apiKey
     const 体 = { text: 朗读文本, format: 'mp3', prosody: { speed } }
     if (种子 && 种子.seedFile) {
@@ -1313,15 +1540,17 @@ async function _执行合成角色语音(请求 = {}, HERE = '', 选项 = {}, pr
   if (provider === 'bailian') {
     if (!apiKey) throw new Error('请填写阿里云百炼 DashScope API Key')
     const spk = 解析预设映射音色('bailian', voiceId, gender)
-    const url = baseUrl.includes('multimodal-generation')
-      ? baseUrl
-      : baseUrl + '/services/aigc/multimodal-generation/generation'
+    const blBase = /\/compatible-mode\//i.test(baseUrl) ? 'https://dashscope.aliyuncs.com/api/v1' : baseUrl
+    const url = blBase.includes('multimodal-generation')
+      ? blBase
+      : blBase + '/services/aigc/multimodal-generation/generation'
+    const languageType = 最终语 === 'ja' ? 'Japanese' : (最终语 === 'en' ? 'English' : (最终语 === 'zh' ? 'Chinese' : 'Auto'))
     const r = await fetch(url, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: 'Bearer ' + apiKey },
       body: JSON.stringify({
         model: 请求.model || 'qwen3-tts-flash',
-        input: { text: 朗读文本, voice: spk },
+        input: { text: 朗读文本, voice: spk, language_type: languageType },
       }),
       signal: 组合信号(运行信号, 35000),
     })
@@ -1332,7 +1561,8 @@ async function _执行合成角色语音(请求 = {}, HERE = '', 选项 = {}, pr
       return { audio: Buffer.from(audioObj.data, 'base64'), mime: 'audio/wav', latencyMs: Date.now() - t0, spokenLang: 最终语 }
     }
     if (audioObj.url) {
-      const ar = await fetch(audioObj.url, { signal: 组合信号(运行信号, 20000) })
+      const safeUrl = String(audioObj.url).replace(/^http:\/\//i, 'https://')
+      const ar = await fetch(safeUrl, { signal: 组合信号(运行信号, 20000) }).catch(() => fetch(audioObj.url, { signal: 组合信号(运行信号, 20000) }))
       if (!ar.ok) throw new Error('百炼音频下载失败 HTTP ' + ar.status)
       return { audio: Buffer.from(await ar.arrayBuffer()), mime: ar.headers.get('content-type') || 'audio/wav', latencyMs: Date.now() - t0, spokenLang: 最终语 }
     }
@@ -1344,16 +1574,20 @@ async function _执行合成角色语音(请求 = {}, HERE = '', 选项 = {}, pr
     if (!apiKey) throw new Error('请填写 MiniMax API Key')
     const spk = 解析预设映射音色('minimax', voiceId, gender)
     const mmUrl = baseUrl.endsWith('/t2a_v2') ? baseUrl : (baseUrl.endsWith('/v1') ? baseUrl + '/t2a_v2' : baseUrl + '/v1/t2a_v2')
+    const mmBody = {
+      model: 请求.model || 'speech-02-turbo',
+      text: 朗读文本,
+      stream: false,
+      voice_setting: { voice_id: spk, speed, vol: 1, pitch: 0, emotion: MOOD_TO_MINIMAX[mood] || 'calm' },
+      audio_setting: { sample_rate: 32000, bitrate: 128000, format: 'mp3', channel: 1 },
+    }
+    if (最终语 === 'ja') mmBody.language_boost = 'Japanese'
+    else if (最终语 === 'en') mmBody.language_boost = 'English'
+    else if (最终语 === 'zh') mmBody.language_boost = 'Chinese'
     const r = await fetch(mmUrl, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: 'Bearer ' + apiKey },
-      body: JSON.stringify({
-        model: 请求.model || 'speech-02-turbo',
-        text: 朗读文本,
-        stream: false,
-        voice_setting: { voice_id: spk, speed, vol: 1, pitch: 0, emotion: MOOD_TO_MINIMAX[mood] || 'calm' },
-        audio_setting: { sample_rate: 32000, bitrate: 128000, format: 'mp3', channel: 1 },
-      }),
+      body: JSON.stringify(mmBody),
       signal: 组合信号(运行信号, 35000),
     })
     if (!r.ok) throw new Error(`MiniMax 返回 HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 160)}`)
@@ -1366,30 +1600,108 @@ async function _执行合成角色语音(请求 = {}, HERE = '', 选项 = {}, pr
     return { audio: Buffer.from(hex, 'hex'), mime: 'audio/mpeg', latencyMs: Date.now() - t0, spokenLang: 最终语 }
   }
 
-  /* 7. 火山引擎·豆包语音 (openspeech v1/tts) */
+  /* 7. 火山引擎·豆包语音 (openspeech v3 unidirectional / 兼容自建 v1) */
   if (provider === 'volcengine') {
     if (!apiKey) throw new Error('请按 appid|access_token 格式填写火山豆包密钥')
-    const [appid, token] = apiKey.includes('|') ? apiKey.split('|').map((s) => s.trim()) : ['', apiKey]
-    const spk = 解析预设映射音色('volcengine', voiceId, gender)
-    const volcUrl = baseUrl.endsWith('/tts') ? baseUrl : (baseUrl.endsWith('/v1') ? baseUrl + '/tts' : baseUrl + '/api/v1/tts')
-    const r = await fetch(volcUrl, {
+    const [appid, token, resFromKey] = apiKey.includes('|') ? apiKey.split('|').map((s) => s.trim()) : ['', apiKey, '']
+    const useV1 = !/openspeech\.bytedance\.com/i.test(baseUrl) && /\/api\/v1\/tts\/?$/i.test(baseUrl)
+    if (useV1) {
+      const spk = 解析预设映射音色('volcengine_v1', voiceId, gender)
+      const r = await fetch(baseUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer;' + token },
+        body: JSON.stringify({
+          app: { appid: appid || 'default', token, cluster: 请求.cluster || 'volcano_tts' },
+          user: { uid: 'eleckoi-galgame-player' },
+          audio: { voice_type: spk, encoding: 'mp3', speed_ratio: speed },
+          request: { reqid: Date.now() + '-' + Math.random().toString(36).slice(2, 8), text: 朗读文本, operation: 'query' },
+        }),
+        signal: 组合信号(运行信号, 35000),
+      })
+      if (!r.ok) throw new Error(`火山豆包返回 HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 160)}`)
+      const j = await r.json()
+      if (!j?.data) throw new Error('火山豆包错误：' + (j?.message || JSON.stringify(j).slice(0, 140)))
+      return { audio: Buffer.from(j.data, 'base64'), mime: 'audio/mpeg', latencyMs: Date.now() - t0, spokenLang: 最终语 }
+    }
+    const vcUrl = baseUrl.includes('/unidirectional') ? baseUrl : 'https://openspeech.bytedance.com/api/v3/tts/unidirectional'
+    const resInit = resFromKey || String(请求.resourceId || 请求.extraParam || '').trim() || 'seed-tts-1.0'
+    const allowAutoSwitch = !resFromKey && !String(请求.resourceId || 请求.extraParam || '').trim()
+    const runV3 = async (resId) => {
+      const tableKey = /2\.0|uranus/i.test(resId) ? 'volcengine_v2' : 'volcengine'
+      const spk = 解析预设映射音色(tableKey, voiceId, gender)
+      const r = await fetch(vcUrl, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'X-Api-App-Key': appid || 'default',
+          'X-Api-Access-Key': token,
+          'X-Api-Resource-Id': resId,
+        },
+        body: JSON.stringify({
+          user: { uid: 'eleckoi-galgame-player' },
+          req_params: {
+            text: 朗读文本,
+            speaker: spk,
+            audio_params: { format: 'mp3', sample_rate: 24000, speech_rate: Math.max(-50, Math.min(100, Math.round((speed - 1) * 100))) },
+          },
+        }),
+        signal: 组合信号(运行信号, 35000),
+      })
+      const txt = await r.text().catch(() => '')
+      if (!r.ok) return { ok: false, status: r.status, msg: txt, chunks: [] }
+      const segs = []
+      let errMsg = '', errCode = 0
+      for (const rawLine of txt.split(/\r?\n/)) {
+        let ln = rawLine.trim()
+        if (!ln) continue
+        if (ln.startsWith('data:')) ln = ln.slice(5).trim()
+        if (!ln || ln === '[DONE]') continue
+        try {
+          const obj = JSON.parse(ln)
+          if (obj?.code !== undefined && obj.code !== 0 && obj.code !== 20000000 && obj.code !== 200) {
+            errCode = obj.code
+            errMsg = obj.message || `火山豆包错误 code=${obj.code}`
+          }
+          if (obj?.data) segs.push(Buffer.from(obj.data, 'base64'))
+        } catch {}
+      }
+      if (errMsg && !segs.length) return { ok: false, status: r.status, code: errCode, msg: errMsg, chunks: [] }
+      return { ok: true, status: r.status, chunks: segs }
+    }
+    let res = await runV3(resInit)
+    if (!res.ok && allowAutoSwitch && /403|450000|550000|resource|mismatch|grant/i.test(`${res.status} ${res.code || ''} ${res.msg || ''}`)) {
+      const alt = await runV3(/2\.0/i.test(resInit) ? 'seed-tts-1.0' : 'seed-tts-2.0')
+      if (alt.ok && alt.chunks.length) res = alt
+    }
+    if (!res.ok) throw new Error(`火山豆包 v3 返回 HTTP ${res.status}: ${String(res.msg || '').slice(0, 160)}`)
+    if (!res.chunks.length) throw new Error('火山豆包 v3 未返回音频分片')
+    return { audio: Buffer.concat(res.chunks), mime: 'audio/mpeg', latencyMs: Date.now() - t0, spokenLang: 最终语 }
+  }
+
+  /* 7b. 微软 Azure Speech TTS */
+  if (provider === 'azure') {
+    if (!apiKey) throw new Error('请填写微软 Azure Speech Subscription Key（或 region|key）')
+    const [reg, azKey] = apiKey.includes('|') ? apiKey.split('|').map((s) => s.trim()) : ['', apiKey]
+    const azUrl = reg ? `https://${encodeURIComponent(reg)}.tts.speech.microsoft.com/cognitiveservices/v1` : baseUrl
+    const mapKey = 最终语 === 'ja' ? 'azure_ja' : (最终语 === 'en' ? 'azure_en' : 'azure_zh')
+    const xmlLang = 最终语 === 'ja' ? 'ja-JP' : (最终语 === 'en' ? 'en-US' : 'zh-CN')
+    const spk = 解析预设映射音色(mapKey, voiceId, gender)
+    const pct = Math.round((speed - 1) * 100)
+    const rate = `${pct >= 0 ? '+' : ''}${pct}%`
+    const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')
+    const ssml = `<speak version='1.0' xml:lang='${xmlLang}'><voice xml:lang='${xmlLang}' name='${esc(spk)}'><prosody rate='${rate}'>${esc(朗读文本)}</prosody></voice></speak>`
+    const r = await fetch(azUrl, {
       method: 'POST',
       headers: {
-        'content-type': 'application/json',
-        authorization: 'Bearer;' + token,
+        'Ocp-Apim-Subscription-Key': azKey,
+        'Content-Type': 'application/ssml+xml',
+        'X-Microsoft-OutputFormat': 'audio-24khz-48kbitrate-mono-mp3',
       },
-      body: JSON.stringify({
-        app: { appid: appid || 'default', token, cluster: 请求.cluster || 'volcano_tts' },
-        user: { uid: 'eleckoi-galgame-player' },
-        audio: { voice_type: spk, encoding: 'mp3', speed_ratio: speed },
-        request: { reqid: Date.now() + '-' + Math.random().toString(36).slice(2, 8), text: 朗读文本, operation: 'query' },
-      }),
+      body: ssml,
       signal: 组合信号(运行信号, 35000),
     })
-    if (!r.ok) throw new Error(`火山豆包返回 HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 160)}`)
-    const j = await r.json()
-    if (!j?.data) throw new Error('火山豆包错误：' + (j?.message || JSON.stringify(j).slice(0, 140)))
-    return { audio: Buffer.from(j.data, 'base64'), mime: 'audio/mpeg', latencyMs: Date.now() - t0, spokenLang: 最终语 }
+    if (!r.ok) throw new Error(`Azure TTS 返回 HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 160)}`)
+    return { audio: Buffer.from(await r.arrayBuffer()), mime: 'audio/mpeg', latencyMs: Date.now() - t0, spokenLang: 最终语 }
   }
 
   /* 8. ElevenLabs */
@@ -1416,13 +1728,12 @@ async function _执行合成角色语音(请求 = {}, HERE = '', 选项 = {}, pr
   }
   const 是硅基 = provider === 'siliconflow' || /siliconflow\.cn/i.test(baseUrl)
   const spk = 解析预设映射音色(是硅基 ? 'siliconflow' : 'openai_compat', voiceId, gender)
-  const model = 请求.model || (是硅基 ? 'FunAudioLLM/CosyVoice2-0.5B' : 'gpt-4o-mini-tts')
+  const model = 请求.model || 请求.extraParam || (是硅基 ? 'FunAudioLLM/CosyVoice2-0.5B' : (provider === 'openai_compat' ? 'gpt-4o-mini-tts' : 'tts-1'))
   const url = baseUrl.endsWith('/audio/speech') ? baseUrl : (baseUrl.endsWith('/v1') ? baseUrl + '/audio/speech' : baseUrl + '/v1/audio/speech')
   const 头 = { 'content-type': 'application/json' }
-  if (provider === 'indextts_local') 头['x-tts-priority'] = 优先级
   if (apiKey) 头.authorization = 'Bearer ' + apiKey
   const 体 = { model, voice: spk, input: 朗读文本, response_format: 'mp3', speed }
-  if (!是硅基) 体.instructions = 完整指令
+  if (provider === 'openai_compat' && !是硅基 && /gpt-4o-mini-tts/i.test(model)) 体.instructions = 完整指令
 
   const r = await fetch(url, { method: 'POST', headers: 头, body: JSON.stringify(体), signal: 组合信号(运行信号, 45000) })
   if (!r.ok) throw new Error(`语音接口返回 HTTP ${r.status}: ${(await r.text().catch(() => '')).slice(0, 180)}`)

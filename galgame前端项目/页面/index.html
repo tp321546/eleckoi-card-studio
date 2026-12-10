@@ -594,6 +594,7 @@
   .f-tts-badge.on { color: #b7792d; opacity: 1; background: rgba(197, 138, 58, 0.14); }
   .f-tts-panel { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; font-size: 12.5px; }
   .f-tts-row { display: flex; flex-direction: column; gap: 4px; }
+  .f-tts-row.hide, #f-tts-url.hide, #f-tts-key.hide, #f-tts-provider-tip.hide { display: none !important; }
   .f-tts-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   :is(#form, #ttsmodal) .f-tts-inline > input[type="text"],
   :is(#form, #ttsmodal) .f-tts-inline > input[type="password"],
@@ -2322,44 +2323,61 @@
         <span>语音引擎 / 平台（本地大模型推荐 8GB+ 独立显卡，不足 8G 建议选云端 API）</span>
         <div class="f-tts-inline">
           <select id="f-tts-provider">
-            <option value="qwen_local">PC本地 Qwen3-TTS 1.7B（推荐·8G+显卡·零成本·8088）</option>
-            <option value="gptsovits">PC本地 GPT-SoVITS（零成本·9880）</option>
-            <option value="fish_local">PC本地 Fish Speech（零成本·8080）</option>
-            <option value="indextts_local">PC本地 IndexTTS / CosyVoice（零成本·9881）</option>
-            <option value="voicevox_local">PC本地 VOICEVOX 日语引擎（零成本·50021）</option>
-            <option value="siliconflow">硅基流动 SiliconFlow（CosyVoice2·高性价比）</option>
-            <option value="bailian">阿里云百炼（Qwen3-TTS 云端）</option>
-            <option value="fish_cloud">Fish Audio 云端（二次元声线 + 零样本克隆）</option>
-            <option value="minimax">MiniMax 海螺语音（二次元高表现力）</option>
-            <option value="volcengine">火山引擎·豆包语音（Seed-TTS）</option>
-            <option value="elevenlabs">ElevenLabs（跨语种高表现力）</option>
-            <option value="openai_compat">OpenAI 兼容接口（gpt-4o-mini-tts / 中转站）</option>
+            <optgroup label="📱 云端免代理直连（手机 / PC 推荐）">
+              <option value="siliconflow">硅基流动 SiliconFlow（CosyVoice2·国内直连推荐）</option>
+              <option value="bailian">阿里云百炼（Qwen3-TTS 云端·国内直连）</option>
+              <option value="volcengine">火山引擎·豆包语音（Seed-TTS v3·国内直连）</option>
+              <option value="minimax">MiniMax 海螺语音（国内/国际直连）</option>
+              <option value="azure">微软 Azure 语音（免费50万字/月·中/日/英直连）</option>
+              <option value="webspeech">设备自带语音（免费免Key零配置兜底）</option>
+            </optgroup>
+            <optgroup label="🌐 云端国际 / 自定义中转">
+              <option value="openai_compat">OpenAI 兼容接口（可自定义模型名 / 中转站）</option>
+              <option value="fish_cloud">Fish Audio 云端（社区音色 + 零样本克隆）</option>
+              <option value="elevenlabs">ElevenLabs（跨语种高表现力·需代理）</option>
+            </optgroup>
+            <optgroup label="🖥 PC 本机免费开源引擎（需电脑显卡）">
+              <option value="qwen_local">PC本地 Qwen3-TTS 1.7B（推荐·8G+显卡·零成本·8088）</option>
+              <option value="voicevox_local">PC本地 VOICEVOX 日语引擎（零成本·50021）</option>
+              <option value="gptsovits">PC本地 GPT-SoVITS（零成本·9880）</option>
+              <option value="fish_local">PC本地 Fish Speech（零成本·8080）</option>
+              <option value="indextts_local">PC本地 IndexTTS / CosyVoice（零成本·9881）</option>
+            </optgroup>
           </select>
           <button type="button" id="f-tts-scan" class="f-tts-btn">🔍 扫描本机</button>
           <button type="button" id="f-tts-help-btn" class="f-tts-btn" title="查看各语音平台对比与参考价格">? 价格参考</button>
         </div>
       </div>
       <div id="f-tts-help-pop" class="f-tts-help hide">
-        <strong>12 种语音引擎并行策略与计费参考（参考时间：2026-12，具体以各平台官网实时价目为准）</strong>
+        <strong>14 种语音引擎并行策略与计费参考（参考时间：2026-12，具体以各平台官网实时价目为准）</strong>
         <table>
           <thead><tr><th>平台 / 引擎</th><th>并行 / 并发策略</th><th>大约费用与特点</th></tr></thead>
           <tbody>
+            <tr><td><b>设备自带语音 (Web Speech)</b></td><td><b>设备原生即读 (1路)</b></td><td><b>¥0 免费免配置</b> · 免 Key 免代理，适合零配置即时体验</td></tr>
+            <tr><td><b>微软 Azure Speech 语音</b></td><td><b>云端并发 3 路（上限4）</b></td><td><b>免费档 50 万字符/月</b> · 中/日/英全直连，填 region|Key 或 Key</td></tr>
+            <tr><td><b>硅基流动 / OpenAI兼容</b></td><td><b>云端并发 3 路（上限4）</b></td><td>硅基约 ¥35~50/百万字，OpenAI 可自填模型名兼容中转站</td></tr>
+            <tr><td><b>阿里百炼 / Fish 云端</b></td><td><b>云端并发 3 路（上限3）</b></td><td>百炼 SSE 直出免明文外链（¥15~45/百万字）；Fish 支持 MessagePack 克隆</td></tr>
+            <tr><td><b>火山豆包 v3 / MiniMax / ElevenLabs</b></td><td><b>防限流并发 2 路（上限3）</b></td><td>豆包走官方 v3 跨域直连（自动匹配 1.0/2.0）；MiniMax 含 1002/1039 限流自愈</td></tr>
             <tr><td><b>本机 Qwen3-TTS 1.7B</b></td><td><b>真 GPU Batch (1~6句)</b></td><td><b>¥0 免费</b> · 唯一单卡多角色同锅张量并行（8G默认3句 / 12G自动4句）</td></tr>
             <tr><td><b>本机 GPT-SoVITS / Fish / IndexTTS / VOICEVOX</b></td><td><b>单卡串行预载 (1句)</b></td><td><b>¥0 免费</b> · 无多角色Batch接口，自动逐句静默预载防爆显存（VOICEVOX单句&lt;0.4s）</td></tr>
-            <tr><td><b>硅基流动 / OpenAI兼容</b></td><td><b>云端并发 3 路（上限4）</b></td><td>硅基约 ¥35~50/百万字，OpenAI 约 $15/百万字，高吞吐直连快</td></tr>
-            <tr><td><b>阿里百炼 / Fish 云端</b></td><td><b>云端并发 3 路（上限3）</b></td><td>百炼约 ¥15~45/百万字（免显卡同源人声）；Fish 约 $15/百万字节（支持14种子声线）</td></tr>
-            <tr><td><b>火山豆包 / MiniMax / ElevenLabs</b></td><td><b>防限流并发 2 路（上限3）</b></td><td>自动适配平台并发锁（ElevenLabs Free=2/Starter=3），遇 429 自动退避降级</td></tr>
           </tbody>
         </table>
       </div>
-      <div class="f-tts-row">
-        <span>接口地址与密钥（本机引擎免填 Key）</span>
+      <div id="f-tts-cred-row" class="f-tts-row">
+        <span id="f-tts-cred-label">接口地址与密钥（本机引擎免填 Key）</span>
         <div class="f-tts-inline">
           <input id="f-tts-url" type="text" placeholder="http://127.0.0.1:8088" autocomplete="off">
           <input id="f-tts-key" type="password" placeholder="API Key（本机免填；豆包填 appid|token）" autocomplete="off">
           <button type="button" id="f-tts-test" class="f-tts-btn">🔊 测试连接</button>
         </div>
       </div>
+      <div id="f-tts-extra-row" class="f-tts-row hide">
+        <span id="f-tts-extra-label">附加参数</span>
+        <div class="f-tts-inline">
+          <input id="f-tts-extra" type="text" placeholder="" autocomplete="off">
+        </div>
+      </div>
+      <div id="f-tts-provider-tip" style="font-size:11px;opacity:.82;line-height:1.45;"></div>
       <div class="f-tts-inline">
         <label style="display:inline-flex;align-items:center;gap:4px;">配音语种
           <select id="f-tts-lang" style="width:auto;padding:4px 8px;font-size:12px;">
@@ -15145,16 +15163,19 @@ function 挂Galgame() {
     siliconflow: "https://api.siliconflow.cn/v1",
     bailian: "https://dashscope.aliyuncs.com/api/v1",
     fish_cloud: "https://api.fish.audio/v1",
-    minimax: "https://api.minimax.chat/v1/t2a_v2",
-    volcengine: "https://openspeech.bytedance.com/api/v1/tts",
+    minimax: "https://api.minimaxi.com/v1/t2a_v2",
+    volcengine: "https://openspeech.bytedance.com/api/v3/tts/unidirectional",
+    azure: "https://eastus.tts.speech.microsoft.com/cognitiveservices/v1",
     elevenlabs: "https://api.elevenlabs.io/v1",
-    openai_compat: "https://api.openai.com/v1"
+    openai_compat: "https://api.openai.com/v1",
+    webspeech: ""
   };
   var 语音配置 = {
     enabled: false,
     provider: "qwen_local",
     baseUrl: "http://127.0.0.1:8088",
     apiKey: "",
+    extraParam: "",
     lang: "auto",
     batchSize: "auto",
     speakProtagonist: false,
@@ -15162,20 +15183,22 @@ function 挂Galgame() {
     narratorVoice: "protag_male",
     bindings: {}
   };
-  /* 12 种本地模型与云端 API 并行/限流能力矩阵 */
+  /* 14 种本地模型、云端 API 与设备原生语音并行/限流能力矩阵 */
   var 平台并行策略表 = {
-    qwen_local:     { mode: "gpu_batch",    auto: 3, max: 6, label: "GPU 批并行" },
-    gptsovits:      { mode: "local_serial", auto: 1, max: 1, label: "单卡安全串行（防爆显存）" },
-    fish_local:     { mode: "local_serial", auto: 1, max: 1, label: "单卡安全串行（防爆显存）" },
-    indextts_local: { mode: "local_serial", auto: 1, max: 1, label: "单卡安全串行（防爆显存）" },
-    voicevox_local: { mode: "local_serial", auto: 1, max: 1, label: "本机极速串行（单句<0.4s）" },
-    siliconflow:    { mode: "cloud_http",   auto: 3, max: 4, label: "云端多路并发" },
-    openai_compat:  { mode: "cloud_http",   auto: 3, max: 4, label: "云端多路并发" },
-    bailian:        { mode: "cloud_http",   auto: 3, max: 3, label: "云端安全并发（防QPS限流）" },
-    fish_cloud:     { mode: "cloud_http",   auto: 3, max: 3, label: "云端安全并发" },
-    volcengine:     { mode: "cloud_http",   auto: 2, max: 3, label: "云端防限流并发" },
-    minimax:        { mode: "cloud_http",   auto: 2, max: 3, label: "云端防限流并发" },
-    elevenlabs:     { mode: "cloud_http",   auto: 2, max: 3, label: "云端严格并发锁适配" }
+    qwen_local:     { mode: "gpu_batch",     auto: 3, max: 6, label: "GPU 批并行" },
+    gptsovits:      { mode: "local_serial",  auto: 1, max: 1, label: "单卡安全串行（防爆显存）" },
+    fish_local:     { mode: "local_serial",  auto: 1, max: 1, label: "单卡安全串行（防爆显存）" },
+    indextts_local: { mode: "local_serial",  auto: 1, max: 1, label: "单卡安全串行（防爆显存）" },
+    voicevox_local: { mode: "local_serial",  auto: 1, max: 1, label: "本机极速串行（单句<0.4s）" },
+    siliconflow:    { mode: "cloud_http",    auto: 3, max: 4, label: "云端多路并发" },
+    openai_compat:  { mode: "cloud_http",    auto: 3, max: 4, label: "云端多路并发" },
+    azure:          { mode: "cloud_http",    auto: 3, max: 4, label: "云端多路并发" },
+    bailian:        { mode: "cloud_http",    auto: 3, max: 3, label: "云端安全并发（防QPS限流）" },
+    fish_cloud:     { mode: "cloud_http",    auto: 3, max: 3, label: "云端安全并发" },
+    volcengine:     { mode: "cloud_http",    auto: 2, max: 3, label: "云端防限流并发" },
+    minimax:        { mode: "cloud_http",    auto: 2, max: 3, label: "云端防限流并发" },
+    elevenlabs:     { mode: "cloud_http",    auto: 2, max: 3, label: "云端严格并发锁适配" },
+    webspeech:      { mode: "device_native", auto: 1, max: 1, label: "设备原生即时朗读" }
   };
   var 可用音色池 = 内置14声型.slice();
   var tts卡内包缓存 = undefined;
@@ -15184,7 +15207,7 @@ function 挂Galgame() {
   var tts原生音频元 = null, tts音频元 = null, tts当前音频元 = null, ttsCtx = null, ttsLowShelf = null, ttsHighShelf = null, ttsGain = null;
   var tts当前BlobUrl = "", tts发声中 = false, tts合成中 = false, tts播放序号 = 0, tts最近重播项 = null;
   var tts当前Live控制器 = null, tts预载代次 = 0, tts预载运行中 = false, tts屏代次 = 1, tts本轮已流式预热 = new Set(), tts流式待预热队 = [], tts流式预热运行中 = false, tts流式预热代次 = 0;
-  var tts检测推荐并行 = 3, tts显存已探 = false, tts批量接口不支持 = false, tts流式批量不支持 = false, tts云端限流降级 = {};
+  var tts检测推荐并行 = 3, tts显存已探 = false, tts批量接口不支持 = false, tts流式批量不支持 = false, tts云端限流降级 = {}, tts火山记忆档位 = {};
   var tts面板已绑 = false;
 
   function 是本地语音引擎() {
@@ -15232,6 +15255,59 @@ function 挂Galgame() {
     if (hint) {
       hint.textContent = "生效：" + 策.label + " × " + 效 + (策.mode === "cloud_http" ? "路" : "句");
     }
+    刷新TTS平台提示();
+  }
+  function 刷新TTS平台提示() {
+    var p = String(语音配置.provider || "qwen_local");
+    var credLabel = $("f-tts-cred-label"), extraRow = $("f-tts-extra-row");
+    var extraLabel = $("f-tts-extra-label"), extraInput = $("f-tts-extra");
+    var urlInput = $("f-tts-url"), keyInput = $("f-tts-key"), tipEl = $("f-tts-provider-tip");
+    var isNative = p === "webspeech";
+    if (credLabel) credLabel.textContent = isNative ? "设备原生语音（免地址、免密钥，直接点下方试听或测试连接）" : "接口地址与密钥（本机引擎免填 Key）";
+    if (urlInput) {
+      urlInput.classList.toggle("hide", isNative);
+      urlInput.placeholder = 平台默认地址表[p] || "http://127.0.0.1:8088";
+    }
+    if (keyInput) {
+      keyInput.classList.toggle("hide", isNative);
+      var kp = "API Key（本机引擎免填）";
+      if (p === "volcengine") kp = "appid|access_token（可加 |seed-tts-2.0）";
+      else if (p === "azure") kp = "Subscription Key（或填 region|key 如 eastus|xxx）";
+      else if (p === "siliconflow" || p === "bailian" || p === "minimax" || p === "fish_cloud" || p === "elevenlabs" || p === "openai_compat") kp = "请输入该平台的 API Key";
+      keyInput.placeholder = kp;
+    }
+    var extraCfg = {
+      volcengine: { label: "资源档位（可选）", ph: "留空自动探测 seed-tts-1.0 / seed-tts-2.0" },
+      openai_compat: { label: "模型名（可选）", ph: "默认 gpt-4o-mini-tts（中转站可填 tts-1 等）" },
+      gptsovits: { label: "参考音频 ref_audio_path", ph: "原版 api_v2.py 必填，如 D:\\voices\\ref.wav（可加 |参考文本）" },
+      indextts_local: { label: "模型名（可选）", ph: "默认 tts-1（按本地整合包接口要求填写）" }
+    }[p];
+    if (extraRow && extraLabel && extraInput) {
+      if (extraCfg) {
+        extraRow.classList.remove("hide");
+        extraLabel.textContent = extraCfg.label;
+        extraInput.placeholder = extraCfg.ph;
+        if (extraInput.value !== (语音配置.extraParam || "")) extraInput.value = 语音配置.extraParam || "";
+      } else {
+        extraRow.classList.add("hide");
+      }
+    }
+    if (tipEl) {
+      var tips = {
+        volcengine: "💡 火山豆包已升级官方 v3 接口跨域直连（免反代）：Key 填 appid|access_token，留空附加栏将自动适配 1.0/2.0 音色。",
+        minimax: "💡 国内新号默认走 api.minimaxi.com；海外账号请将上方地址改为 https://api.minimax.io/v1/t2a_v2。",
+        bailian: "💡 使用阿里云百炼 DashScope SSE 流式直出 WAV（免除 HTTP 明文外链在手机端的拦截风险），无需填 compatible-mode 地址。",
+        azure: "💡 微软 Azure Speech 免费档每月 50 万字符，中/日/英全部原生高自然度直连；默认区域 eastus，可在地址中替换区域或填 region|Key。",
+        webspeech: "💡 直接调用设备系统自带语音引擎，免费、免 Key、免网络，适合快速体验（音色取决于当前手机或电脑系统装好的语音包）。",
+        openai_compat: "💡 已剥离非标准字段，兼容官方及各类中转站；若中转站只开通 tts-1，请在上方模型名栏填写 tts-1。",
+        fish_cloud: "💡 内置声型母带将以标准 MessagePack 协议直传；国内直连如超时需开启代理，也可改选国内免代理云平台。",
+        elevenlabs: "💡 国内直连需开启代理；免费额度约 1 万字/月，Free 档自动锁为 2 路并发防限流。",
+        voicevox_local: "💡 若浏览器报跨域拒绝，请为本地 VOICEVOX Engine 启动参数加上 --cors_policy_mode all。",
+        gptsovits: "💡 若原版 api_v2.py 报跨域错误，需在启动服务时开启 CORS；且必须在上方填写 ref_audio_path。"
+      };
+      tipEl.textContent = tips[p] || "";
+      tipEl.classList.toggle("hide", !tipEl.textContent);
+    }
   }
   async function 自动探测本机显存档位() {
     if (tts显存已探 || !是本地语音引擎()) { 同步并行档位UI(); return; }
@@ -15269,8 +15345,21 @@ function 挂Galgame() {
       if (/\/(?:api\/tts|dsh-card-studio\/tts)\b/i.test(u.pathname)) {
         return 平台默认地址表[provider] || "http://127.0.0.1:8088";
       }
+      if (provider === "volcengine" && u.hostname === "openspeech.bytedance.com" && /\/api\/v1\/tts\/?$/i.test(u.pathname)) {
+        return 平台默认地址表.volcengine;
+      }
+      if (provider === "bailian" && /\/compatible-mode\//i.test(u.pathname)) {
+        return 平台默认地址表.bailian;
+      }
     } catch (eU) {}
     return s;
+  }
+  function 是移动端设备() {
+    try {
+      if (typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod|Mobile/i.test(String(navigator.userAgent || ""))) return true;
+      if (typeof window !== "undefined" && window.innerWidth > 0 && window.innerWidth <= 820 && ("ontouchstart" in window)) return true;
+    } catch (eM) {}
+    return false;
   }
   function 载入TTS设置() {
     var 触发清洗 = false;
@@ -15296,16 +15385,19 @@ function 挂Galgame() {
         }
       }
     } catch (e0) {}
+    var 曾存全局 = false;
     try {
-      var 全局 = JSON.parse(localStorage.getItem("eleckoi.gal.tts.global") || "{}");
+      var 全局 = JSON.parse(localStorage.getItem("eleckoi.gal.tts.global") || "null");
       if (全局 && typeof 全局 === "object") {
+        曾存全局 = !!全局.provider;
         if (全局.provider) 语音配置.provider = String(全局.provider);
-        if (全局.baseUrl) {
+        if (全局.baseUrl !== undefined) {
           var 清全 = 清洗历史插件TTS地址(语音配置.provider, 全局.baseUrl);
           if (清全 !== String(全局.baseUrl).trim()) 触发清洗 = true;
           语音配置.baseUrl = 清全;
         }
         if (全局.apiKey !== undefined) 语音配置.apiKey = String(全局.apiKey);
+        if (全局.extraParam !== undefined) 语音配置.extraParam = String(全局.extraParam);
         if (全局.lang) 语音配置.lang = String(全局.lang);
         if (全局.batchSize) 语音配置.batchSize = String(全局.batchSize);
       }
@@ -15319,7 +15411,7 @@ function 挂Galgame() {
         if (typeof 本卡.narratorVoice === "string" && 本卡.narratorVoice) 语音配置.narratorVoice = String(本卡.narratorVoice);
         if (本卡.batchSize) 语音配置.batchSize = String(本卡.batchSize);
         if (本卡.provider) 语音配置.provider = String(本卡.provider);
-        if (本卡.baseUrl) {
+        if (本卡.baseUrl !== undefined) {
           var 清卡 = 清洗历史插件TTS地址(语音配置.provider, 本卡.baseUrl);
           if (清卡 !== String(本卡.baseUrl).trim()) 触发清洗 = true;
           语音配置.baseUrl = 清卡;
@@ -15328,6 +15420,10 @@ function 挂Galgame() {
         if (本卡.bindings && typeof 本卡.bindings === "object") 语音配置.bindings = Object.assign({}, 本卡.bindings);
       }
     } catch (e2) {}
+    if (!曾存全局 && 是移动端设备() && 语音配置.provider === "qwen_local") {
+      语音配置.provider = "siliconflow";
+      语音配置.baseUrl = 平台默认地址表.siliconflow;
+    }
     if (触发清洗) 保存TTS设置();
   }
   function 保存TTS设置() {
@@ -15336,6 +15432,7 @@ function 挂Galgame() {
         provider: 语音配置.provider,
         baseUrl: 语音配置.baseUrl,
         apiKey: 语音配置.apiKey,
+        extraParam: 语音配置.extraParam || "",
         lang: 语音配置.lang,
         batchSize: 语音配置.batchSize || "auto"
       }));
@@ -15751,7 +15848,7 @@ function 挂Galgame() {
         音.webkitPreservesPitch = true;
         音.mozPreservesPitch = true;
       } catch (e) {}
-      var 原生调速 = ["gptsovits", "siliconflow", "minimax", "volcengine", "elevenlabs", "openai_compat", "voicevox_local"].indexOf(语音配置.provider) >= 0;
+      var 原生调速 = ["gptsovits", "siliconflow", "minimax", "volcengine", "azure", "elevenlabs", "openai_compat", "voicevox_local", "webspeech"].indexOf(语音配置.provider) >= 0;
       音.playbackRate = 原生调速 ? 1.0 : spd;
     }
   }
@@ -15803,6 +15900,7 @@ function 挂Galgame() {
       if (a) { try { a.onended = null; a.onerror = null; a.pause(); a.currentTime = 0; } catch (e) {} }
     });
     tts当前音频元 = null;
+    try { if (typeof window !== "undefined" && window.speechSynthesis) window.speechSynthesis.cancel(); } catch (eWS) {}
     if (tts当前BlobUrl) {
       try { URL.revokeObjectURL(tts当前BlobUrl); } catch (e2) {}
       tts当前BlobUrl = "";
@@ -15929,6 +16027,30 @@ function 挂Galgame() {
       JA_M01: "male-qn-qingse", JA_M02: "male-qn-daxuesheng", JA_M03: "male-qn-jingying", JA_M04: "male-qn-badao"
     },
     volcengine: {
+      F01: "zh_female_shuangkuaisisi_moon_bigtts", F02: "zh_female_wanwanxiaohe_moon_bigtts", F03: "zh_female_cancan_mars_bigtts", F04: "zh_female_linjia_mars_bigtts",
+      F05: "zh_female_meilinvyou_moon_bigtts", F06: "zh_female_shuangkuaisisi_moon_bigtts", F07: "zh_female_meilinvyou_moon_bigtts", F08: "zh_female_wanwanxiaohe_moon_bigtts",
+      F09: "zh_female_meilinvyou_moon_bigtts", F10: "zh_female_cancan_mars_bigtts", F11: "zh_female_wanwanxiaohe_moon_bigtts", F12: "zh_female_linjia_mars_bigtts",
+      F13: "zh_female_linjia_mars_bigtts", F14: "zh_female_cancan_mars_bigtts", F15: "zh_female_shuangkuaisisi_moon_bigtts",
+      JA_F01: "zh_female_shuangkuaisisi_moon_bigtts", JA_F02: "zh_female_cancan_mars_bigtts", JA_F03: "zh_female_cancan_mars_bigtts",
+      JA_F04: "zh_female_wanwanxiaohe_moon_bigtts", JA_F05: "zh_female_linjia_mars_bigtts", JA_F06: "zh_female_meilinvyou_moon_bigtts",
+      M01: "zh_male_shaonianzixin_moon_bigtts", M02: "zh_male_yangguangqingnian_moon_bigtts", M03: "zh_male_wennuanahu_moon_bigtts", M04: "zh_male_yangguangqingnian_moon_bigtts",
+      M05: "zh_male_yuanboxiaoshu_moon_bigtts", M06: "zh_male_wennuanahu_moon_bigtts",
+      M07: "zh_male_yuanboxiaoshu_moon_bigtts", M08: "zh_male_yangguangqingnian_moon_bigtts", M09: "zh_male_yuanboxiaoshu_moon_bigtts", M10: "zh_male_shaonianzixin_moon_bigtts", M11: "zh_male_yangguangqingnian_moon_bigtts",
+      JA_M01: "zh_male_shaonianzixin_moon_bigtts", JA_M02: "zh_male_yangguangqingnian_moon_bigtts", JA_M03: "zh_male_wennuanahu_moon_bigtts", JA_M04: "zh_male_yuanboxiaoshu_moon_bigtts"
+    },
+    volcengine_v2: {
+      F01: "zh_female_vv_uranus_bigtts", F02: "zh_female_xiaohe_uranus_bigtts", F03: "zh_female_sajiaoxuemei_uranus_bigtts", F04: "zh_female_vv_uranus_bigtts",
+      F05: "zh_female_xiaohe_uranus_bigtts", F06: "zh_female_vv_uranus_bigtts", F07: "zh_female_vv_uranus_bigtts", F08: "zh_female_xiaohe_uranus_bigtts",
+      F09: "zh_female_xiaohe_uranus_bigtts", F10: "zh_female_sajiaoxuemei_uranus_bigtts", F11: "zh_female_xiaohe_uranus_bigtts", F12: "zh_female_sajiaoxuemei_uranus_bigtts",
+      F13: "zh_female_sajiaoxuemei_uranus_bigtts", F14: "zh_female_xiaohe_uranus_bigtts", F15: "zh_female_vv_uranus_bigtts",
+      JA_F01: "zh_female_vv_uranus_bigtts", JA_F02: "zh_female_sajiaoxuemei_uranus_bigtts", JA_F03: "zh_female_sajiaoxuemei_uranus_bigtts",
+      JA_F04: "zh_female_xiaohe_uranus_bigtts", JA_F05: "zh_female_xiaohe_uranus_bigtts", JA_F06: "zh_female_vv_uranus_bigtts",
+      M01: "zh_male_m191_uranus_bigtts", M02: "zh_male_liufei_uranus_bigtts", M03: "zh_male_liufei_uranus_bigtts", M04: "zh_male_liufei_uranus_bigtts",
+      M05: "zh_male_m191_uranus_bigtts", M06: "zh_male_liufei_uranus_bigtts",
+      M07: "zh_male_m191_uranus_bigtts", M08: "zh_male_liufei_uranus_bigtts", M09: "zh_male_m191_uranus_bigtts", M10: "zh_male_m191_uranus_bigtts", M11: "zh_male_liufei_uranus_bigtts",
+      JA_M01: "zh_male_m191_uranus_bigtts", JA_M02: "zh_male_liufei_uranus_bigtts", JA_M03: "zh_male_liufei_uranus_bigtts", JA_M04: "zh_male_m191_uranus_bigtts"
+    },
+    volcengine_v1: {
       F01: "BV001_streaming", F02: "BV406_streaming", F03: "BV421_streaming", F04: "BV051_streaming",
       F05: "BV034_streaming", F06: "BV001_streaming", F07: "BV034_streaming", F08: "BV406_streaming",
       F09: "BV034_streaming", F10: "BV051_streaming", F11: "BV034_streaming", F12: "BV406_streaming",
@@ -15939,6 +16061,42 @@ function 挂Galgame() {
       M05: "BV102_streaming", M06: "BV119_streaming",
       M07: "BV102_streaming", M08: "BV051_streaming", M09: "BV102_streaming", M10: "BV002_streaming", M11: "BV051_streaming",
       JA_M01: "BV002_streaming", JA_M02: "BV419_streaming", JA_M03: "BV119_streaming", JA_M04: "BV102_streaming"
+    },
+    azure_zh: {
+      F01: "zh-CN-XiaohanNeural", F02: "zh-CN-XiaoxiaoNeural", F03: "zh-CN-XiaoyiNeural", F04: "zh-CN-XiaomengNeural",
+      F05: "zh-CN-XiaoruiNeural", F06: "zh-CN-XiaohanNeural", F07: "zh-CN-XiaohanNeural", F08: "zh-CN-XiaoxiaoNeural",
+      F09: "zh-CN-XiaoruiNeural", F10: "zh-CN-XiaoshuangNeural", F11: "zh-CN-XiaoruiNeural", F12: "zh-CN-XiaomengNeural",
+      F13: "zh-CN-XiaoyiNeural", F14: "zh-CN-XiaomengNeural", F15: "zh-CN-XiaohanNeural",
+      JA_F01: "zh-CN-XiaohanNeural", JA_F02: "zh-CN-XiaoyiNeural", JA_F03: "zh-CN-XiaomengNeural",
+      JA_F04: "zh-CN-XiaoxiaoNeural", JA_F05: "zh-CN-XiaoxiaoNeural", JA_F06: "zh-CN-XiaoruiNeural",
+      M01: "zh-CN-YunxiNeural", M02: "zh-CN-YunjianNeural", M03: "zh-CN-YunyangNeural", M04: "zh-CN-YunjianNeural",
+      M05: "zh-CN-YunzeNeural", M06: "zh-CN-YunyangNeural",
+      M07: "zh-CN-YunzeNeural", M08: "zh-CN-YunxiaNeural", M09: "zh-CN-YunzeNeural", M10: "zh-CN-YunxiNeural", M11: "zh-CN-YunxiaNeural",
+      JA_M01: "zh-CN-YunxiNeural", JA_M02: "zh-CN-YunjianNeural", JA_M03: "zh-CN-YunyangNeural", JA_M04: "zh-CN-YunzeNeural"
+    },
+    azure_ja: {
+      F01: "ja-JP-ShioriNeural", F02: "ja-JP-NanamiNeural", F03: "ja-JP-AoiNeural", F04: "ja-JP-MayuNeural",
+      F05: "ja-JP-ShioriNeural", F06: "ja-JP-ShioriNeural", F07: "ja-JP-ShioriNeural", F08: "ja-JP-NanamiNeural",
+      F09: "ja-JP-ShioriNeural", F10: "ja-JP-AoiNeural", F11: "ja-JP-NanamiNeural", F12: "ja-JP-MayuNeural",
+      F13: "ja-JP-AoiNeural", F14: "ja-JP-MayuNeural", F15: "ja-JP-ShioriNeural",
+      JA_F01: "ja-JP-ShioriNeural", JA_F02: "ja-JP-AoiNeural", JA_F03: "ja-JP-MayuNeural",
+      JA_F04: "ja-JP-NanamiNeural", JA_F05: "ja-JP-NanamiNeural", JA_F06: "ja-JP-ShioriNeural",
+      M01: "ja-JP-DaichiNeural", M02: "ja-JP-KeitaNeural", M03: "ja-JP-NaokiNeural", M04: "ja-JP-KeitaNeural",
+      M05: "ja-JP-NaokiNeural", M06: "ja-JP-KeitaNeural",
+      M07: "ja-JP-NaokiNeural", M08: "ja-JP-KeitaNeural", M09: "ja-JP-NaokiNeural", M10: "ja-JP-DaichiNeural", M11: "ja-JP-KeitaNeural",
+      JA_M01: "ja-JP-DaichiNeural", JA_M02: "ja-JP-KeitaNeural", JA_M03: "ja-JP-NaokiNeural", JA_M04: "ja-JP-NaokiNeural"
+    },
+    azure_en: {
+      F01: "en-US-AriaNeural", F02: "en-US-JennyNeural", F03: "en-US-AnaNeural", F04: "en-US-MichelleNeural",
+      F05: "en-US-AriaNeural", F06: "en-US-MichelleNeural", F07: "en-US-AriaNeural", F08: "en-US-JennyNeural",
+      F09: "en-US-MichelleNeural", F10: "en-US-AnaNeural", F11: "en-US-MichelleNeural", F12: "en-US-JennyNeural",
+      F13: "en-US-AnaNeural", F14: "en-US-JennyNeural", F15: "en-US-AriaNeural",
+      JA_F01: "en-US-AriaNeural", JA_F02: "en-US-AnaNeural", JA_F03: "en-US-JennyNeural",
+      JA_F04: "en-US-JennyNeural", JA_F05: "en-US-MichelleNeural", JA_F06: "en-US-AriaNeural",
+      M01: "en-US-GuyNeural", M02: "en-US-AndrewNeural", M03: "en-US-ChristopherNeural", M04: "en-US-AndrewNeural",
+      M05: "en-US-ChristopherNeural", M06: "en-US-AndrewNeural",
+      M07: "en-US-ChristopherNeural", M08: "en-US-AndrewNeural", M09: "en-US-ChristopherNeural", M10: "en-US-GuyNeural", M11: "en-US-AndrewNeural",
+      JA_M01: "en-US-GuyNeural", JA_M02: "en-US-AndrewNeural", JA_M03: "en-US-ChristopherNeural", JA_M04: "en-US-ChristopherNeural"
     },
     elevenlabs: {
       F01: "EXAVITQu4vr4xnSDxMaL", F02: "Xb7hH8MSUJpSbSDYk0k2", F03: "cgSgspJ2msm6clMCkdW9", F04: "cgSgspJ2msm6clMCkdW9",
@@ -15961,7 +16119,132 @@ function 挂Galgame() {
       JA_M01: "13", JA_M02: "11", JA_M03: "52", JA_M04: "21"
     }
   };
+  var 情绪映射MiniMax = {
+    平静: "calm", 思考: "calm", 坚定: "calm",
+    微笑: "happy", 幸福: "happy", 干劲: "happy", 害羞: "happy",
+    生气: "angry", 惊讶: "surprised",
+    难过: "sad", 哭泣: "sad", 担忧: "fearful"
+  };
+  var 情绪描述简表 = {
+    平静: "用平稳自然、不急不缓的语气说",
+    思考: "略带思索和轻停顿，声音微沉地说",
+    坚定: "吐字笃定有力、干脆利落地说",
+    微笑: "带着轻微笑意，语气温和放松地说",
+    幸福: "用轻柔温暖、满含笑意的语气说",
+    干劲: "用明亮有精神、充满干劲的语气说",
+    生气: "带着明显怒意和压迫感、重音分明地说",
+    惊讶: "带着意外和惊讶，语调微微上扬地说",
+    难过: "放轻放慢声音，带着低落难过的语气说",
+    哭泣: "声音微微发颤哽咽、语速放慢地说",
+    担忧: "用温柔关切、略带紧张担忧的语气说",
+    害羞: "声音放轻，带着不好意思和轻微停顿地说"
+  };
+  function base64转字节(b64) {
+    var clean = String(b64 || "").replace(/^data:[^;]+;base64,/, "");
+    var bin = atob(clean);
+    var u8 = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return u8;
+  }
+  function 拼接字节数组(arrList) {
+    var total = 0;
+    for (var i = 0; i < arrList.length; i++) {
+      if (arrList[i] && arrList[i].length) total += arrList[i].length;
+    }
+    var out = new Uint8Array(total);
+    var off = 0;
+    for (var j = 0; j < arrList.length; j++) {
+      var a = arrList[j];
+      if (!a || !a.length) continue;
+      out.set(a, off);
+      off += a.length;
+    }
+    return out;
+  }
+  function 封装PCM为WAV(pcmU8, sampleRate, channels, bitsPerSample) {
+    var u8 = pcmU8 instanceof Uint8Array ? pcmU8 : new Uint8Array(pcmU8 || 0);
+    if (u8.length >= 12 && u8[0] === 0x52 && u8[1] === 0x49 && u8[2] === 0x46 && u8[3] === 0x46) return u8;
+    var sr = Number(sampleRate) || 24000, ch = Number(channels) || 1, bps = Number(bitsPerSample) || 16;
+    var blockAlign = ch * (bps >> 3), byteRate = sr * blockAlign, dataLen = u8.length;
+    var wav = new Uint8Array(44 + dataLen), dv = new DataView(wav.buffer);
+    wav.set([0x52, 0x49, 0x46, 0x46], 0);
+    dv.setUint32(4, 36 + dataLen, true);
+    wav.set([0x57, 0x41, 0x56, 0x45, 0x66, 0x6d, 0x74, 0x20], 8);
+    dv.setUint32(16, 16, true);
+    dv.setUint16(20, 1, true);
+    dv.setUint16(22, ch, true);
+    dv.setUint32(24, sr, true);
+    dv.setUint32(28, byteRate, true);
+    dv.setUint16(32, blockAlign, true);
+    dv.setUint16(34, bps, true);
+    wav.set([0x64, 0x61, 0x74, 0x61], 36);
+    dv.setUint32(40, dataLen, true);
+    wav.set(u8, 44);
+    return wav;
+  }
+  function 编码MsgPack(val) {
+    var parts = [];
+    var enc = typeof TextEncoder !== "undefined" ? new TextEncoder() : null;
+    function utf8Bytes(s) {
+      if (enc) return enc.encode(s);
+      var uri = unescape(encodeURIComponent(s));
+      var a = new Uint8Array(uri.length);
+      for (var i = 0; i < uri.length; i++) a[i] = uri.charCodeAt(i);
+      return a;
+    }
+    function writeStr(s) {
+      var b = utf8Bytes(s), n = b.length;
+      if (n < 32) parts.push(new Uint8Array([0xa0 | n]));
+      else if (n < 256) parts.push(new Uint8Array([0xd9, n]));
+      else if (n < 65536) parts.push(new Uint8Array([0xda, (n >> 8) & 255, n & 255]));
+      else parts.push(new Uint8Array([0xdb, (n >>> 24) & 255, (n >> 16) & 255, (n >> 8) & 255, n & 255]));
+      parts.push(b);
+    }
+    function writeU8(b) {
+      var n = b.length;
+      if (n < 256) parts.push(new Uint8Array([0xc4, n]));
+      else if (n < 65536) parts.push(new Uint8Array([0xc5, (n >> 8) & 255, n & 255]));
+      else parts.push(new Uint8Array([0xc6, (n >>> 24) & 255, (n >> 16) & 255, (n >> 8) & 255, n & 255]));
+      parts.push(b);
+    }
+    function writeVal(v) {
+      if (v === null || v === undefined) { parts.push(new Uint8Array([0xc0])); return; }
+      if (typeof v === "boolean") { parts.push(new Uint8Array([v ? 0xc3 : 0xc2])); return; }
+      if (typeof v === "number") {
+        if (Number.isInteger(v) && v >= 0 && v < 128) { parts.push(new Uint8Array([v])); return; }
+        if (Number.isInteger(v) && v >= -32 && v < 0) { parts.push(new Uint8Array([v & 255])); return; }
+        var fb = new Uint8Array(9), fdv = new DataView(fb.buffer);
+        fb[0] = 0xcb; fdv.setFloat64(1, v, false); parts.push(fb); return;
+      }
+      if (typeof v === "string") { writeStr(v); return; }
+      if (v instanceof Uint8Array) { writeU8(v); return; }
+      if (v instanceof ArrayBuffer) { writeU8(new Uint8Array(v)); return; }
+      if (Array.isArray(v)) {
+        var al = v.length;
+        if (al < 16) parts.push(new Uint8Array([0x90 | al]));
+        else parts.push(new Uint8Array([0xdc, (al >> 8) & 255, al & 255]));
+        for (var i = 0; i < al; i++) writeVal(v[i]);
+        return;
+      }
+      var ks = Object.keys(v).filter(function (k) { return v[k] !== undefined; });
+      var kl = ks.length;
+      if (kl < 16) parts.push(new Uint8Array([0x80 | kl]));
+      else parts.push(new Uint8Array([0xde, (kl >> 8) & 255, kl & 255]));
+      for (var j = 0; j < kl; j++) { writeStr(ks[j]); writeVal(v[ks[j]]); }
+    }
+    writeVal(val);
+    return 拼接字节数组(parts);
+  }
+  function 转义XML(s) {
+    return String(s || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&apos;");
+  }
   var tts直连译缓存 = new Map();
+  var ttsGoogle译熔断至 = 0;
   async function 直连轻译台词(台词, 目标语, signal) {
     if (!台词 || (目标语 !== "ja" && 目标语 !== "en")) return 台词;
     var 含汉字 = /[\u4e00-\u9fff]/.test(台词), 含假名 = /[\u3040-\u30ff]/.test(台词);
@@ -15972,18 +16255,32 @@ function 挂Galgame() {
     if (目标语 === "en" && !含汉字) return 台词;
     var 键 = 目标语 + "|" + 台词;
     if (tts直连译缓存.has(键)) return tts直连译缓存.get(键);
-    var 请求一次 = async function () {
+    var 请求Google = async function () {
       var u = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=" + 目标语 + "&dt=t&q=" + encodeURIComponent(台词);
-      var r = await fetch(u, { signal: signal || (AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined) });
+      var r = await fetch(u, { signal: signal || (AbortSignal.timeout ? AbortSignal.timeout(3200) : undefined) });
       if (!r || !r.ok) return "";
       var j = await r.json();
       if (!Array.isArray(j) || !Array.isArray(j[0])) return "";
       return j[0].map(function (s) { return (Array.isArray(s) && s[0]) ? s[0] : ""; }).join("").trim();
     };
+    var 请求MyMemory = async function () {
+      var u2 = "https://api.mymemory.translated.net/get?q=" + encodeURIComponent(台词) + "&langpair=" + encodeURIComponent("zh-CN|" + 目标语);
+      var r2 = await fetch(u2, { signal: signal || (AbortSignal.timeout ? AbortSignal.timeout(3500) : undefined) });
+      if (!r2 || !r2.ok) return "";
+      var j2 = await r2.json();
+      var cand = String((j2 && j2.responseData && j2.responseData.translatedText) || "").trim();
+      if (!cand || /MYMEMORY WARNING|QUERY LENGTH LIMIT|PLEASE SELECT/i.test(cand)) return "";
+      return cand;
+    };
     var out = "";
-    try { out = await 请求一次(); } catch (e1) {}
+    if (Date.now() >= ttsGoogle译熔断至) {
+      try { out = await 请求Google(); } catch (e1) {}
+      if (!out && (!signal || !signal.aborted)) {
+        ttsGoogle译熔断至 = Date.now() + 180000;
+      }
+    }
     if (!out && (!signal || !signal.aborted)) {
-      try { out = await 请求一次(); } catch (e2) {}
+      try { out = await 请求MyMemory(); } catch (e2) {}
     }
     if (out) {
       if (目标语 === "ja") {
@@ -16082,48 +16379,99 @@ function 挂Galgame() {
         ? await 直连轻译台词(净, 需日译 ? "ja" : "en", ac.signal) : 净;
       var 直连日译回退 = (prov !== "qwen_local" && 需日译 && 读文 === 净 && /[\u4e00-\u9fff]/.test(净));
       var 头 = { "content-type": "application/json" };
-      if (是本地语音引擎()) 头["x-tts-priority"] = 优先级;
+      if (prov === "qwen_local") 头["x-tts-priority"] = 优先级;
       if (prov === "voicevox_local") {
-        var qUrl = 基 + "/audio_query?text=" + encodeURIComponent(读文) + "&speaker=" + encodeURIComponent(spk);
-        var qr = await fetch(qUrl, { method: "POST", signal: ac.signal });
-        if (!qr || !qr.ok) throw new Error("VOICEVOX audio_query 失败 HTTP " + (qr ? qr.status : 0));
-        var qj = await qr.json();
-        qj.speedScale = spd;
-        r = await fetch(基 + "/synthesis?speaker=" + encodeURIComponent(spk), {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          signal: ac.signal,
-          body: JSON.stringify(qj)
-        });
-        mime = "audio/wav";
+        try {
+          var qUrl = 基 + "/audio_query?text=" + encodeURIComponent(读文) + "&speaker=" + encodeURIComponent(spk);
+          var qr = await fetch(qUrl, { method: "POST", signal: ac.signal });
+          if (!qr || !qr.ok) throw new Error("VOICEVOX audio_query 失败 HTTP " + (qr ? qr.status : 0));
+          var qj = await qr.json();
+          qj.speedScale = spd;
+          r = await fetch(基 + "/synthesis?speaker=" + encodeURIComponent(spk), {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            signal: ac.signal,
+            body: JSON.stringify(qj)
+          });
+          mime = "audio/wav";
+        } catch (eVV) {
+          if (ac.signal.aborted) throw eVV;
+          if (/Failed to fetch|NetworkError|Load failed/i.test(String(eVV && eVV.message || eVV))) {
+            throw new Error("无法直连本机 VOICEVOX Engine，请确认已启动并用 --cors_policy_mode all 允许浏览器跨域");
+          }
+          throw eVV;
+        }
       } else if (prov === "gptsovits") {
+        var extraRef = String(语音配置.extraParam || "").trim();
+        var refParts = extraRef.indexOf("|") >= 0 ? extraRef.split("|") : [extraRef, ""];
+        var refPath = (refParts[0] || "").trim() || (spk && !/^(?:JA_)?[FM]\d{2}_/.test(spk) ? spk : "");
+        if (!refPath) {
+          throw new Error("GPT-SoVITS 原版接口需要填写参考音频路径（ref_audio_path），请在上方附加参数栏填入本机参考音频路径");
+        }
         var gLang = (需日译 && !直连日译回退) ? "ja" : (语音配置.lang === "en" ? "en" : "zh");
-        var gBody = { text: 读文, text_lang: gLang, prompt_lang: "zh", speed_factor: spd, media_type: "wav" };
-        if (spk && !/^(?:JA_)?[FM]\d{2}_/.test(spk)) gBody.ref_audio_path = spk;
-        r = await fetch(基.endsWith("/tts") ? 基 : (基 + "/tts"), {
-          method: "POST",
-          headers: 头,
-          signal: ac.signal,
-          body: JSON.stringify(gBody)
-        });
+        var gBody = {
+          text: 读文,
+          text_lang: gLang,
+          ref_audio_path: refPath,
+          prompt_text: (refParts[1] || "").trim(),
+          prompt_lang: gLang,
+          speed_factor: spd,
+          media_type: "wav"
+        };
+        try {
+          r = await fetch(基.endsWith("/tts") ? 基 : (基 + "/tts"), {
+            method: "POST",
+            headers: 头,
+            signal: ac.signal,
+            body: JSON.stringify(gBody)
+          });
+        } catch (eGSV) {
+          if (ac.signal.aborted) throw eGSV;
+          if (/Failed to fetch|NetworkError|Load failed/i.test(String(eGSV && eGSV.message || eGSV))) {
+            throw new Error("无法直连本机 GPT-SoVITS：原版 api_v2.py 默认未开放浏览器跨域（CORS），请开启服务端 CORS 或改用本机 Qwen3-TTS / 云端直连");
+          }
+          throw eGSV;
+        }
         mime = "audio/wav";
       } else if (prov === "minimax") {
         if (语音配置.apiKey) 头.authorization = "Bearer " + 语音配置.apiKey;
         var mmUrl = 基.endsWith("/t2a_v2") ? 基 : (基.endsWith("/v1") ? (基 + "/t2a_v2") : (基 + "/v1/t2a_v2"));
+        var mmBody = {
+          model: "speech-02-turbo",
+          text: 读文,
+          stream: false,
+          voice_setting: { voice_id: spk, speed: spd, vol: 1, pitch: 0, emotion: 情绪映射MiniMax[mood] || "calm" },
+          audio_setting: { sample_rate: 32000, bitrate: 128000, format: "mp3", channel: 1 }
+        };
+        if (直连日译回退 || 语音配置.lang === "zh") mmBody.language_boost = "Chinese";
+        else if (需日译) mmBody.language_boost = "Japanese";
+        else if (语音配置.lang === "en") mmBody.language_boost = "English";
         r = await fetch(mmUrl, {
           method: "POST",
           headers: 头,
           signal: ac.signal,
-          body: JSON.stringify({
-            model: "speech-02-turbo",
-            text: 读文,
-            stream: false,
-            voice_setting: { voice_id: spk, speed: spd, vol: 1, pitch: 0 },
-            audio_setting: { sample_rate: 32000, bitrate: 128000, format: "mp3", channel: 1 }
-          })
+          body: JSON.stringify(mmBody)
         });
         if (r && r.ok) {
           var mj = await r.json();
+          var mmCode = mj && mj.base_resp && Number(mj.base_resp.status_code);
+          if (mmCode && (mmCode === 1002 || mmCode === 1039)) {
+            if (!选项._retried429 && !ac.signal.aborted) {
+              tts云端限流降级.minimax = 1;
+              同步并行档位UI();
+              var mmWait = await new Promise(function (res) {
+                var tm = setTimeout(function () { res(true); }, 820);
+                ac.signal.addEventListener("abort", function () { clearTimeout(tm); res(false); }, { once: true });
+              });
+              if (!mmWait || ac.signal.aborted) return null;
+              tts在途.delete(键);
+              return 请求语音字节(名, 净, mood, { priority: 优先级, signal: 选项.signal, 已清洗: true, 严格报错: 选项.严格报错, _retried429: true });
+            }
+            throw new Error("MiniMax 触发限流 (" + mmCode + ")：" + ((mj.base_resp && mj.base_resp.status_msg) || "请稍候"));
+          }
+          if (mmCode === 1004) {
+            throw new Error("MiniMax 鉴权失败 (1004)：请检查 API Key 及域名（国内号用 api.minimaxi.com，海外号用 api.minimax.io）");
+          }
           var hex = mj && mj.data && mj.data.audio;
           if (!hex) throw new Error((mj && mj.base_resp && mj.base_resp.status_msg) || "MiniMax 未返回音频");
           var u8 = new Uint8Array(hex.length >>> 1);
@@ -16132,61 +16480,198 @@ function 挂Galgame() {
         }
       } else if (prov === "bailian") {
         if (语音配置.apiKey) 头.authorization = "Bearer " + 语音配置.apiKey;
-        var blUrl = 基.indexOf("multimodal-generation") >= 0 ? 基 : (基 + "/services/aigc/multimodal-generation/generation");
+        var blBase = /\/compatible-mode\//i.test(基) ? 平台默认地址表.bailian : 基;
+        var blUrl = blBase.indexOf("multimodal-generation") >= 0 ? blBase : (blBase + "/services/aigc/multimodal-generation/generation");
+        var blLangType = 直连日译回退 ? "Chinese" : (需日译 ? "Japanese" : (语音配置.lang === "en" ? "English" : (语音配置.lang === "zh" ? "Chinese" : "Auto")));
+        头["X-DashScope-SSE"] = "enable";
         r = await fetch(blUrl, {
           method: "POST",
           headers: 头,
           signal: ac.signal,
-          body: JSON.stringify({ model: "qwen3-tts-flash", input: { text: 读文, voice: spk } })
+          body: JSON.stringify({ model: "qwen3-tts-flash", input: { text: 读文, voice: spk, language_type: blLangType } })
         });
         if (r && r.ok) {
-          var blj = await r.json();
-          var blAud = (blj && blj.output && blj.output.audio) || {};
-          if (blAud.data) {
-            var binStr = atob(blAud.data);
-            var bu8 = new Uint8Array(binStr.length);
-            for (var bi = 0; bi < binStr.length; bi++) bu8[bi] = binStr.charCodeAt(bi);
-            buf = bu8.buffer;
-            mime = "audio/wav";
-          } else if (blAud.url) {
-            var ar = await fetch(blAud.url, { signal: ac.signal });
-            if (!ar.ok) throw new Error("百炼音频下载失败 HTTP " + ar.status);
-            buf = await ar.arrayBuffer();
-            mime = ar.headers.get("content-type") || "audio/wav";
+          var blCT = String((r.headers && r.headers.get && r.headers.get("content-type")) || "").toLowerCase();
+          var blTxt = await r.text();
+          if (blCT.indexOf("text/event-stream") >= 0 || /(?:^|\n)data\s*:/.test(blTxt)) {
+            var blLines = blTxt.split(/\r?\n/);
+            var pcmChunks = [], lastUrl = "", sseErr = "";
+            for (var li = 0; li < blLines.length; li++) {
+              var ln = blLines[li].trim();
+              if (ln.indexOf("data:") !== 0) continue;
+              var rawJson = ln.slice(5).trim();
+              if (!rawJson || rawJson === "[DONE]") continue;
+              try {
+                var ev = JSON.parse(rawJson);
+                if (ev && ev.code && ev.message && (!ev.output || !ev.output.audio)) sseErr = ev.message;
+                var aud = ev && ev.output && ev.output.audio;
+                if (aud && aud.data) pcmChunks.push(base64转字节(aud.data));
+                if (aud && aud.url) lastUrl = String(aud.url);
+              } catch (eSSE) {}
+            }
+            if (pcmChunks.length) {
+              var wavU8 = 封装PCM为WAV(拼接字节数组(pcmChunks), 24000, 1, 16);
+              buf = wavU8.buffer;
+              mime = "audio/wav";
+            } else if (lastUrl) {
+              var safeUrl = lastUrl.replace(/^http:\/\//i, "https://");
+              var arS = await fetch(safeUrl, { signal: ac.signal }).catch(function () { return null; });
+              if ((!arS || !arS.ok) && safeUrl !== lastUrl) arS = await fetch(lastUrl, { signal: ac.signal });
+              if (!arS || !arS.ok) throw new Error("百炼音频下载失败 HTTP " + (arS ? arS.status : 0));
+              buf = await arS.arrayBuffer();
+              mime = arS.headers.get("content-type") || "audio/wav";
+            } else {
+              throw new Error(sseErr || "阿里云百炼 SSE 未返回有效音频分片");
+            }
           } else {
-            throw new Error("阿里云百炼未返回有效音频字段");
+            var blj = JSON.parse(blTxt);
+            var blAud = (blj && blj.output && blj.output.audio) || {};
+            if (blAud.data) {
+              var wavU8b = 封装PCM为WAV(base64转字节(blAud.data), 24000, 1, 16);
+              buf = wavU8b.buffer;
+              mime = "audio/wav";
+            } else if (blAud.url) {
+              var rawAudUrl = String(blAud.url);
+              var httpsAudUrl = rawAudUrl.replace(/^http:\/\//i, "https://");
+              var ar = await fetch(httpsAudUrl, { signal: ac.signal }).catch(function () { return null; });
+              if ((!ar || !ar.ok) && httpsAudUrl !== rawAudUrl) ar = await fetch(rawAudUrl, { signal: ac.signal });
+              if (!ar || !ar.ok) throw new Error("百炼音频下载失败 HTTP " + (ar ? ar.status : 0));
+              buf = await ar.arrayBuffer();
+              mime = ar.headers.get("content-type") || "audio/wav";
+            } else {
+              throw new Error((blj && blj.message) || "阿里云百炼未返回有效音频字段");
+            }
           }
         }
       } else if (prov === "volcengine") {
         var vk = String(语音配置.apiKey || "");
         var vparts = vk.indexOf("|") >= 0 ? vk.split("|") : ["", vk];
-        var vAppid = (vparts[0] || "").trim(), vToken = (vparts[1] || "").trim();
-        if (vToken) 头.authorization = "Bearer;" + vToken;
-        var vcUrl = 基.endsWith("/tts") ? 基 : (基.endsWith("/v1") ? (基 + "/tts") : (基 + "/api/v1/tts"));
-        try {
-          r = await fetch(vcUrl, {
+        var vAppid = (vparts[0] || "").trim(), vToken = (vparts[1] || "").trim(), vResFromKey = (vparts[2] || "").trim();
+        var useV1Proxy = !/openspeech\.bytedance\.com/i.test(基) && /\/api\/v1\/tts\/?$/i.test(基);
+        if (useV1Proxy) {
+          var v1Spk = 解析直连音色("volcengine_v1", bind.voiceId, bind.gender);
+          if (vToken) 头.authorization = "Bearer;" + vToken;
+          r = await fetch(基, {
             method: "POST",
             headers: 头,
             signal: ac.signal,
             body: JSON.stringify({
               app: { appid: vAppid || "default", token: vToken, cluster: "volcano_tts" },
               user: { uid: "eleckoi-galgame-player" },
-              audio: { voice_type: spk, encoding: "mp3", speed_ratio: spd },
+              audio: { voice_type: v1Spk, encoding: "mp3", speed_ratio: spd },
               request: { reqid: Date.now() + "-" + Math.random().toString(36).slice(2, 8), text: 读文, operation: "query" }
             })
           });
-        } catch (eVolc) {
-          if (ac.signal.aborted) throw eVolc;
-          throw new Error("火山豆包官方接口未开放浏览器跨域（CORS），需自建反向代理转发，或改选支持浏览器直连的硅基流动 / MiniMax / 阿里百炼 / OpenAI 兼容接口");
+          if (r && r.ok) {
+            var vcj = await r.json();
+            if (!vcj || !vcj.data) throw new Error((vcj && vcj.message) || "火山豆包未返回音频");
+            buf = base64转字节(vcj.data).buffer;
+          }
+        } else {
+          var vRes = vResFromKey || String(语音配置.extraParam || "").trim() || tts火山记忆档位[vAppid] || "seed-tts-1.0";
+          var allowAutoResSwitch = !vResFromKey && !String(语音配置.extraParam || "").trim();
+          var vcUrl = 基.indexOf("/unidirectional") >= 0 ? 基 : "https://openspeech.bytedance.com/api/v3/tts/unidirectional";
+          var callVolcV3 = async function (resId) {
+            var tableKey = /2\.0|uranus/i.test(resId) ? "volcengine_v2" : "volcengine";
+            var v3Spk = 解析直连音色(tableKey, bind.voiceId, bind.gender);
+            var v3Headers = {
+              "content-type": "application/json",
+              "X-Api-App-Key": vAppid || "default",
+              "X-Api-Access-Key": vToken,
+              "X-Api-Resource-Id": resId
+            };
+            var speechRate = Math.max(-50, Math.min(100, Math.round((spd - 1) * 100)));
+            var v3Resp = await fetch(vcUrl, {
+              method: "POST",
+              headers: v3Headers,
+              signal: ac.signal,
+              body: JSON.stringify({
+                user: { uid: "eleckoi-galgame-player" },
+                req_params: {
+                  text: 读文,
+                  speaker: v3Spk,
+                  audio_params: { format: "mp3", sample_rate: 24000, speech_rate: speechRate }
+                }
+              })
+            });
+            var bodyTxt = await v3Resp.text().catch(function () { return ""; });
+            if (!v3Resp.ok) return { ok: false, status: v3Resp.status, msg: bodyTxt, chunks: [] };
+            var lines = bodyTxt.split(/\r?\n/), segs = [], errMsg = "", errCode = 0;
+            for (var vi = 0; vi < lines.length; vi++) {
+              var sline = lines[vi].trim();
+              if (!sline) continue;
+              if (sline.indexOf("data:") === 0) sline = sline.slice(5).trim();
+              if (!sline || sline === "[DONE]") continue;
+              try {
+                var vo = JSON.parse(sline);
+                if (vo && vo.code !== undefined && vo.code !== 0 && vo.code !== 20000000 && vo.code !== 200) {
+                  errCode = vo.code;
+                  errMsg = vo.message || ("火山豆包错误 code=" + vo.code);
+                }
+                if (vo && vo.data) segs.push(base64转字节(vo.data));
+              } catch (eVJ) {}
+            }
+            if (errMsg && !segs.length) return { ok: false, status: v3Resp.status, code: errCode, msg: errMsg, chunks: [] };
+            return { ok: true, status: v3Resp.status, chunks: segs };
+          };
+          var v3Res = await callVolcV3(vRes);
+          if (!v3Res.ok && allowAutoResSwitch && /403|450000|550000|resource|mismatch|grant/i.test(String(v3Res.status) + " " + String(v3Res.code || "") + " " + String(v3Res.msg || ""))) {
+            var altRes = /2\.0/i.test(vRes) ? "seed-tts-1.0" : "seed-tts-2.0";
+            var v3Alt = await callVolcV3(altRes);
+            if (v3Alt.ok && v3Alt.chunks.length) {
+              v3Res = v3Alt;
+              vRes = altRes;
+            }
+          }
+          if (!v3Res.ok) {
+            if (v3Res.status === 429) {
+              if (!选项._retried429 && !ac.signal.aborted) {
+                tts云端限流降级.volcengine = 1;
+                同步并行档位UI();
+                var vWait = await new Promise(function (res) {
+                  var tv = setTimeout(function () { res(true); }, 820);
+                  ac.signal.addEventListener("abort", function () { clearTimeout(tv); res(false); }, { once: true });
+                });
+                if (!vWait || ac.signal.aborted) return null;
+                tts在途.delete(键);
+                return 请求语音字节(名, 净, mood, { priority: 优先级, signal: 选项.signal, 已清洗: true, 严格报错: 选项.严格报错, _retried429: true });
+              }
+            }
+            if (优先级 === "prefetch" || !选项.严格报错) return null;
+            throw new Error(String(v3Res.msg || ("HTTP " + v3Res.status)).slice(0, 160));
+          }
+          if (!v3Res.chunks.length) throw new Error("火山豆包 v3 未返回音频分片");
+          if (vAppid) tts火山记忆档位[vAppid] = vRes;
+          buf = 拼接字节数组(v3Res.chunks).buffer;
+          r = { ok: true, status: 200, headers: null };
         }
-        if (r && r.ok) {
-          var vcj = await r.json();
-          if (!vcj || !vcj.data) throw new Error((vcj && vcj.message) || "火山豆包未返回音频");
-          var vbin = atob(vcj.data);
-          var vu8 = new Uint8Array(vbin.length);
-          for (var vi = 0; vi < vbin.length; vi++) vu8[vi] = vbin.charCodeAt(vi);
-          buf = vu8.buffer;
+      } else if (prov === "azure") {
+        var ak = String(语音配置.apiKey || "").trim();
+        var azRegion = "", azKey = ak;
+        if (ak.indexOf("|") >= 0) {
+          var ap = ak.split("|");
+          azRegion = (ap[0] || "").trim();
+          azKey = (ap[1] || "").trim();
         }
+        var azUrl = 基 || 平台默认地址表.azure;
+        if (azRegion) azUrl = "https://" + encodeURIComponent(azRegion) + ".tts.speech.microsoft.com/cognitiveservices/v1";
+        var azLangKey = 直连日译回退 ? "azure_zh" : (需日译 ? "azure_ja" : (语音配置.lang === "en" ? "azure_en" : "azure_zh"));
+        var azXmlLang = azLangKey === "azure_ja" ? "ja-JP" : (azLangKey === "azure_en" ? "en-US" : "zh-CN");
+        var azSpk = 解析直连音色(azLangKey, bind.voiceId, bind.gender);
+        var azPct = Math.round((spd - 1) * 100);
+        var azRate = (azPct >= 0 ? "+" : "") + azPct + "%";
+        var ssml = "<speak version='1.0' xml:lang='" + azXmlLang + "'><voice xml:lang='" + azXmlLang + "' name='" + 转义XML(azSpk) + "'><prosody rate='" + azRate + "'>" + 转义XML(读文) + "</prosody></voice></speak>";
+        r = await fetch(azUrl, {
+          method: "POST",
+          headers: {
+            "Ocp-Apim-Subscription-Key": azKey,
+            "Content-Type": "application/ssml+xml",
+            "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3"
+          },
+          signal: ac.signal,
+          body: ssml
+        });
+        mime = "audio/mpeg";
       } else if (prov === "elevenlabs") {
         if (语音配置.apiKey) 头["xi-api-key"] = 语音配置.apiKey;
         r = await fetch(基 + "/text-to-speech/" + encodeURIComponent(spk), {
@@ -16201,25 +16686,63 @@ function 挂Galgame() {
         });
       } else if (prov === "fish_cloud" || prov === "fish_local") {
         if (语音配置.apiKey) 头.authorization = "Bearer " + 语音配置.apiKey;
+        if (prov === "fish_cloud") 头.model = "s1";
         var fishBody = { text: 读文, format: "mp3", prosody: { speed: spd } };
+        var fishUrl = 基.endsWith("/tts") ? 基 : (基.indexOf("/v1") >= 0 ? (基 + "/tts") : (基 + "/v1/tts"));
+        var usedMsgPack = false;
         if (spk && /^(?:JA_)?[FM]\d{2}_/.test(spk)) {
           var 鱼母带 = await 读取卡内声型母带(spk, 语音配置.lang);
           if (鱼母带 && 鱼母带.b64) {
-            fishBody.references = [{ audio: 鱼母带.b64, text: 鱼母带.refText || "" }];
+            fishBody.references = [{ audio: base64转字节(鱼母带.b64), text: 鱼母带.refText || "" }];
+            usedMsgPack = true;
           }
         } else if (spk) {
           fishBody.reference_id = spk;
         }
-        r = await fetch(基.endsWith("/tts") ? 基 : (基.indexOf("/v1") >= 0 ? (基 + "/tts") : (基 + "/v1/tts")), {
+        if (usedMsgPack) {
+          var mpHeaders = { "content-type": "application/msgpack" };
+          if (头.authorization) mpHeaders.authorization = 头.authorization;
+          if (头.model) mpHeaders.model = 头.model;
+          r = await fetch(fishUrl, {
+            method: "POST",
+            headers: mpHeaders,
+            signal: ac.signal,
+            body: 编码MsgPack(fishBody)
+          });
+        } else {
+          r = await fetch(fishUrl, {
+            method: "POST",
+            headers: 头,
+            signal: ac.signal,
+            body: JSON.stringify(fishBody)
+          });
+        }
+      } else if (prov === "siliconflow") {
+        if (语音配置.apiKey) 头.authorization = "Bearer " + 语音配置.apiKey;
+        var sfUrl = 基.endsWith("/audio/speech") ? 基 : (基.endsWith("/v1") ? 基 + "/audio/speech" : 基 + "/v1/audio/speech");
+        r = await fetch(sfUrl, {
           method: "POST",
           headers: 头,
           signal: ac.signal,
-          body: JSON.stringify(fishBody)
+          body: JSON.stringify({ input: 读文, model: "FunAudioLLM/CosyVoice2-0.5B", voice: spk, speed: spd, response_format: "mp3" })
+        });
+      } else if (prov === "openai_compat" || prov === "indextts_local") {
+        if (语音配置.apiKey) 头.authorization = "Bearer " + 语音配置.apiKey;
+        var oaUrl = 基.endsWith("/audio/speech") ? 基 : (基.endsWith("/v1") ? 基 + "/audio/speech" : 基 + "/v1/audio/speech");
+        var oaModel = String(语音配置.extraParam || "").trim() || (prov === "openai_compat" ? "gpt-4o-mini-tts" : "tts-1");
+        var oaBody = { input: 读文, model: oaModel, voice: spk, speed: spd, response_format: "mp3" };
+        if (prov === "openai_compat" && /gpt-4o-mini-tts/i.test(oaModel)) {
+          oaBody.instructions = 情绪描述简表[mood] || 情绪描述简表.平静;
+        }
+        r = await fetch(oaUrl, {
+          method: "POST",
+          headers: 头,
+          signal: ac.signal,
+          body: JSON.stringify(oaBody)
         });
       } else {
-        if (语音配置.apiKey) 头.authorization = "Bearer " + 语音配置.apiKey;
         var 直址 = 基.endsWith("/audio/speech") ? 基 : (基.endsWith("/v1") ? 基 + "/audio/speech" : 基 + "/v1/audio/speech");
-        var 模型名 = prov === "siliconflow" ? "FunAudioLLM/CosyVoice2-0.5B" : (prov === "openai_compat" ? "gpt-4o-mini-tts" : "qwen3-tts-1.7b-base");
+        var 模型名 = "qwen3-tts-1.7b-base";
         var 语言名 = 语音配置.lang === "ja" ? "Japanese" : (语音配置.lang === "en" ? "English" : (语音配置.lang === "zh" ? "Chinese" : "Auto"));
         r = await fetch(直址, {
           method: "POST",
@@ -16465,9 +16988,10 @@ function 挂Galgame() {
     return 找;
   }
 
-  /* 通用定槽并行预载执行器（正常推进与历史回看整轮补配音共用同一套 12 平台并行/串行/限流规则） */
+  /* 通用定槽并行预载执行器（正常推进与历史回看整轮补配音共用同一套 14 平台并行/串行/限流规则） */
   function 调度列表语音预载(待载, 若运行中则保持, 完成回调) {
     if (!语音配置.enabled || Number(设置.音量语音) <= 0) return;
+    if (取当前并行策略().mode === "device_native") return;
     if (若运行中则保持 && tts预载运行中) return;
     if (!Array.isArray(待载) || !待载.length) return;
     /* 正式屏级预载接管后续排队项（已在途的流式批次通过 tts在途 无损跑完，后续未入锅项统一由屏级预载单主调度，杜绝双泵竞争） */
@@ -16555,6 +17079,7 @@ function 挂Galgame() {
   /* 全屏定槽并行预载器：本屏所有台词整句定槽，本机按显存档位连续 GPU Batch 填满全屏槽位，云端多路安全并发填满 */
   function 调度整屏语音预载(当前行队, 起始下标, 若运行中则保持) {
     if (!语音配置.enabled || Number(设置.音量语音) <= 0) return;
+    if (取当前并行策略().mode === "device_native") return;
     if (若运行中则保持 && tts预载运行中) return;
     var 待载 = [], 已见 = new Set();
     function 收行(行, 只取首句) {
@@ -16836,6 +17361,7 @@ function 挂Galgame() {
 
   function 预热流式首句语音(流文本) {
     if (!语音配置.enabled || Number(设置.音量语音) <= 0) return;
+    if (取当前并行策略().mode === "device_native") return;
     var 预热上限 = 取当前并行策略().mode === "cloud_http" ? 16 : Infinity;
     if (tts本轮已流式预热.size >= 预热上限) return;
     var 文 = String(流文本 || "");
@@ -16868,6 +17394,88 @@ function 挂Galgame() {
     if (新增 || (tts流式待预热队.length > 0 && !tts流式预热运行中)) 启动流式语音预热泵();
   }
 
+  async function 播放设备原生语音(名, 句们, mood, bind, 静默失败, 播后续载) {
+    var synth = (typeof window !== "undefined" && window.speechSynthesis) ? window.speechSynthesis : null;
+    if (!synth || typeof SpeechSynthesisUtterance === "undefined") {
+      throw new Error("当前浏览器或宿主 WebView 不支持设备原生语音 (Web Speech API)");
+    }
+    var 本次号 = ++tts播放序号;
+    var liveAC = new AbortController();
+    tts当前Live控制器 = liveAC;
+    tts合成中 = false;
+    var voices = [];
+    try { voices = synth.getVoices ? synth.getVoices() : []; } catch (eV) {}
+    var wantLang = 语音配置.lang === "ja" ? "ja" : (语音配置.lang === "en" ? "en" : "zh");
+    var spd = Math.max(0.75, Math.min(1.35, Number(bind && bind.speed) || 1.0));
+    var vol = Math.max(0, Math.min(1, 频道音量("voice")));
+    var maleRe = /yunxi|yunjian|yunyang|yunze|yunxia|keita|daichi|naoki|guy|andrew|christopher|male|man|boy|kangkang|danny/i;
+    var femaleRe = /xiaoxiao|xiaoyi|xiaohan|xiaomeng|xiaorui|xiaoshuang|nanami|mayu|shiori|aoi|jenny|aria|michelle|ana|female|woman|girl|huihui|yaoyao/i;
+    var candVoices = voices.filter(function (v) { return v && String(v.lang || "").toLowerCase().indexOf(wantLang) === 0; });
+    if (!candVoices.length) candVoices = voices;
+    var pickedVoice = candVoices.find(function (v) {
+      var n = String(v.name || "") + " " + String(v.voiceURI || "");
+      return (bind && bind.gender === "男") ? maleRe.test(n) : femaleRe.test(n);
+    }) || candVoices[0] || null;
+    try {
+      for (var i = 0; i < 句们.length; i++) {
+        if (本次号 !== tts播放序号 || liveAC.signal.aborted) return;
+        var origText = 句们[i];
+        var speakText = (wantLang === "ja" || wantLang === "en") ? await 直连轻译台词(origText, wantLang, liveAC.signal) : origText;
+        var usedZhFallback = (wantLang === "ja" && speakText === origText && /[\u4e00-\u9fff]/.test(origText));
+        if (本次号 !== tts播放序号 || liveAC.signal.aborted) return;
+        var utter = new SpeechSynthesisUtterance(speakText);
+        if (usedZhFallback) {
+          utter.lang = "zh-CN";
+        } else {
+          utter.lang = wantLang === "ja" ? "ja-JP" : (wantLang === "en" ? "en-US" : "zh-CN");
+          if (pickedVoice) utter.voice = pickedVoice;
+        }
+        utter.rate = spd;
+        utter.volume = vol;
+        if (i === 0 && typeof 播后续载 === "function") 播后续载(true);
+        tts发声中 = true;
+        更新语音按钮态("speaking");
+        调整页面场景音量();
+        await new Promise(function (resolve, reject) {
+          var settled = false;
+          var done = function (fn, arg) {
+            if (settled) return;
+            settled = true;
+            fn(arg);
+          };
+          utter.onend = function () { done(resolve); };
+          utter.onerror = function () { done(reject, new Error("设备原生语音播放失败")); };
+          liveAC.signal.addEventListener("abort", function () {
+            try { synth.cancel(); } catch (eC) {}
+            done(resolve);
+          }, { once: true });
+          try { synth.cancel(); } catch (ePreC) {}
+          synth.speak(utter);
+        });
+      }
+      if (本次号 !== tts播放序号) return;
+      tts发声中 = false;
+      更新语音按钮态("idle");
+      调整页面场景音量();
+      if (!打字.进行中) 排自动(true);
+    } catch (err) {
+      if (本次号 !== tts播放序号) return;
+      tts发声中 = false;
+      更新语音按钮态("idle");
+      调整页面场景音量();
+      if (!打字.进行中) 排自动();
+      if (!静默失败) throw err;
+    } finally {
+      if (tts当前Live控制器 === liveAC) tts当前Live控制器 = null;
+      if (本次号 === tts播放序号 && tts发声中) {
+        tts发声中 = false;
+        更新语音按钮态("idle");
+        调整页面场景音量();
+        if (!打字.进行中) 排自动();
+      }
+    }
+  }
+
   async function 播放合成语音(名, 文, mood, 静默失败, 播后续载) {
     var 本次号 = 0;
     var liveAC = null;
@@ -16879,6 +17487,10 @@ function 挂Galgame() {
         return;
       }
       var bind = 确保人物声线绑定(名);
+      if (语音配置.provider === "webspeech") {
+        await 播放设备原生语音(名, 句们, mood, bind, 静默失败, 播后续载);
+        return;
+      }
       var 首键 = 计算语音缓存键(名, 句们[0], mood);
       var 已命中缓存 = tts缓存.has(首键);
       /* 铁律 1：命中内存缓存槽位时，只切喇叭外放、绝不打断后台正在并行跑的下一锅 Batch！
@@ -17350,8 +17962,9 @@ function 挂Galgame() {
     }
     if ($("f-tts-enable")) $("f-tts-enable").checked = !!语音配置.enabled;
     if ($("f-tts-provider")) $("f-tts-provider").value = 语音配置.provider || "qwen_local";
-    if ($("f-tts-url")) $("f-tts-url").value = 语音配置.baseUrl || 平台默认地址表[语音配置.provider] || "http://127.0.0.1:8088";
+    if ($("f-tts-url")) $("f-tts-url").value = 语音配置.baseUrl !== undefined ? 语音配置.baseUrl : (平台默认地址表[语音配置.provider] || "http://127.0.0.1:8088");
     if ($("f-tts-key")) $("f-tts-key").value = 语音配置.apiKey || "";
+    if ($("f-tts-extra")) $("f-tts-extra").value = 语音配置.extraParam || "";
     if ($("f-tts-lang")) $("f-tts-lang").value = 语音配置.lang || "auto";
     if ($("f-tts-batch")) $("f-tts-batch").value = 语音配置.batchSize || "auto";
     if ($("f-tts-protag")) $("f-tts-protag").checked = !!语音配置.speakProtagonist;
@@ -17430,6 +18043,9 @@ function 挂Galgame() {
     }
     if ($("f-tts-key")) {
       $("f-tts-key").onchange = function () { 语音配置.apiKey = this.value.trim(); 保存TTS设置(); };
+    }
+    if ($("f-tts-extra")) {
+      $("f-tts-extra").onchange = function () { 语音配置.extraParam = this.value.trim(); 保存TTS设置(); };
     }
     if ($("f-tts-lang")) {
       $("f-tts-lang").onchange = function () {
@@ -17596,8 +18212,9 @@ function 挂Galgame() {
     }
     if ($("f-tts-test")) {
       $("f-tts-test").onclick = async function () {
-        语音配置.baseUrl = ($("f-tts-url") && $("f-tts-url").value.trim()) || 语音配置.baseUrl;
+        语音配置.baseUrl = ($("f-tts-url") && $("f-tts-url").value.trim()) || (语音配置.provider === "webspeech" ? "" : 语音配置.baseUrl);
         语音配置.apiKey = ($("f-tts-key") && $("f-tts-key").value.trim()) || 语音配置.apiKey;
+        if ($("f-tts-extra")) 语音配置.extraParam = $("f-tts-extra").value.trim();
         保存TTS设置();
         var 状 = $("f-tts-status");
         if (状) 状.textContent = "正在测试语音合成连接…";

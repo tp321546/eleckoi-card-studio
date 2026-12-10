@@ -1,6 +1,6 @@
 {
   "name": "eleckoi-card-runtime",
-  "version": "2.01.00330",
+  "version": "2.01.00331",
   "description": "ElecKoi 的做卡伴侣：自动拉起写卡工作台，并在侧边栏底部给一个「做卡」入口。",
   "type": "module",
   "main": "lib/index.js",
