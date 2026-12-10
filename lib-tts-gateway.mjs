@@ -181,11 +181,11 @@ export const TTS_PROVIDERS = [
   },
   {
     id: 'volcengine',
-    name: '火山引擎·豆包语音（Seed-TTS v3 直连）',
+    name: '火山引擎·豆包语音（Seed-TTS 3.0 / 2.0 / 1.0 直连）',
     group: 'cloud',
-    defaultUrl: 'https://openspeech.bytedance.com/api/v3/tts/unidirectional',
+    defaultUrl: 'https://voice.cn-beijing.volces.com/api/v3/text-to-speech',
     needsKey: true,
-    keyHint: '格式：appid|access_token（可选 |seed-tts-2.0）',
+    keyHint: '豆包 3.0 填单个 API Key（1.0/2.0 老号填 appid|access_token）',
     supportsCloneSeed: false,
     supportsNativeSpeed: true,
     supportsBatch: false,
@@ -195,7 +195,7 @@ export const TTS_PROVIDERS = [
     parallelNote: '云端限流保护并发（默认 2 路，上限 3 路适配个人档并发连接数）',
     priceRef: '大模型音色约 ¥1.4~4.5 / 万字（首购流量包大幅优惠）',
     freeQuota: '控制台开通赠送免费试用额度',
-    pros: '官方 v3 接口直接支持浏览器跨域直连（免反代），自动匹配 1.0/2.0 音色',
+    pros: '豆包 3.0 支持单 API Key 免反代直连，同时自动兼容 1.0/2.0 appid|token',
   },
   {
     id: 'azure',
@@ -443,6 +443,44 @@ const PRESET_VOICE_MAP = {
     JA_M02_natural_youth: 'male-qn-daxuesheng',
     JA_M03_clear_senior: 'male-qn-jingying',
     JA_M04_deep_mentor: 'male-qn-badao',
+  },
+  volcengine_v3: {
+    F01_cool_girl: 'multi_female_shuangkuaisisi_v3_uranus_bigtts',
+    F02_natural_warm_girl: 'multi_female_vv_v3_uranus_bigtts',
+    F03_playful_junior: 'multi_female_sajiaoxuemei_v3_uranus_bigtts',
+    F04_crisp_sister: 'multi_female_qingchezizi_v3_uranus_bigtts',
+    F05_mature_oneesan: 'multi_female_gaolengyujie_v3_uranus_bigtts',
+    F06_elegant_elder_sister: 'multi_female_kailangjiejie_v3_uranus_bigtts',
+    F07_cool_husky_girl: 'multi_female_gufengshaoyu_v3_uranus_bigtts',
+    F08_gentle_healer: 'multi_female_wenrouxiaoya_v3_uranus_bigtts',
+    F09_kind_grandma: 'multi_female_popo_v3_uranus_bigtts',
+    F10_sweet_child_girl: 'multi_female_tuanzi_v3_uranus_bigtts',
+    F11_warm_mother: 'multi_female_wenroumama_v3_uranus_bigtts',
+    F12_soft_sweet_girl: 'multi_female_roumeinvyou_v3_uranus_bigtts',
+    F13_bright_clear_girl: 'multi_female_qingchezizi_v3_uranus_bigtts',
+    F14_warm_lilt_girl: 'multi_female_yingtaowanzi_v3_uranus_bigtts',
+    F15_crisp_cool_girl: 'multi_female_shuangkuaisisi_v3_uranus_bigtts',
+    JA_F01_cool_rational: 'multi_female_shuangkuaisisi_v3_uranus_bigtts',
+    JA_F02_bright_cheerful: 'multi_female_qiaopinv_v3_uranus_bigtts',
+    JA_F03_cute_playful: 'multi_female_yingtaowanzi_v3_uranus_bigtts',
+    JA_F04_pure_gentle: 'multi_female_xiaohe_v3_uranus_bigtts',
+    JA_F05_soft_whisper: 'multi_female_roumeinvyou_v3_uranus_bigtts',
+    JA_F06_mature_oneesan: 'multi_female_gaolengyujie_v3_uranus_bigtts',
+    M01_dry_cynical_boy: 'multi_male_fanjuanqingnian_v3_uranus_bigtts',
+    M02_sunny_youth: 'multi_male_qingshuangnanda_v3_uranus_bigtts',
+    M03_cool_elegant_boy: 'multi_male_ruyaqingnian_v3_uranus_bigtts',
+    M04_energetic_hotblood: 'multi_male_yangguangqingnian_v3_uranus_bigtts',
+    M05_steady_mentor: 'multi_male_yuanboxiaoshu_v3_uranus_bigtts',
+    M06_gentle_senior: 'multi_male_wenrouxiaoge_v3_uranus_bigtts',
+    M07_wise_elder: 'multi_male_gaolengchenwen_v3_uranus_bigtts',
+    M08_lively_child_boy: 'multi_male_tiancaitongsheng_v3_uranus_bigtts',
+    M09_stern_authority: 'multi_male_baqiqingshu_v3_uranus_bigtts',
+    M10_deep_cynical_boy: 'multi_male_fanjuanqingnian_v3_uranus_bigtts',
+    M11_clear_child_boy: 'multi_male_naiqimengwa_v3_uranus_bigtts',
+    JA_M01_low_cynical_youth: 'multi_male_fanjuanqingnian_v3_uranus_bigtts',
+    JA_M02_natural_youth: 'multi_male_qingshuangnanda_v3_uranus_bigtts',
+    JA_M03_clear_senior: 'multi_male_ruyaqingnian_v3_uranus_bigtts',
+    JA_M04_deep_mentor: 'multi_male_yuanboxiaoshu_v3_uranus_bigtts',
   },
   volcengine: {
     F01_cool_girl: 'zh_female_shuangkuaisisi_moon_bigtts',
@@ -1600,18 +1638,22 @@ async function _执行合成角色语音(请求 = {}, HERE = '', 选项 = {}, pr
     return { audio: Buffer.from(hex, 'hex'), mime: 'audio/mpeg', latencyMs: Date.now() - t0, spokenLang: 最终语 }
   }
 
-  /* 7. 火山引擎·豆包语音 (openspeech v3 unidirectional / 兼容自建 v1) */
+  /* 7. 火山引擎·豆包语音 (Seed-TTS 3.0 / openspeech v3 1.0/2.0 / 兼容自建 v1) */
   if (provider === 'volcengine') {
-    if (!apiKey) throw new Error('请按 appid|access_token 格式填写火山豆包密钥')
-    const [appid, token, resFromKey] = apiKey.includes('|') ? apiKey.split('|').map((s) => s.trim()) : ['', apiKey, '']
-    const useV1 = !/openspeech\.bytedance\.com/i.test(baseUrl) && /\/api\/v1\/tts\/?$/i.test(baseUrl)
+    const cleanKey = String(apiKey || '').trim()
+    if (!cleanKey) throw new Error('请填写火山豆包密钥（3.0 填单个 API Key；1.0/2.0 填 appid|access_token）')
+    const extraParam = String(请求.extraParam || '').trim()
+    const useV1 = !/(?:openspeech\.bytedance\.com|volces\.com)/i.test(baseUrl) && /\/api\/v1\/tts\/?$/i.test(baseUrl)
+    const useSeed30 = !useV1 && !cleanKey.includes('|')
     if (useV1) {
+      const [appid, token] = cleanKey.split('|').map((s) => s.trim())
+      const realToken = token || appid
       const spk = 解析预设映射音色('volcengine_v1', voiceId, gender)
       const r = await fetch(baseUrl, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: 'Bearer;' + token },
+        headers: { 'content-type': 'application/json', authorization: 'Bearer;' + realToken },
         body: JSON.stringify({
-          app: { appid: appid || 'default', token, cluster: 请求.cluster || 'volcano_tts' },
+          app: { appid: appid || 'default', token: realToken, cluster: 请求.cluster || 'volcano_tts' },
           user: { uid: 'eleckoi-galgame-player' },
           audio: { voice_type: spk, encoding: 'mp3', speed_ratio: speed },
           request: { reqid: Date.now() + '-' + Math.random().toString(36).slice(2, 8), text: 朗读文本, operation: 'query' },
@@ -1623,9 +1665,67 @@ async function _执行合成角色语音(请求 = {}, HERE = '', 选项 = {}, pr
       if (!j?.data) throw new Error('火山豆包错误：' + (j?.message || JSON.stringify(j).slice(0, 140)))
       return { audio: Buffer.from(j.data, 'base64'), mime: 'audio/mpeg', latencyMs: Date.now() - t0, spokenLang: 最终语 }
     }
-    const vcUrl = baseUrl.includes('/unidirectional') ? baseUrl : 'https://openspeech.bytedance.com/api/v3/tts/unidirectional'
-    const resInit = resFromKey || String(请求.resourceId || 请求.extraParam || '').trim() || 'seed-tts-1.0'
-    const allowAutoSwitch = !resFromKey && !String(请求.resourceId || 请求.extraParam || '').trim()
+    if (useSeed30) {
+      const v30Voice = /^(?:multi_|S_)|_v3_/i.test(extraParam)
+        ? extraParam
+        : 解析预设映射音色('volcengine_v3', voiceId, gender)
+      let v30Base = (!baseUrl || /openspeech\.bytedance\.com/i.test(baseUrl))
+        ? 'https://voice.cn-beijing.volces.com/api/v3/text-to-speech'
+        : baseUrl.replace(/\/+$/, '')
+      let v30Url
+      if (v30Base.includes('{voice_id}')) {
+        v30Url = v30Base.replace(/\{voice_id\}/g, encodeURIComponent(v30Voice))
+      } else if (/\/streaming$/i.test(v30Base)) {
+        v30Url = v30Base
+      } else {
+        if (!/\/text-to-speech\b/i.test(v30Base)) v30Base = 'https://voice.cn-beijing.volces.com/api/v3/text-to-speech'
+        v30Url = `${v30Base}/${encodeURIComponent(v30Voice)}/streaming`
+      }
+      const v30Lang = 最终语 === 'ja' ? 'ja' : (最终语 === 'en' ? 'en' : (最终语 === 'zh' ? 'zh' : 'auto'))
+      const v30Spd = Math.max(0.5, Math.min(2.0, Number(speed) || 1.0))
+      const v30Inst = MOOD_INSTRUCT_ZH[mood] ? [MOOD_INSTRUCT_ZH[mood]] : []
+      const r = await fetch(v30Url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'X-Api-Key': cleanKey },
+        body: JSON.stringify({
+          text: 朗读文本,
+          model_id: 'doubao-seed-tts-3.0',
+          language_code: v30Lang,
+          enable_subtitle: false,
+          enable_inline_tag: false,
+          output_format: { format: 'mp3', sample_rate: 24000, bit_rate: 64000 },
+          voice_settings: { speed: v30Spd, volume: 1.0, pitch: 0, instructions: v30Inst },
+        }),
+        signal: 组合信号(运行信号, 35000),
+      })
+      const txt = await r.text().catch(() => '')
+      const segs = []
+      let errMsg = ''
+      for (const rawLine of txt.split(/\r?\n/)) {
+        let ln = rawLine.trim()
+        if (!ln) continue
+        if (ln.startsWith('data:')) ln = ln.slice(5).trim()
+        if (!ln || ln === '[DONE]') continue
+        try {
+          const obj = JSON.parse(ln)
+          if (obj?.event === 'audio' && obj.audio) segs.push(Buffer.from(obj.audio, 'base64'))
+          else if (obj?.event === 'error') {
+            errMsg = obj?.error?.message || obj?.message || '火山豆包 3.0 合成失败'
+          }
+        } catch {}
+      }
+      if (!r.ok || (errMsg && !segs.length)) {
+        throw new Error(`火山豆包 3.0 返回 HTTP ${r.status}: ${String(errMsg || txt).slice(0, 180)}`)
+      }
+      if (!segs.length) throw new Error('火山豆包 3.0 未返回音频分片')
+      return { audio: Buffer.concat(segs), mime: 'audio/mpeg', latencyMs: Date.now() - t0, spokenLang: 最终语 }
+    }
+    const [appid, token, resFromKey] = cleanKey.split('|').map((s) => s.trim())
+    const vcUrl = (!baseUrl || /voice\.cn-beijing\.volces\.com/i.test(baseUrl))
+      ? 'https://openspeech.bytedance.com/api/v3/tts/unidirectional'
+      : (baseUrl.includes('/unidirectional') ? baseUrl : 'https://openspeech.bytedance.com/api/v3/tts/unidirectional')
+    const resInit = resFromKey || String(请求.resourceId || extraParam || '').trim() || 'seed-tts-2.0'
+    const allowAutoSwitch = !resFromKey && !String(请求.resourceId || extraParam || '').trim()
     const runV3 = async (resId) => {
       const tableKey = /2\.0|uranus/i.test(resId) ? 'volcengine_v2' : 'volcengine'
       const spk = 解析预设映射音色(tableKey, voiceId, gender)
@@ -1670,8 +1770,11 @@ async function _执行合成角色语音(请求 = {}, HERE = '', 选项 = {}, pr
     }
     let res = await runV3(resInit)
     if (!res.ok && allowAutoSwitch && /403|450000|550000|resource|mismatch|grant/i.test(`${res.status} ${res.code || ''} ${res.msg || ''}`)) {
-      const alt = await runV3(/2\.0/i.test(resInit) ? 'seed-tts-1.0' : 'seed-tts-2.0')
-      if (alt.ok && alt.chunks.length) res = alt
+      for (const cand of ['seed-tts-2.0', 'seed-tts-1.0', 'volc.service_type.10029']) {
+        if (cand === resInit) continue
+        const alt = await runV3(cand)
+        if (alt.ok && alt.chunks.length) { res = alt; break }
+      }
     }
     if (!res.ok) throw new Error(`火山豆包 v3 返回 HTTP ${res.status}: ${String(res.msg || '').slice(0, 160)}`)
     if (!res.chunks.length) throw new Error('火山豆包 v3 未返回音频分片')

@@ -2326,7 +2326,7 @@
             <optgroup label="📱 云端免代理直连（手机 / PC 推荐）">
               <option value="siliconflow">硅基流动 SiliconFlow（CosyVoice2·国内直连推荐）</option>
               <option value="bailian">阿里云百炼（Qwen3-TTS 云端·国内直连）</option>
-              <option value="volcengine">火山引擎·豆包语音（Seed-TTS v3·国内直连）</option>
+              <option value="volcengine">火山引擎·豆包语音（Seed-TTS 3.0 / 2.0 / 1.0·国内直连）</option>
               <option value="minimax">MiniMax 海螺语音（国内/国际直连）</option>
               <option value="azure">微软 Azure 语音（免费50万字/月·中/日/英直连）</option>
               <option value="webspeech">设备自带语音（免费免Key零配置兜底）</option>
@@ -2357,7 +2357,7 @@
             <tr><td><b>微软 Azure Speech 语音</b></td><td><b>云端并发 3 路（上限4）</b></td><td><b>免费档 50 万字符/月</b> · 中/日/英全直连，填 region|Key 或 Key</td></tr>
             <tr><td><b>硅基流动 / OpenAI兼容</b></td><td><b>云端并发 3 路（上限4）</b></td><td>硅基约 ¥35~50/百万字，OpenAI 可自填模型名兼容中转站</td></tr>
             <tr><td><b>阿里百炼 / Fish 云端</b></td><td><b>云端并发 3 路（上限3）</b></td><td>百炼 SSE 直出免明文外链（¥15~45/百万字）；Fish 支持 MessagePack 克隆</td></tr>
-            <tr><td><b>火山豆包 v3 / MiniMax / ElevenLabs</b></td><td><b>防限流并发 2 路（上限3）</b></td><td>豆包走官方 v3 跨域直连（自动匹配 1.0/2.0）；MiniMax 含 1002/1039 限流自愈</td></tr>
+            <tr><td><b>火山豆包 3.0 / MiniMax / ElevenLabs</b></td><td><b>防限流并发 2 路（上限3）</b></td><td>豆包 3.0 填单个控制台 API Key 免反代直连；1.0/2.0 填 appid|token 自动兼容；MiniMax 含 1002/1039 限流自愈</td></tr>
             <tr><td><b>本机 Qwen3-TTS 1.7B</b></td><td><b>真 GPU Batch (1~6句)</b></td><td><b>¥0 免费</b> · 唯一单卡多角色同锅张量并行（8G默认3句 / 12G自动4句）</td></tr>
             <tr><td><b>本机 GPT-SoVITS / Fish / IndexTTS / VOICEVOX</b></td><td><b>单卡串行预载 (1句)</b></td><td><b>¥0 免费</b> · 无多角色Batch接口，自动逐句静默预载防爆显存（VOICEVOX单句&lt;0.4s）</td></tr>
           </tbody>
@@ -2367,7 +2367,7 @@
         <span id="f-tts-cred-label">接口地址与密钥（本机引擎免填 Key）</span>
         <div class="f-tts-inline">
           <input id="f-tts-url" type="text" placeholder="http://127.0.0.1:8088" autocomplete="off">
-          <input id="f-tts-key" type="password" placeholder="API Key（本机免填；豆包填 appid|token）" autocomplete="off">
+          <input id="f-tts-key" type="password" placeholder="API Key（本机免填；豆包3.0填单Key）" autocomplete="off">
           <button type="button" id="f-tts-test" class="f-tts-btn">🔊 测试连接</button>
         </div>
       </div>
@@ -15164,7 +15164,7 @@ function 挂Galgame() {
     bailian: "https://dashscope.aliyuncs.com/api/v1",
     fish_cloud: "https://api.fish.audio/v1",
     minimax: "https://api.minimaxi.com/v1/t2a_v2",
-    volcengine: "https://openspeech.bytedance.com/api/v3/tts/unidirectional",
+    volcengine: "https://voice.cn-beijing.volces.com/api/v3/text-to-speech",
     azure: "https://eastus.tts.speech.microsoft.com/cognitiveservices/v1",
     elevenlabs: "https://api.elevenlabs.io/v1",
     openai_compat: "https://api.openai.com/v1",
@@ -15271,13 +15271,13 @@ function 挂Galgame() {
     if (keyInput) {
       keyInput.classList.toggle("hide", isNative);
       var kp = "API Key（本机引擎免填）";
-      if (p === "volcengine") kp = "appid|access_token（可加 |seed-tts-2.0）";
+      if (p === "volcengine") kp = "豆包 3.0 直接填 API Key（老版 1.0/2.0 填 appid|access_token）";
       else if (p === "azure") kp = "Subscription Key（或填 region|key 如 eastus|xxx）";
       else if (p === "siliconflow" || p === "bailian" || p === "minimax" || p === "fish_cloud" || p === "elevenlabs" || p === "openai_compat") kp = "请输入该平台的 API Key";
       keyInput.placeholder = kp;
     }
     var extraCfg = {
-      volcengine: { label: "资源档位（可选）", ph: "留空自动探测 seed-tts-1.0 / seed-tts-2.0" },
+      volcengine: { label: "自定义 3.0 音色 / 老号档位（可选）", ph: "豆包 3.0 留空自动配音（或填复刻/专属音色 ID；老号可填 seed-tts-2.0）" },
       openai_compat: { label: "模型名（可选）", ph: "默认 gpt-4o-mini-tts（中转站可填 tts-1 等）" },
       gptsovits: { label: "参考音频 ref_audio_path", ph: "原版 api_v2.py 必填，如 D:\\voices\\ref.wav（可加 |参考文本）" },
       indextts_local: { label: "模型名（可选）", ph: "默认 tts-1（按本地整合包接口要求填写）" }
@@ -15294,7 +15294,7 @@ function 挂Galgame() {
     }
     if (tipEl) {
       var tips = {
-        volcengine: "💡 火山豆包已升级官方 v3 接口跨域直连（免反代）：Key 填 appid|access_token，留空附加栏将自动适配 1.0/2.0 音色。",
+        volcengine: "💡 豆包 3.0 直接粘贴火山语音控制台 API Key 即可免反代直连（自动走 voice.cn-beijing.volces.com 与 3.0 专属音色）；老版 1.0/2.0 填 appid|access_token 将自动切换至 1.0/2.0 通道。",
         minimax: "💡 国内新号默认走 api.minimaxi.com；海外账号请将上方地址改为 https://api.minimax.io/v1/t2a_v2。",
         bailian: "💡 使用阿里云百炼 DashScope SSE 流式直出 WAV（免除 HTTP 明文外链在手机端的拦截风险），无需填 compatible-mode 地址。",
         azure: "💡 微软 Azure Speech 免费档每月 50 万字符，中/日/英全部原生高自然度直连；默认区域 eastus，可在地址中替换区域或填 region|Key。",
@@ -15334,7 +15334,7 @@ function 挂Galgame() {
     var id = String((作品标识 && (作品标识.作品id || 作品标识.作品ID)) || 工程名 || "galgame").trim();
     return "eleckoi.gal.tts.card." + id;
   }
-  function 清洗历史插件TTS地址(provider, url) {
+  function 清洗历史插件TTS地址(provider, url, apiKey, extraParam) {
     var s = String(url || "").trim();
     if (!s) return s;
     try {
@@ -15345,8 +15345,11 @@ function 挂Galgame() {
       if (/\/(?:api\/tts|dsh-card-studio\/tts)\b/i.test(u.pathname)) {
         return 平台默认地址表[provider] || "http://127.0.0.1:8088";
       }
-      if (provider === "volcengine" && u.hostname === "openspeech.bytedance.com" && /\/api\/v1\/tts\/?$/i.test(u.pathname)) {
-        return 平台默认地址表.volcengine;
+      if (provider === "volcengine" && u.hostname === "openspeech.bytedance.com") {
+        if (/\/api\/v1\/tts\/?$/i.test(u.pathname)) return 平台默认地址表.volcengine;
+        if (/\/api\/v3\/tts\/unidirectional\/?$/i.test(u.pathname) && (String(apiKey || "").indexOf("|") < 0 || /3\.0/i.test(String(extraParam || "")))) {
+          return 平台默认地址表.volcengine;
+        }
       }
       if (provider === "bailian" && /\/compatible-mode\//i.test(u.pathname)) {
         return 平台默认地址表.bailian;
@@ -15391,13 +15394,17 @@ function 挂Galgame() {
       if (全局 && typeof 全局 === "object") {
         曾存全局 = !!全局.provider;
         if (全局.provider) 语音配置.provider = String(全局.provider);
+        if (全局.apiKey !== undefined) 语音配置.apiKey = String(全局.apiKey);
+        if (全局.extraParam !== undefined) 语音配置.extraParam = String(全局.extraParam);
+        if (语音配置.provider === "volcengine" && /^(?:doubao-)?seed-tts-3\.0$/i.test(String(语音配置.extraParam || "").trim())) {
+          语音配置.extraParam = "";
+          触发清洗 = true;
+        }
         if (全局.baseUrl !== undefined) {
-          var 清全 = 清洗历史插件TTS地址(语音配置.provider, 全局.baseUrl);
+          var 清全 = 清洗历史插件TTS地址(语音配置.provider, 全局.baseUrl, 语音配置.apiKey, 语音配置.extraParam);
           if (清全 !== String(全局.baseUrl).trim()) 触发清洗 = true;
           语音配置.baseUrl = 清全;
         }
-        if (全局.apiKey !== undefined) 语音配置.apiKey = String(全局.apiKey);
-        if (全局.extraParam !== undefined) 语音配置.extraParam = String(全局.extraParam);
         if (全局.lang) 语音配置.lang = String(全局.lang);
         if (全局.batchSize) 语音配置.batchSize = String(全局.batchSize);
       }
@@ -15412,7 +15419,7 @@ function 挂Galgame() {
         if (本卡.batchSize) 语音配置.batchSize = String(本卡.batchSize);
         if (本卡.provider) 语音配置.provider = String(本卡.provider);
         if (本卡.baseUrl !== undefined) {
-          var 清卡 = 清洗历史插件TTS地址(语音配置.provider, 本卡.baseUrl);
+          var 清卡 = 清洗历史插件TTS地址(语音配置.provider, 本卡.baseUrl, 语音配置.apiKey, 语音配置.extraParam);
           if (清卡 !== String(本卡.baseUrl).trim()) 触发清洗 = true;
           语音配置.baseUrl = 清卡;
         }
@@ -16026,6 +16033,18 @@ function 挂Galgame() {
       M07: "male-qn-badao", M08: "clever_boy", M09: "male-qn-badao", M10: "male-qn-qingse", M11: "clever_boy",
       JA_M01: "male-qn-qingse", JA_M02: "male-qn-daxuesheng", JA_M03: "male-qn-jingying", JA_M04: "male-qn-badao"
     },
+    volcengine_v3: {
+      F01: "multi_female_shuangkuaisisi_v3_uranus_bigtts", F02: "multi_female_vv_v3_uranus_bigtts", F03: "multi_female_sajiaoxuemei_v3_uranus_bigtts", F04: "multi_female_qingchezizi_v3_uranus_bigtts",
+      F05: "multi_female_gaolengyujie_v3_uranus_bigtts", F06: "multi_female_kailangjiejie_v3_uranus_bigtts", F07: "multi_female_gufengshaoyu_v3_uranus_bigtts", F08: "multi_female_wenrouxiaoya_v3_uranus_bigtts",
+      F09: "multi_female_popo_v3_uranus_bigtts", F10: "multi_female_tuanzi_v3_uranus_bigtts", F11: "multi_female_wenroumama_v3_uranus_bigtts", F12: "multi_female_roumeinvyou_v3_uranus_bigtts",
+      F13: "multi_female_qingchezizi_v3_uranus_bigtts", F14: "multi_female_yingtaowanzi_v3_uranus_bigtts", F15: "multi_female_shuangkuaisisi_v3_uranus_bigtts",
+      JA_F01: "multi_female_shuangkuaisisi_v3_uranus_bigtts", JA_F02: "multi_female_qiaopinv_v3_uranus_bigtts", JA_F03: "multi_female_yingtaowanzi_v3_uranus_bigtts",
+      JA_F04: "multi_female_xiaohe_v3_uranus_bigtts", JA_F05: "multi_female_roumeinvyou_v3_uranus_bigtts", JA_F06: "multi_female_gaolengyujie_v3_uranus_bigtts",
+      M01: "multi_male_fanjuanqingnian_v3_uranus_bigtts", M02: "multi_male_qingshuangnanda_v3_uranus_bigtts", M03: "multi_male_ruyaqingnian_v3_uranus_bigtts", M04: "multi_male_yangguangqingnian_v3_uranus_bigtts",
+      M05: "multi_male_yuanboxiaoshu_v3_uranus_bigtts", M06: "multi_male_wenrouxiaoge_v3_uranus_bigtts",
+      M07: "multi_male_gaolengchenwen_v3_uranus_bigtts", M08: "multi_male_tiancaitongsheng_v3_uranus_bigtts", M09: "multi_male_baqiqingshu_v3_uranus_bigtts", M10: "multi_male_fanjuanqingnian_v3_uranus_bigtts", M11: "multi_male_naiqimengwa_v3_uranus_bigtts",
+      JA_M01: "multi_male_fanjuanqingnian_v3_uranus_bigtts", JA_M02: "multi_male_qingshuangnanda_v3_uranus_bigtts", JA_M03: "multi_male_ruyaqingnian_v3_uranus_bigtts", JA_M04: "multi_male_yuanboxiaoshu_v3_uranus_bigtts"
+    },
     volcengine: {
       F01: "zh_female_shuangkuaisisi_moon_bigtts", F02: "zh_female_wanwanxiaohe_moon_bigtts", F03: "zh_female_cancan_mars_bigtts", F04: "zh_female_linjia_mars_bigtts",
       F05: "zh_female_meilinvyou_moon_bigtts", F06: "zh_female_shuangkuaisisi_moon_bigtts", F07: "zh_female_meilinvyou_moon_bigtts", F08: "zh_female_wanwanxiaohe_moon_bigtts",
@@ -16242,6 +16261,27 @@ function 挂Galgame() {
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&apos;");
+  }
+  function 解析豆包30JSONL(bodyTxt) {
+    var lines = String(bodyTxt || "").split(/\r?\n/), chunks = [], errMsg = "", errCode = "";
+    for (var i = 0; i < lines.length; i++) {
+      var ln = lines[i].trim();
+      if (!ln) continue;
+      if (ln.indexOf("data:") === 0) ln = ln.slice(5).trim();
+      if (!ln || ln === "[DONE]") continue;
+      try {
+        var obj = JSON.parse(ln);
+        if (!obj || typeof obj !== "object") continue;
+        if (obj.event === "audio" && obj.audio) {
+          chunks.push(base64转字节(obj.audio));
+        } else if (obj.event === "error") {
+          var er = obj.error && typeof obj.error === "object" ? obj.error : obj;
+          errCode = er.code || er.type || obj.code || "";
+          errMsg = er.message || obj.message || "火山豆包 3.0 合成失败";
+        }
+      } catch (eJ) {}
+    }
+    return { chunks: chunks, errMsg: errMsg, errCode: errCode };
   }
   var tts直连译缓存 = new Map();
   var ttsGoogle译熔断至 = 0;
@@ -16544,19 +16584,22 @@ function 挂Galgame() {
           }
         }
       } else if (prov === "volcengine") {
-        var vk = String(语音配置.apiKey || "");
-        var vparts = vk.indexOf("|") >= 0 ? vk.split("|") : ["", vk];
-        var vAppid = (vparts[0] || "").trim(), vToken = (vparts[1] || "").trim(), vResFromKey = (vparts[2] || "").trim();
-        var useV1Proxy = !/openspeech\.bytedance\.com/i.test(基) && /\/api\/v1\/tts\/?$/i.test(基);
+        var vk = String(语音配置.apiKey || "").trim();
+        if (!vk) throw new Error("请填写火山豆包 API Key（3.0 填单个 API Key；老版 1.0/2.0 填 appid|access_token）");
+        var vExtra = String(语音配置.extraParam || "").trim();
+        var useV1Proxy = !/(?:openspeech\.bytedance\.com|volces\.com)/i.test(基) && /\/api\/v1\/tts\/?$/i.test(基);
+        var useSeed30 = !useV1Proxy && vk.indexOf("|") < 0;
         if (useV1Proxy) {
+          var vpParts = vk.split("|");
+          var vpAppid = (vpParts[0] || "").trim(), vpToken = (vpParts[1] || vpParts[0] || "").trim();
           var v1Spk = 解析直连音色("volcengine_v1", bind.voiceId, bind.gender);
-          if (vToken) 头.authorization = "Bearer;" + vToken;
+          if (vpToken) 头.authorization = "Bearer;" + vpToken;
           r = await fetch(基, {
             method: "POST",
             headers: 头,
             signal: ac.signal,
             body: JSON.stringify({
-              app: { appid: vAppid || "default", token: vToken, cluster: "volcano_tts" },
+              app: { appid: vpAppid || "default", token: vpToken, cluster: "volcano_tts" },
               user: { uid: "eleckoi-galgame-player" },
               audio: { voice_type: v1Spk, encoding: "mp3", speed_ratio: spd },
               request: { reqid: Date.now() + "-" + Math.random().toString(36).slice(2, 8), text: 读文, operation: "query" }
@@ -16567,10 +16610,74 @@ function 挂Galgame() {
             if (!vcj || !vcj.data) throw new Error((vcj && vcj.message) || "火山豆包未返回音频");
             buf = base64转字节(vcj.data).buffer;
           }
+        } else if (useSeed30) {
+          var v30Voice = /^(?:multi_|S_)|_v3_/i.test(vExtra)
+            ? vExtra
+            : 解析直连音色("volcengine_v3", bind.voiceId, bind.gender);
+          var v30Base = (!基 || /openspeech\.bytedance\.com/i.test(基))
+            ? 平台默认地址表.volcengine
+            : 基.replace(/\/+$/, "");
+          var v30Url;
+          if (v30Base.indexOf("{voice_id}") >= 0) {
+            v30Url = v30Base.replace(/\{voice_id\}/g, encodeURIComponent(v30Voice));
+          } else if (/\/streaming$/i.test(v30Base)) {
+            v30Url = v30Base;
+          } else {
+            if (!/\/text-to-speech\b/i.test(v30Base)) v30Base = "https://voice.cn-beijing.volces.com/api/v3/text-to-speech";
+            v30Url = v30Base + "/" + encodeURIComponent(v30Voice) + "/streaming";
+          }
+          v30Url += (v30Url.indexOf("?") >= 0 ? "&" : "?") + "api_key=" + encodeURIComponent(vk);
+          var v30Lang = 直连日译回退 ? "zh" : (需日译 ? "ja" : (语音配置.lang === "en" ? "en" : (语音配置.lang === "zh" ? "zh" : "auto")));
+          var v30Spd = Math.max(0.5, Math.min(2.0, Number(spd) || 1.0));
+          var v30Inst = 情绪描述简表[mood] ? [情绪描述简表[mood]] : [];
+          var v30Resp = await fetch(v30Url, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            signal: ac.signal,
+            body: JSON.stringify({
+              text: 读文,
+              model_id: "doubao-seed-tts-3.0",
+              language_code: v30Lang,
+              enable_subtitle: false,
+              enable_inline_tag: false,
+              output_format: { format: "mp3", sample_rate: 24000, bit_rate: 64000 },
+              voice_settings: { speed: v30Spd, volume: 1.0, pitch: 0, instructions: v30Inst }
+            })
+          });
+          var v30Txt = await v30Resp.text().catch(function () { return ""; });
+          var v30Parsed = 解析豆包30JSONL(v30Txt);
+          var v30RateLimited = v30Resp.status === 429 || String(v30Parsed.errCode || "") === "rate_limit_exceeded";
+          if (!v30Resp.ok || (v30Parsed.errMsg && !v30Parsed.chunks.length)) {
+            if (v30RateLimited && !选项._retried429 && !ac.signal.aborted) {
+              tts云端限流降级.volcengine = 1;
+              同步并行档位UI();
+              var v30Wait = await new Promise(function (res) {
+                var tv30 = setTimeout(function () { res(true); }, 820);
+                ac.signal.addEventListener("abort", function () { clearTimeout(tv30); res(false); }, { once: true });
+              });
+              if (!v30Wait || ac.signal.aborted) return null;
+              tts在途.delete(键);
+              return 请求语音字节(名, 净, mood, { priority: 优先级, signal: 选项.signal, 已清洗: true, 严格报错: 选项.严格报错, _retried429: true });
+            }
+            if (优先级 === "prefetch" || !选项.严格报错) return null;
+            var v30ErrText = String(v30Parsed.errMsg || v30Txt || ("HTTP " + v30Resp.status));
+            if (v30Resp.status === 401 || /Invalid X-Api-Key|unauthorized/i.test(v30ErrText)) {
+              v30ErrText += "（提示：豆包 3.0 需填写控制台「API Key 管理」生成的单个 API Key）";
+            }
+            throw new Error(v30ErrText.slice(0, 200));
+          }
+          if (!v30Parsed.chunks.length) throw new Error("火山豆包 3.0 未返回音频分片");
+          buf = 拼接字节数组(v30Parsed.chunks).buffer;
+          mime = "audio/mpeg";
+          r = { ok: true, status: 200, headers: null };
         } else {
-          var vRes = vResFromKey || String(语音配置.extraParam || "").trim() || tts火山记忆档位[vAppid] || "seed-tts-1.0";
-          var allowAutoResSwitch = !vResFromKey && !String(语音配置.extraParam || "").trim();
-          var vcUrl = 基.indexOf("/unidirectional") >= 0 ? 基 : "https://openspeech.bytedance.com/api/v3/tts/unidirectional";
+          var vparts = vk.split("|");
+          var vAppid = (vparts[0] || "").trim(), vToken = (vparts[1] || "").trim(), vResFromKey = (vparts[2] || "").trim();
+          var vRes = vResFromKey || vExtra || tts火山记忆档位[vAppid] || "seed-tts-2.0";
+          var allowAutoResSwitch = !vResFromKey && !vExtra;
+          var vcUrl = (!基 || /voice\.cn-beijing\.volces\.com/i.test(基))
+            ? "https://openspeech.bytedance.com/api/v3/tts/unidirectional"
+            : (基.indexOf("/unidirectional") >= 0 ? 基 : "https://openspeech.bytedance.com/api/v3/tts/unidirectional");
           var callVolcV3 = async function (resId) {
             var tableKey = /2\.0|uranus/i.test(resId) ? "volcengine_v2" : "volcengine";
             var v3Spk = 解析直连音色(tableKey, bind.voiceId, bind.gender);
@@ -16616,11 +16723,15 @@ function 挂Galgame() {
           };
           var v3Res = await callVolcV3(vRes);
           if (!v3Res.ok && allowAutoResSwitch && /403|450000|550000|resource|mismatch|grant/i.test(String(v3Res.status) + " " + String(v3Res.code || "") + " " + String(v3Res.msg || ""))) {
-            var altRes = /2\.0/i.test(vRes) ? "seed-tts-1.0" : "seed-tts-2.0";
-            var v3Alt = await callVolcV3(altRes);
-            if (v3Alt.ok && v3Alt.chunks.length) {
-              v3Res = v3Alt;
-              vRes = altRes;
+            var altCandidates = ["seed-tts-2.0", "seed-tts-1.0", "volc.service_type.10029"];
+            for (var ai = 0; ai < altCandidates.length; ai++) {
+              if (altCandidates[ai] === vRes) continue;
+              var v3Alt = await callVolcV3(altCandidates[ai]);
+              if (v3Alt.ok && v3Alt.chunks.length) {
+                v3Res = v3Alt;
+                vRes = altCandidates[ai];
+                break;
+              }
             }
           }
           if (!v3Res.ok) {
@@ -16638,7 +16749,11 @@ function 挂Galgame() {
               }
             }
             if (优先级 === "prefetch" || !选项.严格报错) return null;
-            throw new Error(String(v3Res.msg || ("HTTP " + v3Res.status)).slice(0, 160));
+            var legacyErr = String(v3Res.msg || ("HTTP " + v3Res.status));
+            if (/45000010|45000030|requested resource not granted|grant not found/i.test(legacyErr)) {
+              legacyErr += "（提示：若您开通的是豆包 3.0，请勿填 appid|token，改为填入控制台「API Key 管理」的单个 API Key）";
+            }
+            throw new Error(legacyErr.slice(0, 220));
           }
           if (!v3Res.chunks.length) throw new Error("火山豆包 v3 未返回音频分片");
           if (vAppid) tts火山记忆档位[vAppid] = vRes;

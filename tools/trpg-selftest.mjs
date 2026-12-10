@@ -1880,11 +1880,12 @@ check('Test 49: 全 14 平台 TTS 直连修复回归（豆包v3/百炼SSE+WAV/Az
   assert.equal((html.match(/<optgroup\b/g) || []).length >= 3, true, 'Provider dropdown uses >= 3 optgroups');
   assert.ok(html.includes('value="azure"') && html.includes('value="webspeech"'), 'Includes Azure and Web Speech options');
 
-  // 2. Volcengine v3 CORS-clean direct connect (X-Api-App-Key / X-Api-Access-Key / X-Api-Resource-Id, never unallowed headers)
-  assert.ok(html.includes('https://openspeech.bytedance.com/api/v3/tts/unidirectional'), 'Volcengine defaults to v3 unidirectional');
-  assert.ok(html.includes('"X-Api-App-Key"') && html.includes('"X-Api-Access-Key"') && html.includes('"X-Api-Resource-Id"'), 'Volcengine v3 uses CORS-whitelisted auth headers');
+  // 2. Volcengine Seed-TTS 3.0 + legacy v3 CORS-clean direct connect
+  assert.ok(html.includes('https://voice.cn-beijing.volces.com/api/v3/text-to-speech'), 'Volcengine defaults to Seed-TTS 3.0 endpoint');
+  assert.ok(html.includes('https://openspeech.bytedance.com/api/v3/tts/unidirectional'), 'Volcengine keeps 1.0/2.0 v3 unidirectional compatibility');
+  assert.ok(html.includes('"X-Api-App-Key"') && html.includes('"X-Api-Access-Key"') && html.includes('"X-Api-Resource-Id"'), 'Volcengine 1.0/2.0 uses CORS-whitelisted auth headers');
   assert.equal(html.includes('"X-Api-App-Id"'), false, 'Must NOT send CORS-blocked X-Api-App-Id header');
-  assert.ok(html.includes('volcengine_v2') && html.includes('zh_female_vv_uranus_bigtts'), 'Includes Seed-TTS 2.0 uranus voice map');
+  assert.ok(html.includes('volcengine_v3') && html.includes('volcengine_v2') && html.includes('zh_female_vv_uranus_bigtts'), 'Includes Seed-TTS 3.0 and 2.0 uranus voice maps');
 
   // 3. Bailian SSE + WAV wrapper + HTTPS upgrade + language_type
   assert.ok(html.includes('"X-DashScope-SSE"') && html.includes('language_type: blLangType') && html.includes('封装PCM为WAV'), 'Bailian enables SSE, passes language_type, wraps PCM in WAV');
@@ -1935,6 +1936,60 @@ check('Test 49: 全 14 平台 TTS 直连修复回归（豆包v3/百炼SSE+WAV/Az
   assert.ok(Buffer.from(mp).includes(Buffer.from([0xc4, 0x02, 0xaa, 0xbb])), 'MsgPack embeds binary bin8 marker + payload');
 
   assert.equal(ctx.转义XML(`a&b<c>"d"'e'`), 'a&amp;b&lt;c&gt;&quot;d&quot;&apos;e&apos;');
+});
+
+check('Test 50: 火山豆包 Seed-TTS 3.0 跨域直连与 JSONL 解码回归', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'galgame前端项目', '页面', 'index.html'), 'utf8');
+  const gw = fs.readFileSync(path.join(ROOT, 'lib-tts-gateway.mjs'), 'utf8');
+
+  assert.ok(html.includes('volcengine: "https://voice.cn-beijing.volces.com/api/v3/text-to-speech"'), 'Frontend default URL is Seed-TTS 3.0');
+  assert.ok(html.includes('model_id: "doubao-seed-tts-3.0"') && html.includes('"api_key=" + encodeURIComponent(vk)'), 'Frontend sends doubao-seed-tts-3.0 with ?api_key= CORS-safe auth');
+  assert.equal(/["']X-Api-Key["']/i.test(html), false, 'Frontend must NEVER send X-Api-Key HTTP header (not in Volcengine ACAH CORS whitelist)');
+  for (const vid of [
+    'multi_female_vv_v3_uranus_bigtts',
+    'multi_female_popo_v3_uranus_bigtts',
+    'multi_female_tuanzi_v3_uranus_bigtts',
+    'multi_male_fanjuanqingnian_v3_uranus_bigtts',
+    'multi_male_tiancaitongsheng_v3_uranus_bigtts',
+  ]) {
+    assert.ok(html.includes(vid), `Frontend volcengine_v3 includes ${vid}`);
+    assert.ok(gw.includes(vid), `Gateway volcengine_v3 includes ${vid}`);
+  }
+  assert.ok(
+    gw.includes("defaultUrl: 'https://voice.cn-beijing.volces.com/api/v3/text-to-speech'") &&
+    gw.includes("model_id: 'doubao-seed-tts-3.0'") &&
+    gw.includes("'X-Api-Key': cleanKey"),
+    'lib-tts-gateway.mjs uses Seed-TTS 3.0 defaultUrl, doubao-seed-tts-3.0 and X-Api-Key header on Node'
+  );
+
+  const mStart = html.indexOf('  function base64转字节(b64)');
+  const mEnd = html.indexOf('  var tts直连译缓存 = new Map();');
+  const helperCode = html.slice(mStart, mEnd);
+  const ctx = { Uint8Array, Uint16Array, DataView, ArrayBuffer, TextEncoder, atob: (s) => Buffer.from(s, 'base64').toString('binary'), encodeURIComponent, unescape };
+  vm.runInNewContext(helperCode, ctx);
+
+  const seg1 = Buffer.from('ABC').toString('base64');
+  const seg2 = Buffer.from('DEFG').toString('base64');
+  const okJsonl = [
+    JSON.stringify({ event: 'ready', session_id: 's1' }),
+    JSON.stringify({ event: 'audio', audio: seg1 }),
+    JSON.stringify({ event: 'audio', audio: seg2 }),
+    JSON.stringify({ event: 'final', is_final: true, reason: 'TTS_STREAM_FINAL_REASON_CLOSED' }),
+  ].join('\n');
+  const parsedOk = ctx.解析豆包30JSONL(okJsonl);
+  assert.equal(parsedOk.errMsg, '');
+  assert.equal(parsedOk.chunks.length, 2);
+  const joined = ctx.拼接字节数组(parsedOk.chunks);
+  assert.equal(Buffer.from(joined).toString('utf8'), 'ABCDEFG');
+
+  const errJsonl = JSON.stringify({
+    event: 'error',
+    error: { type: 'authentication_error', code: 'unauthorized', message: 'Invalid X-Api-Key' },
+  });
+  const parsedErr = ctx.解析豆包30JSONL(errJsonl);
+  assert.equal(parsedErr.chunks.length, 0);
+  assert.equal(parsedErr.errCode, 'unauthorized');
+  assert.equal(parsedErr.errMsg, 'Invalid X-Api-Key');
 });
 
 console.log(`\nALL ${passed} TRPG SELFTEST CHECKS PASSED.`);
