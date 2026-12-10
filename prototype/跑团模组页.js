@@ -50,7 +50,12 @@
 
   function 读设置() {
     var card = (根.CARDINFO && 是对象(根.CARDINFO)) ? 根.CARDINFO : {};
-    if (card.跑团模组 && 是对象(card.跑团模组)) return 深(card.跑团模组);
+    if (card.跑团模组 && 是对象(card.跑团模组)) {
+      var pack = 深(card.跑团模组);
+      var K = 模('跑团内核');
+      if (K) (pack.场景 || []).forEach(K.兼容旧进场效果);
+      return pack;
+    }
     var lib = 模('跑团规则库');
     var base = lib ? lib.取框架('coc7e', { 含示例: true }) : { 启用: false, 版本: 1, 格式: 'eleckoi.trpg-pack', 框架: 'coc7e' };
     base.启用 = false;
@@ -652,6 +657,7 @@
     var themesList = (lib && typeof lib.主题列表 === 'function') ? lib.主题列表() : [];
     var hintModeVal = (p.自由度 && p.自由度.hintMode) || 'fold';
     var grantModeVal = (p.规则 && p.规则.dynamicGrantMode) || 'open';
+    var allowStaticVal = !(p.规则 && p.规则.staticStoryEvents === false);
     var allowMoveVal = !(p.自由度 && p.自由度.allowFreeMove === false);
     h += '<div class="trpg-card">' +
       '<div class="trpg-field-grid">' +
@@ -666,8 +672,9 @@
       下拉选项([{ id: 'fold', name: '默认折叠（自由输入优先）' }, { id: 'hide', name: '彻底隐藏（纯自由跑团）' }, { id: 'show', name: '直接展开（新手引导）' }], hintModeVal) +
       '</select></label>' +
       '<label><span>AI 动态成长与剧情变量</span><select class="trpg-sel" data-trpg-rule="dynamicGrantMode">' +
-      下拉选项([{ id: 'open', name: '开放（因果门禁 + 奇遇试炼）' }, { id: 'disabled', name: '关闭（仅允许静态配表项）' }], grantModeVal) +
+      下拉选项([{ id: 'open', name: '开放（因果门禁 + 奇遇试炼）' }, { id: 'narrative', name: '仅临时外景与约定目标' }, { id: 'disabled', name: '关闭动态内容' }], grantModeVal) +
       '</select></label>' +
+      '<label class="trpg-chk" style="align-self:end"><input type="checkbox" data-trpg-rule="staticStoryEvents"' + (allowStaticVal ? ' checked' : '') + '> 允许 AI 直接结算已登记的剧情事件' + 问('关闭后，线索、登记道具、旗标、时钟、登记遭遇及结局由程序结算。AI 移动只可使用条件已满足的地图出口。') + '</label>' +
       '<label class="trpg-chk" style="align-self:end"><input type="checkbox" data-trpg-free-bool="allowFreeMove"' + (allowMoveVal ? ' checked' : '') + '> 允许玩家自由移动出口</label>' +
       '</div>' +
       '<label class="trpg-block-label"><span>开场背景导语（玩家开局第一眼看到的引子）</span><textarea class="trpg-ta" rows="2" data-trpg-root="开场白">' + esc(p.开场白 || '') + '</textarea></label>';

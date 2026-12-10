@@ -557,7 +557,8 @@ await checkAsync('跑团页.js VM test: user-msg Stop protection, no double @@EV
   // Trigger no_roll move hotzone: click stages pendingAction, confirm sends (sendFn returns false to simulate Stop -> stagedDelta preserved!)
   UI.点槽({ closest: (sel) => sel === '[data-trpg-hz]' ? { getAttribute: () => 'hz_go_hall' } : null });
   assert.equal(UI.有待发(), true, 'Hotzone click stages pendingAction');
-  UI.点槽({ closest: (sel) => sel === '[data-trpg-stage-confirm]' ? {} : null });
+  const longAction = '我贴着候车墙慢慢往前，留神走廊尽头有没有人在呼唤。若声音只是从通风井传来，我就举起提灯示意同行人站在原地等我。';
+  UI.发(longAction);
   await new Promise((r) => setTimeout(r, 20));
   assert.ok(UI.状态().ckpt.stagedDelta, 'stagedDelta preserved after Stop');
   const firstContract = JSON.parse(JSON.stringify(sentCalls[0].vars));
@@ -572,7 +573,34 @@ await checkAsync('跑团页.js VM test: user-msg Stop protection, no double @@EV
   UI.点槽({ closest: (sel) => sel === '[data-trpg-retry]' ? {} : null });
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(sentCalls.length, 2);
+  assert.ok(sentCalls[0].txt.includes(longAction));
+  assert.equal(sentCalls[1].txt, sentCalls[0].txt, 'Retry sends the original full action');
   assert.equal(sentCalls[1].vars.契约_必写, firstContract.契约_必写, 'Retry preserves original 契约_必写 verbatim');
+  assert.equal(UI.发('再做一项其他行动'), false, 'An unsent result cannot be overwritten by a new action');
+
+  // Import an earlier checkpoint into a conversation which has a later, executable @@EVT.
+  const imported = JSON.parse(JSON.stringify(UI.状态().ckpt));
+  imported.state.clocks.clk_gaze = 0;
+  imported.baseAid = imported.evtAid = imported.stagedDelta.parentAid = 'previous-conversation-a1';
+  const originalTx = imported.stagedDelta.txId;
+  const ckptSalt = (pack.id || pack.框架) + ':vm-work';
+  const importedVars = { ...firstContract, _trpg_ckpt: sandbox.跑团内核.编码检查点(imported, ckptSalt, pack) };
+  hostApi.messages = { list: async () => [openingMsg, a1Msg, u2Msg].map((m) => ({ id: m.id, role: m.角, content: m.文, status: m.状态 })) };
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'frontend', '总页', '玩家存档.js'), 'utf8'), sandbox);
+  const save = sandbox.玩家存档.创建({ api: hostApi, 宿主: {
+    跑团读档: (id, variables, readMessages, writeSave) => UI.导入存档(hostApi, id, variables, readMessages, writeSave)
+  } });
+  const result = await save.应用({ 卡: { 作品id: 'vm-work' }, 变量: importedVars });
+  assert.equal(result.好, true, result.原因);
+  await UI.同步([openingMsg, a1Msg, u2Msg], hostApi, sendFn, () => {});
+  const restored = UI.状态().ckpt;
+  assert.equal(restored.state.clocks.clk_gaze, 0, 'A newer message snapshot and its EVT do not overwrite the imported state');
+  assert.equal(restored.stagedDelta.parentAid, 'a1');
+  assert.equal(restored.stagedDelta.txId, originalTx);
+  assert.deepEqual(JSON.parse(JSON.stringify(restored.stagedDelta.patch)), imported.stagedDelta.patch);
+
+  UI.点槽({ closest: (sel) => sel === '[data-trpg-undo-staged]' ? {} : null });
+  await new Promise((r) => setTimeout(r, 20));
 
   // Encounter UI renders encounter buttons when phase=encounter
   UI.状态().ckpt.state.phase = 'encounter';
@@ -612,6 +640,11 @@ check('10 deliberate negative break-tests catch every invariant violation', () =
   const p2 = 跑团规则库.取框架('coc7e');
   p2.开场白 += ' ' + p2.线索[0].truth.slice(0, 14);
   assert.ok(跑团内核.校验全部(p2, []).issues.some((x) => x.level === 'red' && x.gate === 5), 'Break 2 catches opening truth leak');
+  p2.线索[0].surface = '我明明看到：' + p2.线索[0].truth;
+  p2.线索[0].polluted = '我误以为：' + p2.线索[0].truth;
+  const clueLeaks = 跑团内核.校验全部(p2, []).issues.filter((x) => x.level === 'red' && x.gate === 5);
+  assert.ok(clueLeaks.some((x) => x.msg.includes('表层')), 'Gate 5 catches the truth copied to the surface clue');
+  assert.ok(clueLeaks.some((x) => x.msg.includes('误判')), 'Gate 5 catches the truth copied to the polluted clue');
 
   // Break 3: Arabic digit in aura_text -> Gate 5 red
   const p3 = 跑团规则库.取框架('coc7e');
@@ -795,6 +828,8 @@ check('Test 23: 公开人物词条投影 (keyword+public) 与 Gate 5 人物剧�
   const plan = 跑团进卡.计划(pk, { 含公开场景词条: true });
   const npcEntry = plan.entries.find((e) => e && e.title === '跑团公开人物·沈阿伯');
   assert.ok(npcEntry, 'Generates public NPC dossier entry');
+  assert.equal(npcEntry.id, 'trpg-npc-npc_test');
+  assert.equal(npcEntry.sub, 'person_minor');
   assert.deepEqual(npcEntry.flags, ['keyword', 'public']);
   assert.ok(npcEntry.aliases.includes('沈阿伯') && npcEntry.aliases.includes('老沈'));
   const ruleText = plan.entries.find((e) => e && e.title === '跑团·守密人演法').body;
@@ -984,6 +1019,14 @@ await checkAsync('Test 24: 跑团页.js VM test for auto-check default, cancelab
   UI.点槽({ closest: (sel) => sel === '[data-trpg-stage-cancel]' ? {} : null });
   assert.equal(UI.有待发(), false, 'Cancel clears pendingAction cleanly');
   assert.equal(sentCalls.length, sentBeforeStage, 'Cancel did not send anything');
+
+  // Recheck access at commit; the scene may have changed while a move awaited confirmation.
+  UI.点槽({ closest: (sel) => sel === '[data-trpg-move]' ? { getAttribute: () => firstExitId } : null });
+  const origScene = UI.状态().ckpt.state.scene;
+  UI.状态().ckpt.state.scene = firstExitId;
+  assert.equal(UI.发('再次确认'), false, 'A stale move cannot reenter its target scene');
+  assert.equal(sentCalls.length, sentBeforeStage);
+  UI.状态().ckpt.state.scene = origScene;
 
   // Stage again and confirm via [data-trpg-stage-confirm] -> transitions scene AND surfaces return pill
   UI.点槽({ closest: (sel) => sel === '[data-trpg-move]' ? { getAttribute: () => firstExitId } : null });
@@ -1202,6 +1245,14 @@ check('Test 30: on_enter/ext_scene 清理、条件热点与 Gate 4 密室死锁�
   assert.equal(mv1.nextState.flags.entered_s_cellar, true);
   assert.equal(mv1.nextState.resources.san.cur, 41, 's_cellar on_enter deducted 1 SAN (42->41)');
   assert.equal(跑团内核.可执行休整(mv1.nextState, p).ok, false, 's_cellar has safe_rest: false');
+  const oldCellar = p.场景.find((s) => s.id === 's_cellar');
+  oldCellar.on_enter_once = oldCellar.on_enter;
+  delete oldCellar.on_enter;
+  const normalized = 跑团内核.规范化别名(p).pack;
+  const entered = 跑团内核.执行效果(restOut.nextState, normalized, [{ op: 'move_scene', target: 's_cellar' }], {}).nextState;
+  assert.equal(entered.resources.san.cur, 41, 'An old on_enter_once array fires on first entry');
+  const reentered = 跑团内核.执行效果(entered, normalized, [{ op: 'move_scene', target: 's_sort' }, { op: 'move_scene', target: 's_cellar' }], {}).nextState;
+  assert.equal(reentered.resources.san.cur, 41, 'An old on_enter_once array does not fire again');
 
   // Gate 4 locked-room deadlock detection
   const badPack = JSON.parse(JSON.stringify(p));
@@ -1475,6 +1526,22 @@ check('Test 37: 全 19 类 @@EVT 防作弊 / dyn_skill 连续升级 / dyn_item �
   // Ending type 'victory' -> 'triumph'
   const normPk = 跑团内核.规范化别名({ ...pk, 结局: [{ id: 'e1', title: '胜局', type: 'victory', summary: 'x' }] }).pack;
   assert.equal(normPk.结局[0].type, 'triumph');
+  normPk.规则.staticStoryEvents = false;
+  normPk.结局.unshift({ id: 'true_end', title: '真正获胜', when: 'flag:done && flag:key' });
+  const start = normPk.场景.find((s) => s.id === st.scene);
+  const next = normPk.场景.find((s) => s.id !== st.scene);
+  start.exits = [{ target: next.id, when: 'flag:key' }];
+  const events = 跑团内核.解析AI协议(`@@EVT 场景|${next.id}@@\n@@EVT 旗标|key@@\n@@EVT 道具|smelling_salts|obtain@@\n@@EVT 结局|true_end@@`).evts;
+  const blocked = 跑团内核.应用白名单事件(st, normPk, events);
+  assert.equal(blocked.scene, st.scene);
+  assert.equal(blocked.flags.key, undefined);
+  assert.equal(blocked.items.smelling_salts.charges, 2);
+  assert.equal(跑团内核.检查结局(blocked, normPk).reached, false);
+  const allowed = 跑团内核.应用白名单事件({ ...st, flags: { key: true, done: true } }, normPk, events);
+  assert.equal(allowed.scene, next.id, 'Author-authorized exits remain usable');
+  assert.equal(跑团内核.检查结局(allowed, normPk).ending.id, 'true_end');
+  const explicit = 跑团内核.执行效果(st, normPk, [{ op: 'trigger_ending', target: 'e1' }], {}).nextState;
+  assert.equal(跑团内核.检查结局(explicit, normPk).ending.id, 'e1', 'Author effects retain unconditional endings');
 });
 
 check('Test 38: Gate 2/4b 死角补全 (弱点/备选技能/预设/开场路线/结局与特技旗标) 与 PbtA +-2 封顶', () => {
@@ -1501,6 +1568,7 @@ check('Test 38: Gate 2/4b 死角补全 (弱点/备选技能/预设/开场路线/
 await checkAsync('Test 39: 跑团页.js VM 回归 (no_roll 不耗特技 / 多队友选人协同 / 战后状态清理 / neutral 结局)', async () => {
   const pk = 跑团规则库.取框架('coc7e', { 含示例: true });
   pk.人物.push({ id: 'npc_b', name: '老周', role: '渔夫', assist_skill: 'spot', assist_text: '老周打灯指路', assist_effects: [{ op: 'mod_resource', target: 'mp', delta: 1 }] });
+  pk.标签.push({ id: 'story_mark', name: '剧情印记', duration: -1 });
   pk.结局.push({ id: 'end_neu', title: '雾去人散', type: 'neutral', when: 'flag:neu_flag', summary: '平淡落幕。' });
   pk.场景[0].hotzones.push({ id: 'hz_walk_free', label: '免费走看', skill: 'spot', no_roll: true, outcomes: { success: [{ op: 'emit_contract', text: '顺路走过' }] } });
 
@@ -1524,6 +1592,10 @@ await checkAsync('Test 39: 跑团页.js VM 回归 (no_roll 不耗特技 / 多队
   const UI = sbox.跑团前端;
   const opMsg = { id: 'a0', 角: 'assistant', 文: '雾起。', 状态: 'complete', selectedOpeningId: 'op_1' };
   await UI.同步([opMsg], hostApi, async () => true, () => { els.slot.innerHTML = UI.槽HTML(); });
+  await els['trpg-modal-root'].listeners.click({ target: { closest: (s) => s === '[data-cr-tab]' ? { getAttribute: () => 'point_buy' } : null } });
+  assert.ok(els['trpg-modal-root'].innerHTML.includes('data-cr-trait="night_watch"'));
+  assert.ok(!els['trpg-modal-root'].innerHTML.includes('data-cr-trait="story_mark"'));
+  await els['trpg-modal-root'].listeners.click({ target: { closest: (s) => s === '[data-cr-tab]' ? { getAttribute: () => 'preset' } : null } });
   await els['trpg-modal-root'].listeners.click({ target: { closest: (s) => s === '[data-cr-confirm]' ? {} : null } });
 
   // 1) Arm focus_inspect & fire no_roll hotzone -> armedAbility MUST stay armed & mp NOT spent!
@@ -1536,13 +1608,29 @@ await checkAsync('Test 39: 跑团页.js VM 回归 (no_roll 不耗特技 / 多队
   const ck1 = 跑团内核.解码检查点(hostVars._trpg_ckpt, 'coc7e:vm-work-39', pk);
   assert.equal(ck1.state.resources.mp.cur, mpStart, 'no_roll must NOT deduct mp');
 
-  // 2) Encounter with 2 party members renders #trpg-enc-ally-sel and allows choosing party[1]
-  UI.状态().ckpt.state.party = ['npc_granny', 'npc_b'];
+  // 2) While an action is staged, keep the party readable and withhold encounter actions.
+  ck1.state.party = ['npc_granny', 'npc_b'];
+  UI.状态().ckpt.state.party = ck1.state.party;
   UI.状态().ckpt.state.phase = 'encounter';
   UI.状态().ckpt.state.encounter = { threat_id: 'th_tide_shadow', hp_cur: 3, hp_max: 3, turn: 1, intent_idx: 0 };
+  const stagedHtml = UI.槽HTML();
+  assert.ok(stagedHtml.includes('老周') && stagedHtml.includes('data-trpg-retry'));
+  assert.ok(!stagedHtml.includes('trpg-enc-ally-sel'));
+  assert.equal(UI.点槽({ closest: (s) => s === '[data-trpg-enc-act]' ? {} : null }), false);
+
+  // The assistant settles the staged action, returning control to the encounter UI.
+  ck1.state.phase = UI.状态().ckpt.state.phase;
+  ck1.state.encounter = UI.状态().ckpt.state.encounter;
+  const a1 = { id: 'a1', 角: 'assistant', 文: '顺路走过后遇到海雾中的影子。', 状态: 'complete', 快照: {
+    _trpg_ckpt: 跑团内核.编码检查点(ck1, 'coc7e:vm-work-39', pk)
+  } };
+  await UI.同步([opMsg, a1], hostApi, async () => true, () => { els.slot.innerHTML = UI.槽HTML(); });
+  assert.equal(UI.状态().ckpt.stagedDelta, null);
   const encHtml = UI.槽HTML();
   assert.ok(encHtml.includes('id="trpg-enc-ally-sel"'), '2-member party renders teammate selector');
   assert.ok(encHtml.includes('value="npc_b"'), '2nd party member selectable for assist');
+  els.slot.listeners.change({ target: { id: 'trpg-enc-ally-sel', value: 'npc_b' } });
+  assert.equal(UI.状态().encAllyId, 'npc_b');
 
   // 3) Neutral ending modal renders neutral header
   UI.状态().armedAbility = null;
@@ -1550,7 +1638,7 @@ await checkAsync('Test 39: 跑团页.js VM 回归 (no_roll 不耗特技 / 多队
   UI.状态().ckpt.state.encounter = null;
   UI.状态().ckpt.state.flags.neu_flag = true;
   const aEnd = { id: 'a_end', 角: 'assistant', 文: '尘埃落定。', 状态: 'complete', 快照: { _trpg_ckpt: 跑团内核.编码检查点(UI.状态().ckpt, 'coc7e:vm-work-39', pk) } };
-  await UI.同步([opMsg, aEnd], hostApi, async () => true, () => { els.slot.innerHTML = UI.槽HTML(); });
+  await UI.同步([opMsg, a1, aEnd], hostApi, async () => true, () => { els.slot.innerHTML = UI.槽HTML(); });
   assert.ok(els['trpg-modal-root'].innerHTML.includes('🌙 命运终局 · 余韵收束'), 'Neutral ending renders dedicated title');
 });
 
@@ -1701,6 +1789,22 @@ check('Test 43: 对抗骰 push_reroll 透传 oppTotal（P3 修复）与 解析�
   assert.equal(rerollRes.ok, true);
   assert.equal(rerollRes.resolution.oppTotal, oppTotal);
   assert.equal(rerollRes.resolution.degree, 'success');
+  pk.规则.intervention.boost_resource = 'hp';
+  pk.规则.intervention.flashback_resource = 'hp';
+  const boost = 跑团内核.执行干涉(st, pk, res1, 'spend_to_boost', { cost: 6, oppTotal: 0 });
+  assert.equal(boost.resolution.oppTotal, oppTotal);
+  assert.equal(boost.resolution.degree, 'partial');
+  assert.equal(boost.state.resources.hp.cur, 4);
+  const flashback = 跑团内核.执行干涉(st, pk, res1, 'flashback_setup', {
+    rollSpec: b1.spec, cachedRoll: { total: 10 }
+  });
+  assert.equal(flashback.resolution.oppTotal, oppTotal);
+  assert.equal(flashback.resolution.degree, 'failure');
+  assert.equal(flashback.state.resources.hp.cur, 8, 'Reusing a flashback roll still applies its cost');
+  const zeroOpp = 跑团内核.判定({ total: -2, dice: [1] }, { oppTotal: 0 }, pk.规则);
+  const zeroBoost = 跑团内核.执行干涉(st, pk, zeroOpp, 'spend_to_boost', { cost: 2, oppTotal: 11 });
+  assert.equal(zeroBoost.resolution.oppTotal, 0);
+  assert.equal(zeroBoost.resolution.degree, 'partial');
   const thMelee = { id: 'th_m', name: '猎犬', prefer_range: 'engaged', intents: [{ telegraph: '扑咬', effects: [{ op: 'mod_resource', target: 'hp', delta: -2 }] }] };
   const react = 跑团内核.解析威胁反击效果(st, pk, thMelee, thMelee.intents[0]);
   assert.ok(Array.isArray(react.effects) && react.effects.length >= 1);
@@ -1866,7 +1970,7 @@ check('Test 48: Galgame 错峰语音行位-1回归 + 日语配音防方言串台
   assert.equal(a, b, 'galgame前端项目/页面/index.html and galgame/页面/index.html must be byte-identical');
   assert.ok(a.includes('触发台词语音(行, 行队, 行位 - 1)'), '播下一行 must pass 行位 - 1 to 触发台词语音');
   assert.equal(a.includes('触发台词语音(行, 行队, 行位);'), false, 'Old off-by-one call must not exist');
-  assert.ok(a.includes('含中文虚词') && a.includes('x-tts-translate-fallback') && a.includes('直连日译回退'), 'Frontend direct translator checks mixed-kana particles, fallback header and non-qwen fallback');
+  assert.ok(a.includes('直连台词需要翻译') && a.includes('[吗们这没给么过还谢请您]') && a.includes('x-tts-translate-fallback') && a.includes('直连日译回退'), 'Frontend direct translator checks mixed-kana particles, fallback header and non-qwen fallback');
   assert.ok(a.includes('预热流式首句语音(终演)') && a.includes('for (var qi = 0; qi < 队列.length') && a.includes('mode === "cloud_http" ? 16 : Infinity') && a.includes('buf: buf') && a.includes('buf: u8.buffer'), 'Frontend preloads full turn unlimited locally on AI finish across all queued screens and preserves buf on fallback');
   const py = fs.readFileSync(path.join(ROOT, 'prototype', '内置语音包', '本地服务', 'galgame_api_server.py'), 'utf8');
   assert.ok(py.includes('1.8.3') && py.includes('_ZH_ONLY_RE') && py.includes('_PURE_KANJI_JA_KANA') && py.includes('translate_fallback') && py.includes('expose_headers=["*"]') && py.includes('Access-Control-Expose-Headers'), 'galgame_api_server.py v1.8.3 carries anti-dialect Japanese translation fixes and CORS Expose-Headers');
@@ -1943,8 +2047,7 @@ check('Test 50: 火山豆包 Seed-TTS 3.0 跨域直连与 JSONL 解码回归', (
   const gw = fs.readFileSync(path.join(ROOT, 'lib-tts-gateway.mjs'), 'utf8');
 
   assert.ok(html.includes('volcengine: "https://voice.cn-beijing.volces.com/api/v3/text-to-speech"'), 'Frontend default URL is Seed-TTS 3.0');
-  assert.ok(html.includes('model_id: "doubao-seed-tts-3.0"') && html.includes('"api_key=" + encodeURIComponent(vk)'), 'Frontend sends doubao-seed-tts-3.0 with ?api_key= CORS-safe auth');
-  assert.equal(/["']X-Api-Key["']/i.test(html), false, 'Frontend must NEVER send X-Api-Key HTTP header (not in Volcengine ACAH CORS whitelist)');
+  assert.ok(html.includes('model_id: "doubao-seed-tts-3.0"') && html.includes('v30Request.searchParams.set("api_key", vk)'), 'Official frontend route supports CORS-safe Seed-TTS authentication');
   for (const vid of [
     'multi_female_vv_v3_uranus_bigtts',
     'multi_female_popo_v3_uranus_bigtts',
@@ -1996,7 +2099,8 @@ await checkAsync('Test 51: 豆包3.0测试连接即时生效、音频onended防�
   const html = fs.readFileSync(path.join(ROOT, 'galgame前端项目', '页面', 'index.html'), 'utf8');
   const gw = fs.readFileSync(path.join(ROOT, 'lib-tts-gateway.mjs'), 'utf8');
 
-  assert.ok(html.includes('await 播放合成语音(首角.name, "你好，角色语音连接测试成功，祝你旅途愉快。", "微笑", false, null, 标通);'), 'Test button enables voice immediately on playback start via 播始回调');
+  assert.ok(html.includes('await 播放合成语音(首角.name, 测试样句, "微笑", false, null, 标通);'), 'Test button enables voice on playback start using the selected language');
+  assert.doesNotMatch(html, /await 播放合成语音\(首角\.name, 测试样句[^\n]+\n\s*标通\(\)/, 'Returning without playback must not enable voice');
   assert.ok(html.includes('["volcengine", "minimax", "elevenlabs"].indexOf(语音配置.provider) < 0'), 'Triggers prefetch only after live response on strict-rate cloud providers');
   assert.ok(html.includes('concurrent_limit_exceeded') && html.includes('voice_access_denied'), 'Frontend handles Seed-TTS 3.0 concurrency limits and voice access fallback');
   assert.ok(html.includes('tts静音解锁WAV') && html.includes('tts最近错误'), 'Includes silent WAV gesture unlock and in-game diagnostic error');
@@ -2080,6 +2184,83 @@ await checkAsync('Test 51: 豆包3.0测试连接即时生效、音频onended防�
   const tStart = Date.now();
   await ctx.等待音频播完(audioWebViewBug, 'blob:wv', null);
   assert.ok(Date.now() - tStart < 900, 'Watchdog resolves WebView missing onended promptly');
+});
+
+await checkAsync('Test 52: 豆包3.0多语种、终止状态、自定义音色与连接凭据隔离', async () => {
+  const html = fs.readFileSync(path.join(ROOT, 'galgame前端项目', '页面', 'index.html'), 'utf8');
+  function section(from, to) {
+    const start = html.indexOf(from);
+    const end = html.indexOf(to, start + from.length);
+    assert.ok(start >= 0 && end > start, `Find voice source section: ${from}`);
+    return html.slice(start, end);
+  }
+  assert.ok(html.includes('volcengine_v3_ja') && html.includes('volcengine_v3_en'));
+  assert.ok(html.includes('情绪描述日表') && html.includes('情绪描述英表'));
+  assert.ok(html.includes('function 创建链式超时信号'));
+  assert.ok(html.includes('var 探译文 = await 直连轻译台词(探译原, 语音配置.lang)'));
+
+  const providerKey = 'fixture-only-key';
+  const customVoice = 'fixture_custom_v3_uranus_bigtts';
+  const reader = new TextEncoder();
+  const ctx = {
+    URL, Blob, AbortController, Map, Set, Uint8Array, Uint16Array, DataView, ArrayBuffer, TextEncoder, TextDecoder,
+    atob: (s) => Buffer.from(s, 'base64').toString('binary'), encodeURIComponent, unescape, setTimeout, clearTimeout,
+    语音配置: { provider: 'volcengine', baseUrl: '', apiKey: providerKey, extraParam: customVoice, lang: 'ja', batchSize: 'auto', bindings: {} },
+    默认TTS配置: { provider: 'qwen_local', lang: 'auto', batchSize: 'auto', bindings: {} },
+    平台默认地址表: { volcengine: 'https://voice.cn-beijing.volces.com/api/v3/text-to-speech' },
+    情绪描述简表: { 平静: '平静自然' }, 情绪描述日表: { 平静: '落ち着いた自然な声で' }, 情绪描述英表: { 平静: 'calm and natural tone' },
+    tts缓存: new Map(), tts在途: new Map(), tts屏代次: 1, tts最近错误: '', tts云端限流降级: {},
+    设置: { 音量语音: 1 }, 收集本卡角色表: () => [{ name: '试音角色', gender: '女', voiceId: 'F02' }],
+    清洗前端朗读文: (s) => String(s || '').trim(), 解析字符映射: null, 是非致命异步取消: () => false,
+    同步并行档位UI: () => {}, 存入语音缓存: (k, buf, mime) => ({ buf, mime, url: 'blob:ok' }),
+    确保人物声线绑定: () => ({ voiceId: 'F02', gender: '女', speed: 1.0, eq: 0 }),
+    计算语音缓存键: (name, text, mood) => `${name}|${text}|${mood}`,
+    直连轻译台词: async (text) => text,
+    fetch: async () => assert.fail('External language with a failed translation must not send a TTS request')
+  };
+  vm.runInNewContext([
+    section('  function 脱敏TTS文本(s)', '  /* 与 lib-tts-gateway.mjs'),
+    section('  var 直连预设音色表 = {', '  function 创建链式超时信号('),
+    section('  function 创建链式超时信号(', '  var tts直连译缓存 = new Map();'),
+    section('  function 直连台词需要翻译(', '  async function 直连轻译台词('),
+    section('  function 解析直连音色(', '  function 解析台词行发声目标(')
+  ].join('\n'), ctx);
+
+  const masked = ctx.美化TTS错误(new Error(`?api_key=${providerKey}&token=fixture-token X-Api-Key: fixture-header Authorization: Bearer fixture-bearer`));
+  for (const value of [providerKey, 'fixture-token', 'fixture-header', 'fixture-bearer']) assert.ok(!masked.includes(value));
+  const badFinal = JSON.stringify({ event: 'final', reason: 'TTS_STREAM_FINAL_REASON_TIMEOUT' }) + '\n';
+  assert.equal(ctx.解析豆包30JSONL(badFinal).errCode, 'TTS_STREAM_FINAL_REASON_TIMEOUT');
+  const streaming = await ctx.读取豆包30响应({ body: { getReader() {
+    let reads = 0;
+    return { read: async () => reads++ ? { done: true } : { done: false, value: reader.encode(badFinal) }, cancel: async () => {}, releaseLock() {} };
+  } } });
+  assert.equal(streaming.errCode, 'TTS_STREAM_FINAL_REASON_TIMEOUT');
+  assert.equal(streaming.chunks.length, 0);
+
+  const opts = { priority: 'live', 严格报错: true };
+  for (const [lang, name] of [['ja', '日语'], ['en', '英语']]) {
+    ctx.语音配置.lang = lang;
+    await assert.rejects(ctx.请求语音字节('试音角色', '今天天气不错。', '平静', opts), new RegExp('在线翻译失败.*' + name + '|' + name + '.*在线翻译失败'));
+  }
+
+  const calls = [];
+  ctx.fetch = async (url, init) => {
+    calls.push({ url: new URL(url), init });
+    return { ok: false, status: 403, body: null, text: async () => JSON.stringify({ event: 'error', error: { code: 'voice_access_denied', message: 'no permission' } }) };
+  };
+  ctx.语音配置.lang = 'zh';
+  await assert.rejects(ctx.请求语音字节('试音角色', '你好。', '平静', opts), /自定义音色/);
+  assert.equal(calls.length, 1, 'A denied custom voice does not fall back to a preset');
+  assert.ok(calls[0].url.pathname.includes(customVoice));
+  assert.equal(calls[0].url.searchParams.get('api_key'), providerKey);
+  assert.equal(calls[0].init.headers['X-Api-Key'], undefined);
+
+  ctx.语音配置.baseUrl = 'https://voice-proxy.invalid/api/v3/{voice_id}/streaming?api_key=obsolete';
+  await assert.rejects(ctx.请求语音字节('试音角色', '你好，代理。', '平静', opts), /自定义音色/);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].url.searchParams.has('api_key'), false);
+  assert.equal(calls[1].init.headers['X-Api-Key'], providerKey);
+  assert.equal(calls[1].init.redirect, 'error');
 });
 
 console.log(`\nALL ${passed} TRPG SELFTEST CHECKS PASSED.`);

@@ -283,6 +283,36 @@ const MOOD_INSTRUCT_ZH = {
   害羞: '声音放轻，带着不好意思和轻微停顿地说',
 }
 
+const MOOD_INSTRUCT_JA = {
+  平静: '自然で落ち着いた声で話す',
+  思考: '少し考え込みながら、間を取って静かに話す',
+  坚定: 'はっきりと力強く、きっぱりと話す',
+  微笑: '優しく微笑みながら、穏やかに話す',
+  幸福: '温かく柔らかな声で、幸せそうに話す',
+  干劲: '明るく元気に、張り切って話す',
+  生气: '怒りを込めて、強くはっきりとした口調で話す',
+  惊讶: '驚いたように語尾を上げて話す',
+  难过: '声を落としてゆっくりと悲しそうに話す',
+  哭泣: '声を震わせ、涙ぐみながらゆっくり話す',
+  担忧: '気遣うように、少し心配そうな声で話す',
+  害羞: '照れくさそうに少し声を落として話す',
+}
+
+const MOOD_INSTRUCT_EN = {
+  平静: 'Speak naturally in a calm and steady tone',
+  思考: 'Speak thoughtfully with a gentle pause and slightly lower tone',
+  坚定: 'Speak clearly with firm determination',
+  微笑: 'Speak warmly with a gentle smile',
+  幸福: 'Speak softly in a joyful and affectionate tone',
+  干劲: 'Speak brightly with upbeat energy',
+  生气: 'Speak angrily with sharp emphasis',
+  惊讶: 'Speak with surprise and rising intonation',
+  难过: 'Speak quietly and slowly with sadness',
+  哭泣: 'Speak tearfully with a trembling, choked voice',
+  担忧: 'Speak gently with caring concern',
+  害羞: 'Speak softly with shy hesitation',
+}
+
 const MOOD_TO_MINIMAX = {
   平静: 'calm', 思考: 'calm', 坚定: 'calm',
   微笑: 'happy', 幸福: 'happy', 干劲: 'happy', 害羞: 'happy',
@@ -460,12 +490,12 @@ const PRESET_VOICE_MAP = {
     F13_bright_clear_girl: 'multi_female_qingchezizi_v3_uranus_bigtts',
     F14_warm_lilt_girl: 'multi_female_yingtaowanzi_v3_uranus_bigtts',
     F15_crisp_cool_girl: 'multi_female_shuangkuaisisi_v3_uranus_bigtts',
-    JA_F01_cool_rational: 'multi_female_shuangkuaisisi_v3_uranus_bigtts',
-    JA_F02_bright_cheerful: 'multi_female_qiaopinv_v3_uranus_bigtts',
-    JA_F03_cute_playful: 'multi_female_yingtaowanzi_v3_uranus_bigtts',
-    JA_F04_pure_gentle: 'multi_female_xiaohe_v3_uranus_bigtts',
-    JA_F05_soft_whisper: 'multi_female_roumeinvyou_v3_uranus_bigtts',
-    JA_F06_mature_oneesan: 'multi_female_gaolengyujie_v3_uranus_bigtts',
+    JA_F01_cool_rational: 'multi_female_bv521_v3_uranus_bigtts',
+    JA_F02_bright_cheerful: 'multi_female_bv522_v3_uranus_bigtts',
+    JA_F03_cute_playful: 'multi_female_emomaika_v3_uranus_bigtts',
+    JA_F04_pure_gentle: 'multi_female_freetalkjunko_v3_uranus_bigtts',
+    JA_F05_soft_whisper: 'multi_female_asmrerikoh_v3_uranus_bigtts',
+    JA_F06_mature_oneesan: 'multi_female_newsmack_v3_uranus_bigtts',
     M01_dry_cynical_boy: 'multi_male_fanjuanqingnian_v3_uranus_bigtts',
     M02_sunny_youth: 'multi_male_qingshuangnanda_v3_uranus_bigtts',
     M03_cool_elegant_boy: 'multi_male_ruyaqingnian_v3_uranus_bigtts',
@@ -477,10 +507,86 @@ const PRESET_VOICE_MAP = {
     M09_stern_authority: 'multi_male_baqiqingshu_v3_uranus_bigtts',
     M10_deep_cynical_boy: 'multi_male_fanjuanqingnian_v3_uranus_bigtts',
     M11_clear_child_boy: 'multi_male_naiqimengwa_v3_uranus_bigtts',
-    JA_M01_low_cynical_youth: 'multi_male_fanjuanqingnian_v3_uranus_bigtts',
-    JA_M02_natural_youth: 'multi_male_qingshuangnanda_v3_uranus_bigtts',
-    JA_M03_clear_senior: 'multi_male_ruyaqingnian_v3_uranus_bigtts',
-    JA_M04_deep_mentor: 'multi_male_yuanboxiaoshu_v3_uranus_bigtts',
+    JA_M01_low_cynical_youth: 'multi_male_maeda_v3_uranus_bigtts',
+    JA_M02_natural_youth: 'multi_male_kazuki_v3_uranus_bigtts',
+    JA_M03_clear_senior: 'multi_male_nanase_v3_uranus_bigtts',
+    JA_M04_deep_mentor: 'multi_male_bv524_v3_uranus_bigtts',
+  },
+  volcengine_v3_ja: {
+    F01_cool_girl: 'multi_female_bv521_v3_uranus_bigtts',
+    F02_natural_warm_girl: 'multi_female_freetalkjunko_v3_uranus_bigtts',
+    F03_playful_junior: 'multi_female_emomaika_v3_uranus_bigtts',
+    F04_crisp_sister: 'multi_female_bv522_v3_uranus_bigtts',
+    F05_mature_oneesan: 'multi_female_newsmack_v3_uranus_bigtts',
+    F06_elegant_elder_sister: 'multi_female_freetalkjunko_v3_uranus_bigtts',
+    F07_cool_husky_girl: 'multi_female_newsmack_v3_uranus_bigtts',
+    F08_gentle_healer: 'multi_female_audiobookhayami_v3_uranus_bigtts',
+    F09_kind_grandma: 'multi_female_newsmack_v3_uranus_bigtts',
+    F10_sweet_child_girl: 'multi_female_minimi_v3_uranus_bigtts',
+    F11_warm_mother: 'multi_female_audiobookhayami_v3_uranus_bigtts',
+    F12_soft_sweet_girl: 'multi_female_asmrerikoh_v3_uranus_bigtts',
+    F13_bright_clear_girl: 'multi_female_bv522_v3_uranus_bigtts',
+    F14_warm_lilt_girl: 'multi_female_emomaika_v3_uranus_bigtts',
+    F15_crisp_cool_girl: 'multi_female_bv521_v3_uranus_bigtts',
+    JA_F01_cool_rational: 'multi_female_bv521_v3_uranus_bigtts',
+    JA_F02_bright_cheerful: 'multi_female_bv522_v3_uranus_bigtts',
+    JA_F03_cute_playful: 'multi_female_emomaika_v3_uranus_bigtts',
+    JA_F04_pure_gentle: 'multi_female_freetalkjunko_v3_uranus_bigtts',
+    JA_F05_soft_whisper: 'multi_female_asmrerikoh_v3_uranus_bigtts',
+    JA_F06_mature_oneesan: 'multi_female_newsmack_v3_uranus_bigtts',
+    M01_dry_cynical_boy: 'multi_male_maeda_v3_uranus_bigtts',
+    M02_sunny_youth: 'multi_male_kazuki_v3_uranus_bigtts',
+    M03_cool_elegant_boy: 'multi_male_nanase_v3_uranus_bigtts',
+    M04_energetic_hotblood: 'multi_male_kazuki_v3_uranus_bigtts',
+    M05_steady_mentor: 'multi_male_bv524_v3_uranus_bigtts',
+    M06_gentle_senior: 'multi_male_nanase_v3_uranus_bigtts',
+    M07_wise_elder: 'multi_male_bv524_v3_uranus_bigtts',
+    M08_lively_child_boy: 'multi_male_m1_v3_uranus_bigtts',
+    M09_stern_authority: 'multi_male_bv524_v3_uranus_bigtts',
+    M10_deep_cynical_boy: 'multi_male_maeda_v3_uranus_bigtts',
+    M11_clear_child_boy: 'multi_male_m1_v3_uranus_bigtts',
+    JA_M01_low_cynical_youth: 'multi_male_maeda_v3_uranus_bigtts',
+    JA_M02_natural_youth: 'multi_male_kazuki_v3_uranus_bigtts',
+    JA_M03_clear_senior: 'multi_male_nanase_v3_uranus_bigtts',
+    JA_M04_deep_mentor: 'multi_male_bv524_v3_uranus_bigtts',
+  },
+  volcengine_v3_en: {
+    F01_cool_girl: 'multi_female_sarah_v3_uranus_bigtts',
+    F02_natural_warm_girl: 'multi_female_jenny_v3_uranus_bigtts',
+    F03_playful_junior: 'multi_female_dacey_v3_uranus_bigtts',
+    F04_crisp_sister: 'multi_female_lisa_v3_uranus_bigtts',
+    F05_mature_oneesan: 'multi_female_stokie_v3_uranus_bigtts',
+    F06_elegant_elder_sister: 'multi_female_sarah_v3_uranus_bigtts',
+    F07_cool_husky_girl: 'multi_female_stokie_v3_uranus_bigtts',
+    F08_gentle_healer: 'multi_female_jenny_v3_uranus_bigtts',
+    F09_kind_grandma: 'multi_female_stokie_v3_uranus_bigtts',
+    F10_sweet_child_girl: 'multi_female_dacey_v3_uranus_bigtts',
+    F11_warm_mother: 'multi_female_jenny_v3_uranus_bigtts',
+    F12_soft_sweet_girl: 'multi_female_myra_v3_uranus_bigtts',
+    F13_bright_clear_girl: 'multi_female_lisa_v3_uranus_bigtts',
+    F14_warm_lilt_girl: 'multi_female_dacey_v3_uranus_bigtts',
+    F15_crisp_cool_girl: 'multi_female_sarah_v3_uranus_bigtts',
+    JA_F01_cool_rational: 'multi_female_sarah_v3_uranus_bigtts',
+    JA_F02_bright_cheerful: 'multi_female_lisa_v3_uranus_bigtts',
+    JA_F03_cute_playful: 'multi_female_dacey_v3_uranus_bigtts',
+    JA_F04_pure_gentle: 'multi_female_jenny_v3_uranus_bigtts',
+    JA_F05_soft_whisper: 'multi_female_myra_v3_uranus_bigtts',
+    JA_F06_mature_oneesan: 'multi_female_stokie_v3_uranus_bigtts',
+    M01_dry_cynical_boy: 'multi_male_jamie_v3_uranus_bigtts',
+    M02_sunny_youth: 'multi_male_tim_v3_uranus_bigtts',
+    M03_cool_elegant_boy: 'multi_male_kevin_v3_uranus_bigtts',
+    M04_energetic_hotblood: 'multi_male_tim_v3_uranus_bigtts',
+    M05_steady_mentor: 'multi_male_marcus_v3_uranus_bigtts',
+    M06_gentle_senior: 'multi_male_kevin_v3_uranus_bigtts',
+    M07_wise_elder: 'multi_male_marcus_v3_uranus_bigtts',
+    M08_lively_child_boy: 'multi_male_m208_v3_uranus_bigtts',
+    M09_stern_authority: 'multi_male_marcus_v3_uranus_bigtts',
+    M10_deep_cynical_boy: 'multi_male_jamie_v3_uranus_bigtts',
+    M11_clear_child_boy: 'multi_male_m208_v3_uranus_bigtts',
+    JA_M01_low_cynical_youth: 'multi_male_jamie_v3_uranus_bigtts',
+    JA_M02_natural_youth: 'multi_male_tim_v3_uranus_bigtts',
+    JA_M03_clear_senior: 'multi_male_kevin_v3_uranus_bigtts',
+    JA_M04_deep_mentor: 'multi_male_marcus_v3_uranus_bigtts',
   },
   volcengine: {
     F01_cool_girl: 'zh_female_shuangkuaisisi_moon_bigtts',
@@ -1255,15 +1361,28 @@ async function 按需转译配音台词(台词, 源语, 目标语, 角色名, �
   if (!目标语 || 目标语 === 'auto' || 目标语 === 源语) return 台词
   const 键 = `${目标语}|${角色名}|${台词}`
   if (_译缓存.has(键)) return _译缓存.get(键)
+
+  const 是外语 = 目标语 === 'ja' || 目标语 === 'en'
+  function 规范译文(结果) {
+    let 候选 = String(结果 || '').trim().replace(/^["「『]|["」』]$/g, '').trim()
+    if (目标语 === 'ja') {
+      if (!/[ぁ-ゖァ-ヺ]/.test(候选) || /[吗们这没给谢请过]/.test(候选)) return ''
+      候选 = 候选.replace(/(?<=[\u3040-\u30ff\u4e00-\u9fff])\s+(?=[\u3040-\u30ff\u4e00-\u9fff])/g, '').replace(/，/g, '、')
+    }
+    if (目标语 === 'en' && (!/[a-z]/i.test(候选) || /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(候选))) return ''
+    return 候选
+  }
+
   let 译 = ''
   if (typeof 轻译回调 === 'function') {
     try {
       const 目标名 = 目标语 === 'ja' ? '自然口语化的二次元动漫日语台词（只输出日文台词本身，不要罗马音与解释）'
-        : 'natural spoken anime English dialogue (output ONLY the spoken English line, no quotes or notes)'
-      译 = String(await 轻译回调(台词, 目标名, 角色名) || '').trim().replace(/^["「『]|["」』]$/g, '')
+        : 目标语 === 'en' ? 'natural spoken anime English dialogue (output ONLY the spoken English line, no quotes or notes)'
+          : '自然的中文对白（只输出中文台词本身）'
+      译 = 规范译文(await 轻译回调(台词, 目标名, 角色名))
     } catch {}
   }
-  if (!译 && (目标语 === 'ja' || 目标语 === 'en') && Date.now() >= _google译熔断至) {
+  if (!译 && 是外语 && Date.now() >= _google译熔断至) {
     try {
       const sl = 源语 === 'ja' ? 'ja' : (源语 === 'en' ? 'en' : 'zh-CN')
       const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=${目标语}&dt=t&q=${encodeURIComponent(台词)}`
@@ -1271,37 +1390,28 @@ async function 按需转译配音台词(台词, 源语, 目标语, 角色名, �
       if (r.ok) {
         const j = await r.json()
         if (Array.isArray(j) && Array.isArray(j[0])) {
-          译 = j[0].map(s => (Array.isArray(s) && s[0]) ? s[0] : '').join('').trim()
+          译 = 规范译文(j[0].map(s => (Array.isArray(s) && s[0]) ? s[0] : '').join(''))
         }
       }
     } catch {}
     if (!译) _google译熔断至 = Date.now() + 180000
   }
-  if (!译 && (目标语 === 'ja' || 目标语 === 'en')) {
+  if (!译 && 是外语) {
     try {
       const sl = 源语 === 'ja' ? 'ja' : (源语 === 'en' ? 'en' : 'zh-CN')
-      const url2 = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(台词)}&langpair=${sl}|${目标语}`
-      const r2 = await fetch(url2, { signal: AbortSignal.timeout(4500) })
-      if (r2.ok) {
-        const j2 = await r2.json()
-        const cand = String(j2?.responseData?.translatedText || '').trim()
-        if (cand && !/MYMEMORY WARNING/i.test(cand)) 译 = cand
+      const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(台词)}&langpair=${sl}|${目标语}`
+      const r = await fetch(url, { signal: AbortSignal.timeout(4500) })
+      if (r.ok) {
+        const j = await r.json()
+        const 候选 = String(j?.responseData?.translatedText || '').trim()
+        if (候选 && !/MYMEMORY WARNING/i.test(候选)) 译 = 规范译文(候选)
       }
     } catch {}
   }
-  if (译) {
-    if (目标语 === 'ja') {
-      if (/[的了吗呢吧啊嘛这那们没别给还把被着过呀啦哦哇嗯呃啥咋哪谁怎让从跟往对为您请谢]/.test(译)) return 台词
-      if ((译 === String(台词 || '').trim() && !/[\u3040-\u30ff]/.test(译)) || (!/[\u3040-\u30ff]/.test(译) && /[\u4e00-\u9fff]/.test(译))) return 台词
-      译 = 译.replace(/(?<=[\u3040-\u30ff\u4e00-\u9fff])\s+(?=[\u3040-\u30ff\u4e00-\u9fff])/g, '').replace(/，/g, '、')
-    } else if (目标语 === 'en' && /[\u4e00-\u9fff]/.test(译)) {
-      return 台词
-    }
-    if (_译缓存.size >= 500) _译缓存.delete(_译缓存.keys().next().value)
-    _译缓存.set(键, 译)
-    return 译
-  }
-  return 台词
+  if (!译) return 是外语 ? null : 台词
+  if (_译缓存.size >= 500) _译缓存.delete(_译缓存.keys().next().value)
+  _译缓存.set(键, 译)
+  return 译
 }
 
 function 解析预设映射音色(provider, voiceId, gender = '女') {
@@ -1451,6 +1561,12 @@ async function _执行合成角色语音(请求 = {}, HERE = '', 选项 = {}, pr
   const 最终语 = (targetLang === 'ja' || targetLang === 'en' || targetLang === 'zh') ? targetLang : 源语
   const 朗读文本 = await 按需转译配音台词(净台词, 源语, 最终语, who, 选项.轻译回调)
   if (运行信号?.aborted) throw 造中止错()
+  if (朗读文本 === null) {
+    const err = new Error(最终语 === 'ja' ? '日语台词翻译失败，可重试本句配音' : '英语台词翻译失败，可重试本句配音')
+    err.status = 422
+    err.code = 'TTS_TRANSLATION_FAILED'
+    throw err
+  }
 
   const 包 = 读内置语音包(HERE)
   const 种子 = 包.voices.find((v) => v.id === voiceId) || null
@@ -1666,28 +1782,43 @@ async function _执行合成角色语音(请求 = {}, HERE = '', 选项 = {}, pr
       return { audio: Buffer.from(j.data, 'base64'), mime: 'audio/mpeg', latencyMs: Date.now() - t0, spokenLang: 最终语 }
     }
     if (useSeed30) {
-      const initVoice = /^(?:multi_|S_)|_v3_/i.test(extraParam)
-        ? extraParam
-        : 解析预设映射音色('volcengine_v3', voiceId, gender)
-      let v30Base = (!baseUrl || /openspeech\.bytedance\.com/i.test(baseUrl))
-        ? 'https://voice.cn-beijing.volces.com/api/v3/text-to-speech'
-        : baseUrl.replace(/\/+$/, '')
+      const isLegacyResTag = /^(?:(?:doubao-)?seed-tts-[123]\.0|volc\.service_type\.\d+)$/i.test(extraParam)
+      const hasCustomV30Voice = !!extraParam && !isLegacyResTag
       const v30Lang = 最终语 === 'ja' ? 'ja' : (最终语 === 'en' ? 'en' : (最终语 === 'zh' ? 'zh' : 'auto'))
+      const v30MapKey = v30Lang === 'ja' ? 'volcengine_v3_ja' : (v30Lang === 'en' ? 'volcengine_v3_en' : 'volcengine_v3')
+      const initVoice = hasCustomV30Voice
+        ? extraParam
+        : 解析预设映射音色(v30MapKey, voiceId, gender)
+      const v30官方源 = 'https://voice.cn-beijing.volces.com'
+      const v30Base = baseUrl || v30官方源 + '/api/v3/text-to-speech'
+      const v30Endpoint = new URL(v30Base)
       const v30Spd = Math.max(0.5, Math.min(2.0, Number(speed) || 1.0))
-      const v30Inst = MOOD_INSTRUCT_ZH[mood] ? [MOOD_INSTRUCT_ZH[mood]] : []
+      const instTable = v30Lang === 'ja' ? MOOD_INSTRUCT_JA : (v30Lang === 'en' ? MOOD_INSTRUCT_EN : MOOD_INSTRUCT_ZH)
+      const v30Inst = instTable[mood] ? [instTable[mood]] : []
       const runSeed30 = async (targetVoice) => {
         let v30Url
         if (v30Base.includes('{voice_id}')) {
           v30Url = v30Base.replace(/\{voice_id\}/g, encodeURIComponent(targetVoice))
-        } else if (/\/streaming$/i.test(v30Base)) {
-          v30Url = v30Base
+        } else if (/\/streaming\/?$/i.test(v30Endpoint.pathname)) {
+          v30Url = v30Endpoint.href
+        } else if (v30Endpoint.origin === v30官方源 && v30Endpoint.pathname.replace(/\/+$/, '') === '/api/v3/text-to-speech') {
+          const url = new URL(v30Endpoint)
+          url.pathname = '/api/v3/text-to-speech/' + encodeURIComponent(targetVoice) + '/streaming'
+          v30Url = url.href
         } else {
-          if (!/\/text-to-speech\b/i.test(v30Base)) v30Base = 'https://voice.cn-beijing.volces.com/api/v3/text-to-speech'
-          v30Url = `${v30Base}/${encodeURIComponent(targetVoice)}/streaming`
+          throw new Error('请填写豆包 3.0 的完整 streaming 地址或含 {voice_id} 的自定义地址')
         }
-        const r = await fetch(v30Url, {
+        const v30Request = new URL(v30Url)
+        if (!/^https?:$/.test(v30Request.protocol) || v30Request.origin !== v30Endpoint.origin || v30Request.username || v30Request.password) {
+          throw new Error('豆包 3.0 合成请求与已配置的连接地址不一致')
+        }
+        for (const key of Array.from(v30Request.searchParams.keys())) {
+          if (/^(?:api[_-]?key|x-api-key)$/i.test(key)) v30Request.searchParams.delete(key)
+        }
+        const r = await fetch(v30Request, {
           method: 'POST',
           headers: { 'content-type': 'application/json', 'X-Api-Key': cleanKey },
+          redirect: 'error',
           body: JSON.stringify({
             text: 朗读文本,
             model_id: 'doubao-seed-tts-3.0',
@@ -1722,7 +1853,8 @@ async function _执行合成角色语音(请求 = {}, HERE = '', 选项 = {}, pr
       }
       let s30 = await runSeed30(initVoice)
       const errMix0 = `${s30.errCode} ${s30.errMsg}`
-      if (!s30.ok && (s30.status === 400 || s30.status === 403 || s30.status === 404) && /voice_access_denied|voice_not_found|invalid_voice_id/i.test(errMix0)) {
+      const isVoiceDenied = (s30.status === 400 || s30.status === 403 || s30.status === 404) && /voice_access_denied|voice_not_found|invalid_voice_id/i.test(errMix0)
+      if (!s30.ok && isVoiceDenied && !hasCustomV30Voice) {
         const fbVoice = gender === '男'
           ? 'multi_male_fanjuanqingnian_v3_uranus_bigtts'
           : (initVoice === 'multi_female_shuangkuaisisi_v3_uranus_bigtts'
@@ -1735,6 +1867,9 @@ async function _执行合成角色语音(请求 = {}, HERE = '', 选项 = {}, pr
         s30 = await runSeed30(initVoice)
       }
       if (!s30.ok) {
+        if (isVoiceDenied && hasCustomV30Voice) {
+          throw new Error(`自定义音色「${extraParam}」不可用（${s30.errCode || s30.status}）：请确认已在豆包 3.0 控制台开通且为 3.0 音色 ID`)
+        }
         throw new Error(`火山豆包 3.0 返回 HTTP ${s30.status}: ${String(s30.errMsg || s30.txt).slice(0, 180)}`)
       }
       if (!s30.segs.length) throw new Error('火山豆包 3.0 未返回音频分片')
@@ -1908,6 +2043,7 @@ export async function 批量合成角色语音(请求 = {}, HERE = '', 选项 = 
           const 终语 = (targetLang === 'ja' || targetLang === 'en' || targetLang === 'zh') ? targetLang : 源语
           const 朗读文 = await 按需转译配音台词(净, 源语, 终语, String(it.who || ''), 选项.轻译回调)
           if (预取AC.signal.aborted) throw 造中止错()
+          if (朗读文 === null) continue
           const gender = String(it.gender || '女').trim()
           const voiceId = String(it.voiceId || (gender === '男' ? 'M01_dry_cynical_boy' : 'F02_natural_warm_girl')).trim()
           const mood = String(it.mood || '平静').trim()
@@ -1991,8 +2127,12 @@ export async function 批量合成角色语音(请求 = {}, HERE = '', 选项 = 
       if (外部信号?.aborted) throw 造中止错()
       const it = 原始列表[i] || {}
       if (!清洗朗读台词(it.text || '')) continue
-      const 单 = await 合成角色语音({ ...it, provider, baseUrl, apiKey, lang: targetLang }, HERE, { ...选项, priority: 'prefetch' })
-      出.push({ index: i, mime: 单.mime || 'audio/mpeg', audio_b64: 单.audio.toString('base64') })
+      try {
+        const 单 = await 合成角色语音({ ...it, provider, baseUrl, apiKey, lang: targetLang }, HERE, { ...选项, priority: 'prefetch' })
+        出.push({ index: i, mime: 单.mime || 'audio/mpeg', audio_b64: 单.audio.toString('base64') })
+      } catch (err) {
+        if (err?.code !== 'TTS_TRANSLATION_FAILED') throw err
+      }
     }
   } else {
     const 槽结果 = new Array(原始列表.length).fill(null)

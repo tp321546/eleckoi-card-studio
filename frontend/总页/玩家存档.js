@@ -711,6 +711,15 @@
         }
         if ((await 取身份(true)).会话id !== 宝可梦会话) return { 好: false, 原因: '当前会话已切换' };
       }
+      if (typeof o.宿主?.跑团读档 === 'function') {
+        return o.宿主.跑团读档(身份.会话id, 变量, 读消息, function () {
+          return 写入存档(包, 选项, 身份, 变量);
+        });
+      }
+      return 写入存档(包, 选项, 身份, 变量);
+    }
+
+    async function 写入存档(包, 选项, 身份, 变量) {
       var 当前;
       try { 当前 = await api.variables.getState(); }
       catch (e) { return { 好: false, 原因: '读取当前变量失败：' + 错误话(e) }; }

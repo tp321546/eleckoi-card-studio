@@ -869,7 +869,7 @@ async function 调模型(cfg, 消息, 温度, 上限, 超时, 信号) {
   var 头 = 安
     ? { 'content-type': 'application/json', 'x-api-key': cfg.key, 'anthropic-version': '2023-06-01' }
     : { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.key }
-  if (!安 && cfg.要会话头) 头['x-opencode-session'] = AI会话号
+  if (!安 && cfg.要会话头) 头['x-opencode-session'] = cfg.sessionId || AI会话号
   var 模型 = cfg.精确模型 ? cfg.model : 规范模型(cfg.baseURL, cfg.model)
   var 体
   var 思考档 = String(cfg.thinking || '').trim().toLowerCase()
@@ -888,7 +888,9 @@ async function 调模型(cfg, 消息, 温度, 上限, 超时, 信号) {
     if (系统们) 体.system = 系统们
   } else {
     体 = { model: 模型, messages: 消息, temperature: (温度 == null ? 0.3 : Number(温度)), max_tokens: 上限 || undefined, stream: cfg.流式 === true }
-    if (思考档 && 思考档 !== 'off' && 思考档 !== 'none' && 思考档 !== 'disabled') {
+    if (cfg.兼容DeepSeek思考 && /^(?:off|none|disabled)$/.test(思考档)) {
+      体.thinking = { type: 'disabled' }
+    } else if (思考档 && !/^(?:off|none|disabled)$/.test(思考档)) {
       体.reasoning_effort = 思考档
     }
     if (体.stream) 体.stream_options = { include_usage: true }
@@ -2155,7 +2157,13 @@ function dumpYaml(obj) {
 export function parseEntryFile(text) {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text)
   if (!m) return { data: {}, body: text }
-  return { data: parseYaml(m[1]), body: text.slice(m[0].length) }
+  const data = parseYaml(m[1])
+  // 兼容旧版跑团投影生成的公开人物，保留正文、关键词与原条目 ID。
+  if (data.board === 'entity' && data.sub === 'character' && String(data.title || '').startsWith('跑团公开人物·')
+    && Array.isArray(data.flags) && data.flags.includes('keyword') && data.flags.includes('public')) {
+    data.sub = 'person_minor'
+  }
+  return { data, body: text.slice(m[0].length) }
 }
 
 const FIELD_ORDER = ['schema', 'id', 'short', 'board', 'sub', 'title', 'locked', 'importance', 'visibility',
@@ -19671,6 +19679,51 @@ async function 助手兼容模型目录(cfg) {
                 原生交付编包 = false
               }
               return bundle
+            },
+            保存跑团一键交付: async (projectName, instance, jobId) => {
+              if (!工程名合法(projectName) || !/^mw_[a-f0-9]{12}$/.test(jobId)) throw Error('无法确认本次跑团交付任务的工程身份')
+              const project = join(HERE, 'projects', projectName)
+              const vault = join(project, 'vault')
+              if (!existsSync(vault) || lstatSync(project).isSymbolicLink() || 手机工程实例(project) !== instance) {
+                throw Error('本次跑团工程已移除或替换，无法续做原交付任务')
+              }
+              if (原生交付编包 || 原生交付任务.has(vault)) throw Error('正在编译另一个交付成品，请稍后续做本步骤')
+              if (projectName !== PROJ_NAME) 切到工程(projectName)
+              const snap = 取导出工程快照()
+              const source = 角色交付源版本(PROJECT, VAULT, MEDIA, true)
+              原生交付任务.add(vault)
+              原生交付编包 = true
+              try {
+                const player = await exportCardPng()
+                核对导出工程(snap)
+                if (source !== 角色交付源版本(PROJECT, VAULT, MEDIA, true)) throw Error('交付期间作者工程已修改，请续做本步骤')
+                const author = 打工作数据包()
+                const outDir = join(project, 'runtime', 'mobile-world-pair', jobId)
+                mkdirSync(outDir, { recursive: true })
+                for (const [name, bytes] of [['player.png', player], ['author.zip', author.zip]]) {
+                  const temp = join(outDir, name + '.tmp')
+                  writeFileSync(temp, bytes)
+                  renameSync(temp, join(outDir, name))
+                }
+                const title = author.卡名 || projectName
+                return { playerName: title + '-玩家卡.png', authorName: title + '-可编辑工程.zip' }
+              } finally {
+                原生交付任务.delete(vault)
+                原生交付编包 = false
+              }
+            },
+            下载跑团一键交付: (res, project, jobId, type) => {
+              if (!工程名合法(project.projectName) || !/^mw_[a-f0-9]{12}$/.test(jobId)) return json(res, 404, { ok: false, error: '找不到本次跑团交付' })
+              const directory = join(HERE, 'projects', project.projectName)
+              const player = type === 'player'
+              const file = join(directory, 'runtime', 'mobile-world-pair', jobId, player ? 'player.png' : 'author.zip')
+              if (!existsSync(file) || lstatSync(directory).isSymbolicLink() || 手机工程实例(directory) !== project.projectInstance) {
+                return json(res, 404, { ok: false, error: '交付实物已移动或工程已替换' })
+              }
+              const data = readFileSync(file)
+              const name = player ? project.deliverables.playerName : project.deliverables.authorName
+              res.writeHead(200, downloadHeaders(name, player ? 'image/png' : 'application/zip'))
+              return res.end(data)
             },
             副本名,
             writeCharacterBundle,

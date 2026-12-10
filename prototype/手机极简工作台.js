@@ -34,6 +34,8 @@
     worldMode: 'auto',
     cardType: 'auto',
     trpgFramework: 'coc7e',
+    trpgOneClickMode: 'simple',
+    trpgTheme: '',
     tier: 'standard',
     enableCouncil: true,
     builtinScenePack: '',
@@ -175,6 +177,18 @@
     if (projectKey(previous) !== projectKey(next)) {
       state.importNameMake = (next && next.workName) || '';
     }
+    if (job && job.params && job.params.输入 && (!state.job || state.job.jobId !== job.jobId)) {
+      state.input = job.params.输入;
+      state.worldMode = job.params.世界模式 || 'auto';
+      state.cardType = job.params.卡型 || 'auto';
+      state.tier = job.params.档位 || 'standard';
+      if (state.cardType === 'trpg') {
+        state.trpgFramework = job.params.跑团框架 || 'coc7e';
+        state.trpgOneClickMode = job.params.跑团一键模式 || 'simple';
+        state.trpgTheme = job.params.跑团主题 || '';
+        if (state.trpgOneClickMode === 'deep') state.enableCouncil = job.params.开启深度评审 !== false;
+      }
+    }
     state.job = job || null;
     state.jobRunning = typeof running === 'boolean' ? running : !!(job && job.status === 'running');
     if (state.tab === 'make') render(true);
@@ -242,6 +256,8 @@
       worldMode: state.worldMode,
       cardType: state.cardType,
       trpgFramework: state.cardType === 'trpg' ? state.trpgFramework : '',
+      trpgOneClickMode: state.cardType === 'trpg' ? state.trpgOneClickMode : '',
+      trpgTheme: state.cardType === 'trpg' ? state.trpgTheme : '',
       tier: state.tier,
       enableCouncil: state.enableCouncil,
       builtinScenePack: state.cardType === 'galgame' || state.cardType === 'auto' ? state.builtinScenePack : '',
@@ -549,7 +565,18 @@
         { id: 'pbta_mystery', t: '🔍 轻叙事悬疑 PbtA' },
       ].map(function (x) {
         return '<button type="button" class="ms-pill' + (state.trpgFramework === x.id ? ' active' : '') + '" data-trpg-fw="' + x.id + '">' + x.t + '</button>';
-      }).join('') + '</div>')
+      }).join('') + '</div><label class="ms-opt-label" for="ms-trpg-theme">玩家界面样式</label>' +
+        '<select class="ms-select" id="ms-trpg-theme">' + [
+          { id: '', name: '跟随规则框架' },
+          { id: 'lovecraft_dossier', name: '旧港档案' },
+          { id: 'arcane_parchment', name: '秘法羊皮' },
+          { id: 'noir_transit', name: '暗夜雨轨' },
+          { id: 'mystery_salon', name: '雾窗沙龙' },
+        ].map(function (theme) { return '<option value="' + theme.id + '"' + (state.trpgTheme === theme.id ? ' selected' : '') + '>' + theme.name + '</option>'; }).join('') + '</select>' +
+        '<div class="ms-opt-label">制作方式</div><div class="ms-pills">' +
+        '<button type="button" class="ms-pill' + (state.trpgOneClickMode === 'simple' ? ' active' : '') + '" data-trpg-depth="simple">简单 · 复用底层</button>' +
+        '<button type="button" class="ms-pill' + (state.trpgOneClickMode === 'deep' ? ' active' : '') + '" data-trpg-depth="deep">复杂 · 分块制作</button></div>' +
+        (state.trpgOneClickMode === 'deep' ? '<div class="ms-note">当前选择的模型分工处理场景人物、机制和谜团，后台分别保存结果。</div>' : ''))
       : '';
 
     var inputCard = '<section class="ms-card">' +
@@ -557,8 +584,7 @@
       '<textarea id="ms-story-input" class="ms-textarea" placeholder="把文章、设定大纲粘贴到这里，或者随手写几句你的世界观、角色、招式想法与思路…">' + esc(state.input) + '</textarea>' +
       '<div class="ms-opt-label">世界构筑方式</div>' +
       '<div class="ms-pills">' + wmPills + '</div>' +
-      '<div class="ms-opt-label">世界内容体量（职业 / 招式 / 功法 / 装备 / 道具 / 特殊规则）</div>' +
-      '<div class="ms-pills">' + tierPills + '</div>' +
+      (state.cardType === 'trpg' && state.trpgOneClickMode === 'simple' ? '' : '<div class="ms-opt-label">' + (state.cardType === 'trpg' ? '跑团内容体量' : '世界内容体量（职业 / 招式 / 功法 / 装备 / 道具 / 特殊规则）') + '</div><div class="ms-pills">' + tierPills + '</div>') +
       '<div class="ms-opt-label">卡型偏好</div>' +
       '<div class="ms-pills">' + ctPills + '</div>' +
       trpgFwPills +
@@ -573,7 +599,8 @@
             '<option value="nature_seasons"' + (state.builtinScenePack === 'nature_seasons' ? ' selected' : '') + '>🌸 四季晴雨雪自然风景全套</option>' +
           '</select>'
         : '') +
-      '<label class="ms-check-row"><input type="checkbox" id="ms-council-chk"' + (state.enableCouncil ? ' checked' : '') + '><span>开启 AI 交叉终审（推荐；非战斗卡自动 0 Token 跳过战斗数值师）</span></label>' +
+      (state.cardType === 'trpg' && state.trpgOneClickMode === 'simple' ? '' : '<label class="ms-check-row"><input type="checkbox" id="ms-council-chk"' + (state.enableCouncil ? ' checked' : '') + '><span>' +
+        (state.cardType === 'trpg' ? '请模型复审合成结果（始终先运行程序门禁）' : '开启 AI 交叉终审（推荐；非战斗卡自动 0 Token 跳过战斗数值师）') + '</span></label>') +
       (hasActiveJob ? '' : '<button type="button" id="ms-start-make" class="ms-btn-primary"' + (jobDisabled ? ' disabled' : '') + '>' +
         (state.jobPending === 'start' ? '⏳ 正在启动…' : (state.jobRunning ? '⏳ 正在结束上一个任务…' : '✨ 开始一键制卡')) +
       '</button>') +
@@ -632,7 +659,7 @@
 
     var notesHtml = '';
     if (job.councilNotes && job.councilNotes.length) {
-      notesHtml = '<details class="ms-council-box" open><summary style="font-weight:700;cursor:pointer">🗣️ 多 AI 角色协作纪要（' + job.councilNotes.length + ' 条）</summary>' +
+      notesHtml = '<details class="ms-council-box" open><summary style="font-weight:700;cursor:pointer">' + (job.params && job.params.跑团一键模式 ? '制作记录' : '🗣️ 多 AI 角色协作纪要') + '（' + job.councilNotes.length + ' 条）</summary>' +
         job.councilNotes.map(function (n) {
           return '<div class="ms-council-item"><strong>' + esc(n.标题) + '：</strong>' + esc(n.摘要) + '</div>';
         }).join('') +
@@ -666,6 +693,9 @@
                '<span class="ms-stat">道具 ' + (st.道具 || 0) + '</span>' +
                '<span class="ms-stat">人物 ' + (st.人物 || 0) + '</span>')) +
         '</div>' +
+        (rp.deliverables ? '<div class="ms-btn-row">' +
+          '<a class="ms-btn-secondary" href="/api/mobile/world-job/output?type=player&amp;jobId=' + encodeURIComponent(job.jobId) + '">下载玩家 PNG</a>' +
+          '<a class="ms-btn-secondary" href="/api/mobile/world-job/output?type=author&amp;jobId=' + encodeURIComponent(job.jobId) + '">下载可编辑工程 ZIP</a></div>' : '') +
         (warnings.length ? '<div class="ms-error-box ms-result-detail"><strong>工程校验提醒</strong>\n' + esc(warnings.join('\n')) + '</div>' : '') +
         (rp.tokenAudit && rp.tokenAudit.摘要胶囊
           ? '<div style="margin:4px 0 8px;padding:7px 10px;border-radius:9px;background:#f1f5f9;color:#334155;font-size:12px;line-height:1.45">' +
@@ -923,6 +953,11 @@
     shell.querySelectorAll('[data-trpg-fw]').forEach(function (b) {
       b.addEventListener('click', function () { state.trpgFramework = b.getAttribute('data-trpg-fw') || 'coc7e'; render(); });
     });
+    shell.querySelectorAll('[data-trpg-depth]').forEach(function (b) {
+      b.addEventListener('click', function () { state.trpgOneClickMode = b.getAttribute('data-trpg-depth') || 'simple'; render(); });
+    });
+    var theme = shell.querySelector('#ms-trpg-theme');
+    if (theme) theme.addEventListener('change', function () { state.trpgTheme = theme.value || ''; });
     var chk = shell.querySelector('#ms-council-chk');
     if (chk) chk.addEventListener('change', function () { state.enableCouncil = !!chk.checked; });
     var spSel = shell.querySelector('#ms-scene-pack-sel');

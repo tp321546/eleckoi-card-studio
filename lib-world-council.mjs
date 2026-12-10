@@ -555,6 +555,20 @@ export const 手机制卡步骤表 = Object.freeze([
   { id: 'commit_project', 序号: 6, 标题: '写入工程并完成体检', 说明: '落盘独立工作台工程、绑定手机友好前端并完成成品打包准备' },
 ])
 
+export function 手机制卡步骤元数据(params = {}) {
+  if (!params.跑团一键模式) return 手机制卡步骤表
+  const deep = params.跑团一键模式 === 'deep'
+  const captions = [
+    ['采用作者所选跑团框架', '按选定规则与题材立项'],
+    ['场景与人物', deep ? '读取原文，产出场景、人物和各工位所需的标识' : '复用程序底座，交给一轮模组写作'],
+    ['机制配置', deep ? '根据场景标识独立设计资源、威胁与道具' : '沿用内置属性、技能和资源'],
+    ['谜团与事件', deep ? '根据场景标识独立写线索、热点、结局与开场' : '一轮完成场景、谜团、人物和开场'],
+    ['检验与修订', deep ? '程序检查，按需交给模型定点审阅' : '程序检查开场、门槛与线索闭环'],
+    ['保存工程与双件', '编译玩家 PNG 和可编辑工程 ZIP'],
+  ]
+  return 手机制卡步骤表.map((step, i) => ({ ...step, 标题: captions[i][0], 说明: captions[i][1] }))
+}
+
 export function 算输入指纹(payload) {
   return createHash('sha256').update(JSON.stringify(payload || {})).digest('hex').slice(0, 16)
 }
@@ -579,7 +593,7 @@ export function 创建事务任务仓(storeFile) {
     }
   }
 
-  function 新建任务({ 输入, 世界模式 = 'auto', 卡型 = 'auto', 跑团框架 = '', 档位 = 'standard', 开启深度评审 = true, 内置场景包 = '', 模型信息 = null }) {
+  function 新建任务({ 输入, 世界模式 = 'auto', 卡型 = 'auto', 跑团框架 = '', 跑团一键模式 = '', 跑团主题 = '', 档位 = 'standard', 开启深度评审 = true, 内置场景包 = '', 模型信息 = null }) {
     const 旧 = 读取()
     const generation = (旧 && Number.isInteger(旧.generation) ? 旧.generation : 0) + 1
     const params = {
@@ -587,6 +601,7 @@ export function 创建事务任务仓(storeFile) {
       世界模式,
       卡型,
       ...(卡型 === 'trpg' ? { 跑团框架: 跑团框架 || 'coc7e' } : {}),
+      ...(卡型 === 'trpg' && 跑团一键模式 ? { 跑团一键模式, 跑团主题 } : {}),
       档位,
       开启深度评审,
       内置场景包,
@@ -603,7 +618,7 @@ export function 创建事务任务仓(storeFile) {
       modelInfo: 模型信息,
       currentStep: 手机制卡步骤表[0].id,
       completedSteps: [],
-      steps: Object.fromEntries(手机制卡步骤表.map(s => [s.id, {
+      steps: Object.fromEntries(手机制卡步骤元数据(params).map(s => [s.id, {
         id: s.id, 序号: s.序号, 标题: s.标题, status: 'pending', attempts: 0, failCount: 0, error: null, output: null, updatedAt: null,
       }])),
       councilNotes: [],
@@ -640,7 +655,7 @@ export function 创建事务任务仓(storeFile) {
         const 待失活 = Array.isArray(仅重置步骤)
           ? 仅重置步骤.filter(id => cur.steps[id] && id !== stepId)
           : 手机制卡步骤表.slice(st.序号).map(s => s.id).filter(id => !(id === 'narrative_writer' && stepId !== 'narrative_writer' && cur.steps[id]?.status === 'done'))
-        st.output = null
+        if (!cur.params?.跑团一键模式) st.output = null
         for (const id of 待失活) {
           Object.assign(cur.steps[id], { status: 'pending', error: null, output: null, updatedAt: null })
         }
@@ -990,7 +1005,45 @@ export function 构造效果原子速查文本() {
   ].join('\n')
 }
 
+function 构造跑团一键提示词(stepId, ctx) {
+  const { 输入, 跑团框架, 跑团一键模式, 档位, 前置 } = ctx
+  const deep = 跑团一键模式 === 'deep'
+  const { 跑团规则库: L } = 加载跑团模块()
+  const base = L.取框架(跑团框架, { 含示例: false })
+  const 架构 = 前置.world_architect || {}
+  const 共用 = `框架 ${跑团框架}。复用骰制与内置规则。技能 ${base.技能.map(x => x.id).join('、')}；资源 ${base.资源.map(x => x.id).join('、')}。`
+  const 底线 = '剧本允许玩家自由行动，不锁定选项。剧情事件只提议合规变量或演出，程序效果决定线索、胜负、遭遇、资源和道具。未揭真相不能出现在开场、表层线索、误判或公开人物。'
+  const 设定格式 = '只输出一个严格 JSON 对象，使用稳定英文小写 ID，严禁附带代码和解释。'
+  if (stepId === 'world_architect') {
+    return {
+      system: '你负责跑团模组的场景与人物块。' + 设定格式,
+      prompt: [共用, 底线, `体量：${档位}。`, `作者原文：\n${输入}`,
+        '输出 workName、公开 summary、供下游写作的 compactBrief（最多 1200 字，保留重要原文事实与私有谜底，勿直接当提示词给玩家）、地点们[{id,名,atmo,npc_tell,连通:[地点ID],safe_rest}]、人物们[{id,名,定位,外貌,声口与习气,传闻,常驻地点}]、mechanismIds[{id,kind,name,sceneId,purpose}]。mechanismIds 只登记原文必需的道具或威胁，供两个后续工位共享引用。'].join('\n'),
+    }
+  }
+  const 场景索引 = (架构.地点们 || []).map(loc => ({ id: loc.id, 名: loc.名 || loc.name, exits: loc.连通 || loc.exits || [] }))
+  const 人物索引 = (架构.人物们 || []).map(person => ({ id: person.id, 名: person.名, 定位: person.定位, 常驻地点: person.常驻地点 }))
+  const 摘要 = deep ? [String(架构.compactBrief || 架构.summary || '').slice(0, 1400), JSON.stringify(场景索引), JSON.stringify(人物索引), JSON.stringify(架构.mechanismIds || [])] : [`作者原文：\n${输入}`]
+  if (stepId === 'combat_designer') {
+    return {
+      system: '你负责跑团模组的程序机制块。' + 设定格式,
+      prompt: [共用, 底线, ...摘要,
+        '返回 {"trpgPatch": {"addItems":[],"addTags":[],"addThreats":[],"addClocks":[],"addShops":[],"addPresets":[]}}。只实现素材需要的机制，复用内置属性、资源与技能，不改抽骰算法。道具/威胁沿用已登记 ID，移动、开场、场景文本、核心线索和结局交由另一工位。效果只能用内置原语，如 mod_resource、set_flag、emit_contract；标记本块不需要的项目为空数组。'].join('\n'),
+    }
+  }
+  return {
+    system: (deep ? '你负责谜团、检定热点与剧情收束。' : '你负责用已有跑团框架写一张完整小模组。') + 设定格式,
+    prompt: [共用, 底线, ...摘要,
+      '至少写一个作者原文中的核心线索、可实际触发的热点、一个有条件且由玩家行动达成的结局。热点胜利档可解锁 truth，失败档仍解锁 surface；误判描述感官或错误方向，保留复核途径。使用 unlock_clue、set_flag、move_scene、emit_contract 等已登记效果。',
+      deep ? '地点/人物及道具/威胁引用沿用清单 ID。addScenes 只补 id 和 hotzones。人物正面档案与数值机制已由别的工位生成。' : '制作一至三个可探索场景。需要角色时给他们独立立场、声口与可触发的交互。沿用现成角色属性、资源和技能，无须编数值体系。',
+      '返回 JSON：workName、简介、玩家身份、开场白、开场白列表（[{标题,正文,sceneId}]），以及 trpgPatch：' + (deep ? '' : 'addNpcs[{id,name,role,public_appearance,voice_and_manner,known_gossip}], ') +
+        'addClues[{id,title,core_clue,surface,truth,polluted}]、addScenes[{id,name,atmo,exits,hotzones:[{id,label,skill,difficulty,keywords,core_clue,outcomes:{success:[{op:"unlock_clue",target:"线索ID",tier:"truth"}],failure:[{op:"unlock_clue",target:"线索ID",tier:"surface"}]}}]}]、addEndings[{id,title,type,when,summary}]。'
+    ].join('\n'),
+  }
+}
+
 export function 构造步骤提示词(stepId, ctx) {
+  if (ctx.跑团一键模式 && ['world_architect', 'combat_designer', 'narrative_writer'].includes(stepId)) return 构造跑团一键提示词(stepId, ctx)
   const { 输入, 世界模式, 卡型, 跑团框架 = '', 档位, 内置场景包 = '', 前置 = {} } = ctx
   const 底线 = 世界体量底线表[档位] || 世界体量底线表.standard
   const 原子表文 = 构造效果原子速查文本()
@@ -1236,7 +1289,7 @@ export function 构造步骤提示词(stepId, ctx) {
     const 叙事 = 前置.narrative_writer || {}
     if ((决策.cardType || 卡型) === 'trpg') {
       const fw = 决策.trpgFramework || 跑团框架 || 'coc7e'
-      const pre = 自动纠偏与构建跑团包(fw, 决策, 架构, 叙事, {})
+      const pre = 自动纠偏与构建跑团包(fw, 决策, 架构, 叙事, {}, 战斗.trpgPatch)
       return {
         system: '你是【跑团规则与防剧透终审官】。核查程序硬门禁结果、Gumshoe 核心线索防卡死、零数字红线与人物活人度，若有红/黄门禁问题则在 fixedTrpgPatch 给出最小增量修正，若开场剧透或生硬则在 fixedOpening 给出润色版。严格只输出一个以 { 开头、以 } 结尾的合法 JSON 对象。',
         prompt: [
@@ -1309,7 +1362,7 @@ function 删数字定性(str, fallback = '略有异动') {
   return s || fallback
 }
 
-export function 自动纠偏与构建跑团包(框架Id, 决策 = {}, 架构 = {}, 叙事 = {}, 评审 = {}) {
+export function 自动纠偏与构建跑团包(框架Id, 决策 = {}, 架构 = {}, 叙事 = {}, 评审 = {}, 机制补丁 = null) {
   const { 跑团内核: K, 跑团规则库: L, 跑团进卡: I } = 加载跑团模块()
   const allowedFw = ['coc7e', 'dnd5e', 'bitd_horror', 'pbta_mystery']
   const fw = allowedFw.includes(框架Id) ? 框架Id : 'coc7e'
@@ -1334,16 +1387,32 @@ export function 自动纠偏与构建跑团包(框架Id, 决策 = {}, 架构 = {
       hotzones: [],
     }))
   }
+  if (Array.isArray(架构.人物们)) {
+    archPatch.addNpcs = 架构.人物们.filter(npc => npc?.id && npc.名).map(npc => ({
+      id: npc.id, name: npc.名, role: npc.定位 || '', public_appearance: npc.外貌 || '',
+      voice_and_manner: npc.声口与习气 || '', known_gossip: npc.传闻 || '',
+    }))
+  }
   if (Object.keys(archPatch).length) {
     pack = L.应用增量补丁(pack, archPatch).pack
   }
 
-  if (叙事.trpgPatch && typeof 叙事.trpgPatch === 'object') {
-    pack = L.应用增量补丁(pack, 叙事.trpgPatch).pack
+  const 合入跑团块 = (patch) => {
+    if (!patch || typeof patch !== 'object') return
+    const scenes = new Map((pack.场景 || []).map(sc => [sc.id, sc]))
+    const scoped = Array.isArray(patch.addScenes) ? { ...patch, addScenes: patch.addScenes.filter(sc => sc?.id).map(sc => ({ ...scenes.get(sc.id), ...sc })) } : patch
+    pack = L.应用增量补丁(pack, scoped).pack
   }
+  合入跑团块(机制补丁)
+  合入跑团块(叙事.trpgPatch)
   if (评审.fixedTrpgPatch && typeof 评审.fixedTrpgPatch === 'object') {
-    pack = L.应用增量补丁(pack, 评审.fixedTrpgPatch).pack
+    合入跑团块(评审.fixedTrpgPatch)
     repairLog.push('已应用终审会 fixedTrpgPatch 修正')
+  }
+  if (决策.trpgOneClickMode) {
+    if (决策.trpgTheme) pack.主题 = 决策.trpgTheme
+    pack.规则.staticStoryEvents = false
+    pack.规则.dynamicGrantMode = 'narrative'
   }
 
   // Layer A Fallbacks if AI missed essentials
@@ -1514,6 +1583,7 @@ export function 自动纠偏与构建跑团包(框架Id, 决策 = {}, 架构 = {
     return true
   }) : [])
   ;(pack.场景 || []).forEach(sc => {
+    K.兼容旧进场效果(sc)
     sc.on_enter = cleanEff(sc.on_enter)
     ;(sc.hotzones || []).forEach(hz => {
       if (hz.skill && !idMaps.skill.has(hz.skill)) hz.skill = skill0

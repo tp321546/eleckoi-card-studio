@@ -15210,7 +15210,7 @@ function 挂Galgame() {
   var tts静音解锁WAV = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
   var tts当前Live控制器 = null, tts预载代次 = 0, tts预载运行中 = false, tts屏代次 = 1, tts本轮已流式预热 = new Set(), tts流式待预热队 = [], tts流式预热运行中 = false, tts流式预热代次 = 0;
   var tts检测推荐并行 = 3, tts显存已探 = false, tts批量接口不支持 = false, tts流式批量不支持 = false, tts云端限流降级 = {}, tts火山记忆档位 = {};
-  var tts面板已绑 = false;
+  var tts面板已绑 = false, tts测试面板序号 = 0;
 
   function 是本地语音引擎() {
     var p = String(语音配置.provider || "");
@@ -15296,7 +15296,7 @@ function 挂Galgame() {
     }
     if (tipEl) {
       var tips = {
-        volcengine: "💡 豆包 3.0 直接粘贴火山语音控制台 API Key 即可免反代直连（自动走 voice.cn-beijing.volces.com 与 3.0 专属音色）；老版 1.0/2.0 填 appid|access_token 将自动切换至 1.0/2.0 通道。",
+        volcengine: "💡 豆包 3.0 填控制台单个 API Key 即可免反代直连；3.0 预置音色均为多语种（multi_*），选「跟随正文」时中文剧本读中文，要切换日/英配音请把下方「配音语种」设为日语或英语。填自定义 3.0 音色 ID 若未开通会直接报错提示。",
         minimax: "💡 国内新号默认走 api.minimaxi.com；海外账号请将上方地址改为 https://api.minimax.io/v1/t2a_v2。",
         bailian: "💡 使用阿里云百炼 DashScope SSE 流式直出 WAV（免除 HTTP 明文外链在手机端的拦截风险），无需填 compatible-mode 地址。",
         azure: "💡 微软 Azure Speech 免费档每月 50 万字符，中/日/英全部原生高自然度直连；默认区域 eastus，可在地址中替换区域或填 region|Key。",
@@ -15366,8 +15366,56 @@ function 挂Galgame() {
     } catch (eM) {}
     return false;
   }
+  var tts连接凭据 = Object.create(null);
+
+  function tts连接地址(provider, url) {
+    if (provider === "webspeech") return "";
+    return (String(url || "").trim() || 平台默认地址表[provider] || "").replace(/\/+$/, "");
+  }
+  function tts连接键(provider, url) {
+    var 地址 = tts连接地址(provider, url);
+    try {
+      var 规范 = new URL(地址);
+      规范.pathname = 规范.pathname.replace(/\/+$/, "");
+      地址 = 规范.href.replace(/\/$/, "");
+    } catch (e) {}
+    return provider + "|" + 地址;
+  }
+  function 选择TTS连接(provider, url) {
+    语音配置.provider = provider;
+    语音配置.baseUrl = tts连接地址(provider, url);
+    var 凭据 = provider === "webspeech" ? {} : tts连接凭据[tts连接键(provider, url)] || {};
+    语音配置.apiKey = String(凭据.apiKey || "");
+    语音配置.extraParam = String(凭据.extraParam || "");
+  }
+  function 显示TTS连接() {
+    if ($("f-tts-url")) $("f-tts-url").value = 语音配置.baseUrl;
+    if ($("f-tts-key")) $("f-tts-key").value = 语音配置.apiKey;
+    if ($("f-tts-extra")) $("f-tts-extra").value = 语音配置.extraParam;
+  }
+  function 读取TTS连接输入() {
+    var provider = 语音配置.provider;
+    var 地址 = $("f-tts-url") ? $("f-tts-url").value : 语音配置.baseUrl;
+    var key = $("f-tts-key") ? $("f-tts-key").value.trim() : 语音配置.apiKey;
+    var extra = $("f-tts-extra") ? $("f-tts-extra").value.trim() : 语音配置.extraParam;
+    if (tts连接键(provider, 地址) !== tts连接键(provider, 语音配置.baseUrl)) {
+      var key已改 = key !== 语音配置.apiKey;
+      var extra已改 = extra !== 语音配置.extraParam;
+      选择TTS连接(provider, 地址);
+      if (key已改) 语音配置.apiKey = key;
+      if (extra已改) 语音配置.extraParam = extra;
+      显示TTS连接();
+    } else if (provider !== "webspeech") {
+      语音配置.baseUrl = tts连接地址(provider, 地址);
+      语音配置.apiKey = key;
+      语音配置.extraParam = extra;
+    }
+  }
+
   function 载入TTS设置() {
     var 触发清洗 = false;
+    tts连接凭据 = Object.create(null);
+    选择TTS连接("qwen_local");
     try {
       var 作者默认 = (清单 && 清单.voiceDefaults) || (图 && 图.角色语音) || null;
       if (作者默认 && typeof 作者默认 === "object") {
@@ -15375,8 +15423,7 @@ function 挂Galgame() {
           语音配置.enabled = !!(作者默认.enabled != null ? 作者默认.enabled : 作者默认.默认开启);
         }
         if (typeof 作者默认.provider === "string" && 作者默认.provider.trim()) {
-          语音配置.provider = 作者默认.provider.trim();
-          语音配置.baseUrl = 平台默认地址表[语音配置.provider] || 语音配置.baseUrl;
+          选择TTS连接(作者默认.provider.trim());
         }
         if (typeof 作者默认.lang === "string" && 作者默认.lang.trim()) 语音配置.lang = 作者默认.lang.trim();
         if (typeof (作者默认.speakProtagonist != null ? 作者默认.speakProtagonist : 作者默认.主角配音) === "boolean") {
@@ -15394,18 +15441,25 @@ function 挂Galgame() {
     try {
       var 全局 = JSON.parse(localStorage.getItem("eleckoi.gal.tts.global") || "null");
       if (全局 && typeof 全局 === "object") {
-        曾存全局 = !!全局.provider;
-        if (全局.provider) 语音配置.provider = String(全局.provider);
-        if (全局.apiKey !== undefined) 语音配置.apiKey = String(全局.apiKey);
-        if (全局.extraParam !== undefined) 语音配置.extraParam = String(全局.extraParam);
-        if (语音配置.provider === "volcengine" && /^(?:doubao-)?seed-tts-3\.0$/i.test(String(语音配置.extraParam || "").trim())) {
-          语音配置.extraParam = "";
-          触发清洗 = true;
+        曾存全局 = typeof 全局.provider === "string" && !!全局.provider;
+        if (全局.connections && typeof 全局.connections === "object") {
+          Object.assign(tts连接凭据, 全局.connections);
         }
-        if (全局.baseUrl !== undefined) {
-          var 清全 = 清洗历史插件TTS地址(语音配置.provider, 全局.baseUrl, 语音配置.apiKey, 语音配置.extraParam);
-          if (清全 !== String(全局.baseUrl).trim()) 触发清洗 = true;
-          语音配置.baseUrl = 清全;
+        if (曾存全局) {
+          var 提供商 = 全局.provider;
+          var 旧地址 = tts连接地址(提供商, 全局.baseUrl);
+          var 旧扩展 = String(全局.extraParam || "");
+          if (提供商 === "volcengine" && /^(?:doubao-)?seed-tts-3\.0$/i.test(旧扩展.trim())) {
+            旧扩展 = "";
+            触发清洗 = true;
+          }
+          var 清全 = 清洗历史插件TTS地址(提供商, 旧地址, 全局.apiKey, 旧扩展);
+          if (清全 !== 旧地址) 触发清洗 = true;
+          var 原连接 = tts连接键(提供商, 旧地址);
+          if (提供商 !== "webspeech" && !tts连接凭据[原连接] && 原连接 === tts连接键(提供商, 清全)) {
+            tts连接凭据[原连接] = { apiKey: String(全局.apiKey || ""), extraParam: 旧扩展 };
+          }
+          选择TTS连接(提供商, 清全);
         }
         if (全局.lang) 语音配置.lang = String(全局.lang);
         if (全局.batchSize) 语音配置.batchSize = String(全局.batchSize);
@@ -15419,25 +15473,30 @@ function 挂Galgame() {
         if (typeof 本卡.speakNarrator === "boolean") 语音配置.speakNarrator = 本卡.speakNarrator;
         if (typeof 本卡.narratorVoice === "string" && 本卡.narratorVoice) 语音配置.narratorVoice = String(本卡.narratorVoice);
         if (本卡.batchSize) 语音配置.batchSize = String(本卡.batchSize);
-        if (本卡.provider) 语音配置.provider = String(本卡.provider);
-        if (本卡.baseUrl !== undefined) {
-          var 清卡 = 清洗历史插件TTS地址(语音配置.provider, 本卡.baseUrl, 语音配置.apiKey, 语音配置.extraParam);
-          if (清卡 !== String(本卡.baseUrl).trim()) 触发清洗 = true;
-          语音配置.baseUrl = 清卡;
-        }
+        var 本卡平台 = 本卡.provider ? String(本卡.provider) : 语音配置.provider;
+        var 本卡地址 = 本卡.baseUrl !== undefined ? 本卡.baseUrl
+          : (本卡平台 === 语音配置.provider ? 语音配置.baseUrl : "");
+        var 配套 = tts连接凭据[tts连接键(本卡平台, 本卡地址)] || {};
+        var 清卡 = 清洗历史插件TTS地址(本卡平台, 本卡地址, 配套.apiKey, 配套.extraParam);
+        if (清卡 !== String(本卡地址).trim()) 触发清洗 = true;
+        选择TTS连接(本卡平台, 清卡);
         if (本卡.lang) 语音配置.lang = String(本卡.lang);
         if (本卡.bindings && typeof 本卡.bindings === "object") 语音配置.bindings = Object.assign({}, 本卡.bindings);
       }
     } catch (e2) {}
     if (!曾存全局 && 是移动端设备() && 语音配置.provider === "qwen_local") {
-      语音配置.provider = "siliconflow";
-      语音配置.baseUrl = 平台默认地址表.siliconflow;
+      选择TTS连接("siliconflow");
     }
     if (触发清洗) 保存TTS设置();
   }
   function 保存TTS设置() {
     try {
+      if (语音配置.provider !== "webspeech") {
+        var 连接 = tts连接键(语音配置.provider, 语音配置.baseUrl);
+        tts连接凭据[连接] = { apiKey: 语音配置.apiKey, extraParam: 语音配置.extraParam || "" };
+      }
       localStorage.setItem("eleckoi.gal.tts.global", JSON.stringify({
+        connections: tts连接凭据,
         provider: 语音配置.provider,
         baseUrl: 语音配置.baseUrl,
         apiKey: 语音配置.apiKey,
@@ -15974,8 +16033,13 @@ function 挂Galgame() {
     var 净 = 清洗前端朗读文(原文);
     return 净 ? [净] : [];
   }
+  function 脱敏TTS文本(s) {
+    return String(s == null ? "" : s)
+      .replace(/([?&](?:api_key|key|token|access_key)=)[^&\s"'<>]+/gi, "$1***")
+      .replace(/((?:Authorization\s*[:=;]\s*Bearer\s+|(?:Authorization|X-Api-Key|X-Api-Access-Key)\s*[:=;]\s*|Bearer\s+))[^\s"'<>]+/gi, "$1***");
+  }
   function 美化TTS错误(err) {
-    var m = String((err && err.message) || err || "");
+    var m = 脱敏TTS文本((err && err.message) || err || "");
     if (!m || (err && err.name === "AbortError") || /aborted|AbortError|TimeoutError|timed?\s*out/i.test(m)) {
       return "语音合成超时或已切换跳过（请确认本地语音服务在线且显存未卡死）";
     }
@@ -16040,12 +16104,36 @@ function 挂Galgame() {
       F05: "multi_female_gaolengyujie_v3_uranus_bigtts", F06: "multi_female_kailangjiejie_v3_uranus_bigtts", F07: "multi_female_gufengshaoyu_v3_uranus_bigtts", F08: "multi_female_wenrouxiaoya_v3_uranus_bigtts",
       F09: "multi_female_popo_v3_uranus_bigtts", F10: "multi_female_tuanzi_v3_uranus_bigtts", F11: "multi_female_wenroumama_v3_uranus_bigtts", F12: "multi_female_roumeinvyou_v3_uranus_bigtts",
       F13: "multi_female_qingchezizi_v3_uranus_bigtts", F14: "multi_female_yingtaowanzi_v3_uranus_bigtts", F15: "multi_female_shuangkuaisisi_v3_uranus_bigtts",
-      JA_F01: "multi_female_shuangkuaisisi_v3_uranus_bigtts", JA_F02: "multi_female_qiaopinv_v3_uranus_bigtts", JA_F03: "multi_female_yingtaowanzi_v3_uranus_bigtts",
-      JA_F04: "multi_female_xiaohe_v3_uranus_bigtts", JA_F05: "multi_female_roumeinvyou_v3_uranus_bigtts", JA_F06: "multi_female_gaolengyujie_v3_uranus_bigtts",
+      JA_F01: "multi_female_bv521_v3_uranus_bigtts", JA_F02: "multi_female_bv522_v3_uranus_bigtts", JA_F03: "multi_female_emomaika_v3_uranus_bigtts",
+      JA_F04: "multi_female_freetalkjunko_v3_uranus_bigtts", JA_F05: "multi_female_asmrerikoh_v3_uranus_bigtts", JA_F06: "multi_female_newsmack_v3_uranus_bigtts",
       M01: "multi_male_fanjuanqingnian_v3_uranus_bigtts", M02: "multi_male_qingshuangnanda_v3_uranus_bigtts", M03: "multi_male_ruyaqingnian_v3_uranus_bigtts", M04: "multi_male_yangguangqingnian_v3_uranus_bigtts",
       M05: "multi_male_yuanboxiaoshu_v3_uranus_bigtts", M06: "multi_male_wenrouxiaoge_v3_uranus_bigtts",
       M07: "multi_male_gaolengchenwen_v3_uranus_bigtts", M08: "multi_male_tiancaitongsheng_v3_uranus_bigtts", M09: "multi_male_baqiqingshu_v3_uranus_bigtts", M10: "multi_male_fanjuanqingnian_v3_uranus_bigtts", M11: "multi_male_naiqimengwa_v3_uranus_bigtts",
-      JA_M01: "multi_male_fanjuanqingnian_v3_uranus_bigtts", JA_M02: "multi_male_qingshuangnanda_v3_uranus_bigtts", JA_M03: "multi_male_ruyaqingnian_v3_uranus_bigtts", JA_M04: "multi_male_yuanboxiaoshu_v3_uranus_bigtts"
+      JA_M01: "multi_male_maeda_v3_uranus_bigtts", JA_M02: "multi_male_kazuki_v3_uranus_bigtts", JA_M03: "multi_male_nanase_v3_uranus_bigtts", JA_M04: "multi_male_bv524_v3_uranus_bigtts"
+    },
+    volcengine_v3_ja: {
+      F01: "multi_female_bv521_v3_uranus_bigtts", F02: "multi_female_freetalkjunko_v3_uranus_bigtts", F03: "multi_female_emomaika_v3_uranus_bigtts", F04: "multi_female_bv522_v3_uranus_bigtts",
+      F05: "multi_female_newsmack_v3_uranus_bigtts", F06: "multi_female_freetalkjunko_v3_uranus_bigtts", F07: "multi_female_newsmack_v3_uranus_bigtts", F08: "multi_female_audiobookhayami_v3_uranus_bigtts",
+      F09: "multi_female_newsmack_v3_uranus_bigtts", F10: "multi_female_minimi_v3_uranus_bigtts", F11: "multi_female_audiobookhayami_v3_uranus_bigtts", F12: "multi_female_asmrerikoh_v3_uranus_bigtts",
+      F13: "multi_female_bv522_v3_uranus_bigtts", F14: "multi_female_emomaika_v3_uranus_bigtts", F15: "multi_female_bv521_v3_uranus_bigtts",
+      JA_F01: "multi_female_bv521_v3_uranus_bigtts", JA_F02: "multi_female_bv522_v3_uranus_bigtts", JA_F03: "multi_female_emomaika_v3_uranus_bigtts",
+      JA_F04: "multi_female_freetalkjunko_v3_uranus_bigtts", JA_F05: "multi_female_asmrerikoh_v3_uranus_bigtts", JA_F06: "multi_female_newsmack_v3_uranus_bigtts",
+      M01: "multi_male_maeda_v3_uranus_bigtts", M02: "multi_male_kazuki_v3_uranus_bigtts", M03: "multi_male_nanase_v3_uranus_bigtts", M04: "multi_male_kazuki_v3_uranus_bigtts",
+      M05: "multi_male_bv524_v3_uranus_bigtts", M06: "multi_male_nanase_v3_uranus_bigtts",
+      M07: "multi_male_bv524_v3_uranus_bigtts", M08: "multi_male_m1_v3_uranus_bigtts", M09: "multi_male_bv524_v3_uranus_bigtts", M10: "multi_male_maeda_v3_uranus_bigtts", M11: "multi_male_m1_v3_uranus_bigtts",
+      JA_M01: "multi_male_maeda_v3_uranus_bigtts", JA_M02: "multi_male_kazuki_v3_uranus_bigtts", JA_M03: "multi_male_nanase_v3_uranus_bigtts", JA_M04: "multi_male_bv524_v3_uranus_bigtts"
+    },
+    volcengine_v3_en: {
+      F01: "multi_female_sarah_v3_uranus_bigtts", F02: "multi_female_jenny_v3_uranus_bigtts", F03: "multi_female_dacey_v3_uranus_bigtts", F04: "multi_female_lisa_v3_uranus_bigtts",
+      F05: "multi_female_stokie_v3_uranus_bigtts", F06: "multi_female_sarah_v3_uranus_bigtts", F07: "multi_female_stokie_v3_uranus_bigtts", F08: "multi_female_jenny_v3_uranus_bigtts",
+      F09: "multi_female_stokie_v3_uranus_bigtts", F10: "multi_female_dacey_v3_uranus_bigtts", F11: "multi_female_jenny_v3_uranus_bigtts", F12: "multi_female_myra_v3_uranus_bigtts",
+      F13: "multi_female_lisa_v3_uranus_bigtts", F14: "multi_female_dacey_v3_uranus_bigtts", F15: "multi_female_sarah_v3_uranus_bigtts",
+      JA_F01: "multi_female_sarah_v3_uranus_bigtts", JA_F02: "multi_female_lisa_v3_uranus_bigtts", JA_F03: "multi_female_dacey_v3_uranus_bigtts",
+      JA_F04: "multi_female_jenny_v3_uranus_bigtts", JA_F05: "multi_female_myra_v3_uranus_bigtts", JA_F06: "multi_female_stokie_v3_uranus_bigtts",
+      M01: "multi_male_jamie_v3_uranus_bigtts", M02: "multi_male_tim_v3_uranus_bigtts", M03: "multi_male_kevin_v3_uranus_bigtts", M04: "multi_male_tim_v3_uranus_bigtts",
+      M05: "multi_male_marcus_v3_uranus_bigtts", M06: "multi_male_kevin_v3_uranus_bigtts",
+      M07: "multi_male_marcus_v3_uranus_bigtts", M08: "multi_male_m208_v3_uranus_bigtts", M09: "multi_male_marcus_v3_uranus_bigtts", M10: "multi_male_jamie_v3_uranus_bigtts", M11: "multi_male_m208_v3_uranus_bigtts",
+      JA_M01: "multi_male_jamie_v3_uranus_bigtts", JA_M02: "multi_male_tim_v3_uranus_bigtts", JA_M03: "multi_male_kevin_v3_uranus_bigtts", JA_M04: "multi_male_marcus_v3_uranus_bigtts"
     },
     volcengine: {
       F01: "zh_female_shuangkuaisisi_moon_bigtts", F02: "zh_female_wanwanxiaohe_moon_bigtts", F03: "zh_female_cancan_mars_bigtts", F04: "zh_female_linjia_mars_bigtts",
@@ -16159,6 +16247,34 @@ function 挂Galgame() {
     哭泣: "声音微微发颤哽咽、语速放慢地说",
     担忧: "用温柔关切、略带紧张担忧的语气说",
     害羞: "声音放轻，带着不好意思和轻微停顿地说"
+  };
+  var 情绪描述日表 = {
+    平静: "自然で落ち着いた声で話す",
+    思考: "少し考え込みながら、間を取って静かに話す",
+    坚定: "はっきりと力強く、きっぱりと話す",
+    微笑: "優しく微笑みながら、穏やかに話す",
+    幸福: "温かく柔らかな声で、幸せそうに話す",
+    干劲: "明るく元気に、張り切って話す",
+    生气: "怒りを込めて、強くはっきりとした口調で話す",
+    惊讶: "驚いたように語尾を上げて話す",
+    难过: "声を落としてゆっくりと悲しそうに話す",
+    哭泣: "声を震わせ、涙ぐみながらゆっくり話す",
+    担忧: "気遣うように、少し心配そうな声で話す",
+    害羞: "照れくさそうに少し声を落として話す"
+  };
+  var 情绪描述英表 = {
+    平静: "Speak naturally in a calm and steady tone",
+    思考: "Speak thoughtfully with a gentle pause and slightly lower tone",
+    坚定: "Speak clearly with firm determination",
+    微笑: "Speak warmly with a gentle smile",
+    幸福: "Speak softly in a joyful and affectionate tone",
+    干劲: "Speak brightly with upbeat energy",
+    生气: "Speak angrily with sharp emphasis",
+    惊讶: "Speak with surprise and rising intonation",
+    难过: "Speak quietly and slowly with sadness",
+    哭泣: "Speak tearfully with a trembling, choked voice",
+    担忧: "Speak gently with caring concern",
+    害羞: "Speak softly with shy hesitation"
   };
   function base64转字节(b64) {
     var clean = String(b64 || "").replace(/^data:[^;]+;base64,/, "");
@@ -16280,6 +16396,11 @@ function 挂Galgame() {
           var er = obj.error && typeof obj.error === "object" ? obj.error : obj;
           errCode = er.code || er.type || obj.code || "";
           errMsg = er.message || obj.message || "火山豆包 3.0 合成失败";
+        } else if (obj.event === "final") {
+          if (obj.reason && obj.reason !== "TTS_STREAM_FINAL_REASON_CLOSED" && !chunks.length && !errMsg) {
+            errCode = String(obj.reason);
+            errMsg = "火山豆包 3.0 流式提前结束（" + obj.reason + "）";
+          }
         }
       } catch (eJ) {}
     }
@@ -16309,6 +16430,10 @@ function 挂Galgame() {
           errMsg = er.message || obj.message || "火山豆包 3.0 合成失败";
           stopNow = true;
         } else if (obj.event === "final") {
+          if (obj.reason && obj.reason !== "TTS_STREAM_FINAL_REASON_CLOSED" && !chunks.length && !errMsg) {
+            errCode = String(obj.reason);
+            errMsg = "火山豆包 3.0 流式提前结束（" + obj.reason + "）";
+          }
           stopNow = true;
         }
       } catch (eJ) {}
@@ -16339,7 +16464,7 @@ function 挂Galgame() {
   }
   function 等待音频播完(音, url, signal, 播始回调) {
     return new Promise(function (resolve, reject) {
-      if (!音 || (signal && signal.aborted)) { resolve(); return; }
+      if (!音 || (signal && signal.aborted)) { resolve(false); return; }
       var settled = false, timer = null, stallCount = 0, nearEndCount = 0, lastTime = -1;
       function cleanup() {
         if (timer) { clearInterval(timer); timer = null; }
@@ -16347,11 +16472,11 @@ function 挂Galgame() {
         音.onerror = null;
         if (signal) { try { signal.removeEventListener("abort", onAbort); } catch (eR) {} }
       }
-      function finishOk() {
+      function finishOk(完整) {
         if (settled) return;
         settled = true;
         cleanup();
-        resolve();
+        resolve(完整 === true);
       }
       function finishErr(err) {
         if (settled) return;
@@ -16361,13 +16486,13 @@ function 挂Galgame() {
       }
       function onAbort() {
         try { 音.pause(); } catch (eP) {}
-        finishOk();
+        finishOk(false);
       }
       if (signal) signal.addEventListener("abort", onAbort, { once: true });
       try { 音.pause(); } catch (ePause) {}
       音.src = url;
       try { if (typeof 音.load === "function") 音.load(); } catch (eLoad) {}
-      音.onended = finishOk;
+      音.onended = function () { finishOk(true); };
       音.onerror = function () { finishErr(new Error("音频解码或播放失败")); };
       var startAt = Date.now();
       function armWatchdog() {
@@ -16377,69 +16502,104 @@ function 挂Galgame() {
         var maxMs = (Number.isFinite(dur) && dur > 0) ? Math.max(8000, Math.ceil((dur / rate) * 1000) + 3500) : 45000;
         timer = setInterval(function () {
           if (settled) { cleanup(); return; }
-          if (signal && signal.aborted) { finishOk(); return; }
-          if (音.ended) { finishOk(); return; }
+          if (signal && signal.aborted) { finishOk(false); return; }
+          if (音.ended) { finishOk(true); return; }
           var ct = Number(音.currentTime) || 0;
           var dNow = Number(音.duration);
-          if (音.paused && ct > 0) { finishOk(); return; }
+          if (音.paused && ct > 0) { finishOk(false); return; }
           if (Number.isFinite(dNow) && dNow > 0 && ct >= dNow - 0.06) {
-            if (++nearEndCount >= 1) { finishOk(); return; }
+            if (++nearEndCount >= 1) { finishOk(true); return; }
           } else {
             nearEndCount = 0;
           }
           if (ct > 0 && Math.abs(ct - lastTime) < 0.005) {
-            if (++stallCount >= 4) { finishOk(); return; }
+            if (++stallCount >= 4) { finishOk(false); return; }
           } else {
             stallCount = 0;
           }
           lastTime = ct;
-          if (Date.now() - startAt >= maxMs) { finishOk(); }
+          if (Date.now() - startAt >= maxMs) { finishOk(false); }
         }, 350);
       }
       var p;
       try { p = 音.play(); } catch (ePlay) { finishErr(ePlay); return; }
-      if (p && typeof p.then === "function") {
-        p.then(function () {
-          if (settled) return;
+        if (p && typeof p.then === "function") {
+          p.then(function () {
+            if (settled) return;
+            tts原生音频元已解锁 = true;
+            if (typeof 播始回调 === "function") { try { 播始回调(); } catch (eCb) {} }
+            armWatchdog();
+          }, finishErr);
+        } else {
           tts原生音频元已解锁 = true;
-          if (typeof 播始回调 === "function") { try { 播始回调(); } catch (eCb) {} }
+          if (typeof 播始回调 === "function") { try { 播始回调(); } catch (eCb2) {} }
           armWatchdog();
-        }, finishErr);
-      } else {
-        tts原生音频元已解锁 = true;
-        if (typeof 播始回调 === "function") { try { 播始回调(); } catch (eCb2) {} }
-        armWatchdog();
+        }
+      });
+  }
+  function 创建链式超时信号(parentSignal, ms) {
+    var ctrl = new AbortController();
+    var killedByParent = false;
+    function onParentAbort() {
+      killedByParent = true;
+      try { ctrl.abort(); } catch (eA) {}
+    }
+    if (parentSignal) {
+      if (parentSignal.aborted) {
+        onParentAbort();
+      } else if (typeof parentSignal.addEventListener === "function") {
+        parentSignal.addEventListener("abort", onParentAbort, { once: true });
       }
-    });
+    }
+    var tid = setTimeout(function () {
+      try { ctrl.abort(); } catch (eT) {}
+    }, Math.max(10, Number(ms) || 3500));
+    return {
+      signal: ctrl.signal,
+      isParentAborted: function () { return killedByParent || !!(parentSignal && parentSignal.aborted); },
+      clear: function () {
+        clearTimeout(tid);
+        if (parentSignal && typeof parentSignal.removeEventListener === "function") {
+          try { parentSignal.removeEventListener("abort", onParentAbort); } catch (eR) {}
+        }
+      }
+    };
   }
   var tts直连译缓存 = new Map();
   var ttsGoogle译熔断至 = 0;
+  function 直连台词需要翻译(台词, 目标语) {
+    var 含汉字 = /[\u4e00-\u9fff]/.test(台词);
+    if (目标语 === "ja") {
+      return 含汉字 && (!/[ぁ-ゖァ-ヺ]/.test(台词) || /[吗们这没给么过还谢请您]/.test(台词));
+    }
+    return 目标语 === "en" && 含汉字;
+  }
   async function 直连轻译台词(台词, 目标语, signal) {
-    if (!台词 || (目标语 !== "ja" && 目标语 !== "en")) return 台词;
-    var 含汉字 = /[\u4e00-\u9fff]/.test(台词), 含假名 = /[\u3040-\u30ff]/.test(台词);
-    var 含中文虚词 = /[的了吗呢吧啊嘛这那们没别给还把被着过呀啦哦哇嗯呃啥咋哪谁怎让从跟往对为您请谢]/.test(台词);
-    var 假名数 = (台词.match(/[\u3040-\u30ff]/g) || []).length;
-    var 汉字数 = (台词.match(/[\u4e00-\u9fff]/g) || []).length;
-    if (目标语 === "ja" && (!含汉字 || (含假名 && !含中文虚词 && !(假名数 < 2 && 汉字数 >= 2)))) return 台词;
-    if (目标语 === "en" && !含汉字) return 台词;
+    if (!台词 || !直连台词需要翻译(台词, 目标语)) return 台词;
     var 键 = 目标语 + "|" + 台词;
     if (tts直连译缓存.has(键)) return tts直连译缓存.get(键);
     var 请求Google = async function () {
       var u = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=zh-CN&tl=" + 目标语 + "&dt=t&q=" + encodeURIComponent(台词);
-      var r = await fetch(u, { signal: signal || (AbortSignal.timeout ? AbortSignal.timeout(3200) : undefined) });
-      if (!r || !r.ok) return "";
-      var j = await r.json();
-      if (!Array.isArray(j) || !Array.isArray(j[0])) return "";
-      return j[0].map(function (s) { return (Array.isArray(s) && s[0]) ? s[0] : ""; }).join("").trim();
+      var lk = 创建链式超时信号(signal, 3200);
+      try {
+        var r = await fetch(u, { signal: lk.signal });
+        if (!r || !r.ok) return "";
+        var j = await r.json();
+        if (!Array.isArray(j) || !Array.isArray(j[0])) return "";
+        return j[0].map(function (s) { return (Array.isArray(s) && s[0]) ? s[0] : ""; }).join("").trim();
+      } finally { lk.clear(); }
     };
     var 请求MyMemory = async function () {
       var u2 = "https://api.mymemory.translated.net/get?q=" + encodeURIComponent(台词) + "&langpair=" + encodeURIComponent("zh-CN|" + 目标语);
-      var r2 = await fetch(u2, { signal: signal || (AbortSignal.timeout ? AbortSignal.timeout(3500) : undefined) });
-      if (!r2 || !r2.ok) return "";
-      var j2 = await r2.json();
-      var cand = String((j2 && j2.responseData && j2.responseData.translatedText) || "").trim();
-      if (!cand || /MYMEMORY WARNING|QUERY LENGTH LIMIT|PLEASE SELECT/i.test(cand)) return "";
-      return cand;
+      var lk2 = 创建链式超时信号(signal, 4200);
+      try {
+        var r2 = await fetch(u2, { signal: lk2.signal });
+        if (!r2 || !r2.ok) return "";
+        var j2 = await r2.json();
+        var cand = String((j2 && j2.responseData && j2.responseData.translatedText) || "").trim();
+        if (!cand || /MYMEMORY WARNING|QUERY LENGTH LIMIT|PLEASE SELECT/i.test(cand)) return "";
+        return cand;
+      } finally { lk2.clear(); }
     };
     var out = "";
     if (Date.now() >= ttsGoogle译熔断至) {
@@ -16479,7 +16639,7 @@ function 挂Galgame() {
   }
   function 计算语音缓存键(名, 净, mood) {
     var bind = 确保人物声线绑定(名);
-    return [语音配置.provider, 语音配置.baseUrl, 语音配置.lang, bind.voiceId, Number(bind.speed || 1).toFixed(2), mood || "", 净].join("|");
+    return [语音配置.provider, 语音配置.baseUrl, String(语音配置.extraParam || "").trim(), 语音配置.lang, bind.voiceId, Number(bind.speed || 1).toFixed(2), mood || "", 净].join("|");
   }
   async function 请求语音字节(名, 文, mood, 选项) {
     选项 = 选项 || {};
@@ -16544,9 +16704,23 @@ function 挂Galgame() {
       var 基 = String(语音配置.baseUrl || 平台默认地址表[prov] || "http://127.0.0.1:8088").replace(/\/+$/, "");
       var spk = 解析直连音色(prov, bind.voiceId, bind.gender);
       var 需日译 = (语音配置.lang === "ja") || (prov === "voicevox_local" && /[\u4e00-\u9fff]/.test(净) && !/[\u3040-\u30ff]/.test(净));
-      var 读文 = (prov !== "qwen_local" && (需日译 || 语音配置.lang === "en"))
-        ? await 直连轻译台词(净, 需日译 ? "ja" : "en", ac.signal) : 净;
-      var 直连日译回退 = (prov !== "qwen_local" && 需日译 && 读文 === 净 && /[\u4e00-\u9fff]/.test(净));
+      var 直连目标语 = 需日译 ? "ja" : 语音配置.lang;
+      var 源句需译 = prov !== "qwen_local" && 直连台词需要翻译(净, 直连目标语);
+      var 读文 = 源句需译 ? await 直连轻译台词(净, 直连目标语, ac.signal) : 净;
+      var 直连日译回退 = 直连目标语 === "ja" && 源句需译 && 读文 === 净;
+      var 直连英译回退 = 直连目标语 === "en" && 源句需译 && 读文 === 净;
+      var 显式外语 = (语音配置.lang === "ja" || 语音配置.lang === "en");
+      var 需严格译文 = 显式外语 || (prov === "voicevox_local" && 需日译);
+      if ((直连日译回退 || 直连英译回退) && 需严格译文) {
+        var 目标语名 = (语音配置.lang === "en" && !需日译) ? "英语" : "日语";
+        var 译错 = "在线翻译失败（Google/MyMemory 当前网络不可达），已中止以" + 目标语名 + "音色朗读中文原句；请检查网络或改选「跟随正文/中文」";
+        if (优先级 !== "prefetch") tts最近错误 = 译错;
+        if (选项.严格报错) throw new Error(译错);
+        return null;
+      }
+      if ((直连日译回退 || 直连英译回退) && 优先级 !== "prefetch") {
+        tts最近错误 = "当前网络无法访问在线翻译（Google/MyMemory），本次已临时按中文原句朗读";
+      }
       var 头 = { "content-type": "application/json" };
       if (prov === "qwen_local") 头["x-tts-priority"] = 优先级;
       if (prov === "voicevox_local") {
@@ -16740,30 +16914,50 @@ function 挂Galgame() {
             buf = base64转字节(vcj.data).buffer;
           }
         } else if (useSeed30) {
+          var isLegacyResTag = /^(?:(?:doubao-)?seed-tts-[123]\.0|volc\.service_type\.\d+)$/i.test(vExtra);
+          var hasCustomV30Voice = !!vExtra && !isLegacyResTag;
+          var v30Lang = (直连日译回退 || 直连英译回退) ? "zh" : (需日译 ? "ja" : (语音配置.lang === "en" ? "en" : (语音配置.lang === "zh" ? "zh" : "auto")));
+          var v30MapKey = v30Lang === "ja" ? "volcengine_v3_ja" : (v30Lang === "en" ? "volcengine_v3_en" : "volcengine_v3");
           var v30Voice = 选项._v30FallbackTried
             ? String(选项._v30FallbackTried)
-            : (/^(?:multi_|S_)|_v3_/i.test(vExtra)
+            : (hasCustomV30Voice
               ? vExtra
-              : 解析直连音色("volcengine_v3", bind.voiceId, bind.gender));
-          var v30Base = (!基 || /openspeech\.bytedance\.com/i.test(基))
-            ? 平台默认地址表.volcengine
-            : 基.replace(/\/+$/, "");
+              : 解析直连音色(v30MapKey, bind.voiceId, bind.gender));
+          var v30官方源 = "https://voice.cn-beijing.volces.com";
+          var v30Base = 基 || 平台默认地址表.volcengine;
+          var v30Endpoint = new URL(v30Base);
           var v30Url;
           if (v30Base.indexOf("{voice_id}") >= 0) {
             v30Url = v30Base.replace(/\{voice_id\}/g, encodeURIComponent(v30Voice));
-          } else if (/\/streaming$/i.test(v30Base)) {
-            v30Url = v30Base;
+          } else if (/\/streaming\/?$/i.test(v30Endpoint.pathname)) {
+            v30Url = v30Endpoint.href;
+          } else if (v30Endpoint.origin === v30官方源 && v30Endpoint.pathname.replace(/\/+$/, "") === "/api/v3/text-to-speech") {
+            v30Endpoint.pathname = "/api/v3/text-to-speech/" + encodeURIComponent(v30Voice) + "/streaming";
+            v30Url = v30Endpoint.href;
           } else {
-            if (!/\/text-to-speech\b/i.test(v30Base)) v30Base = "https://voice.cn-beijing.volces.com/api/v3/text-to-speech";
-            v30Url = v30Base + "/" + encodeURIComponent(v30Voice) + "/streaming";
+            throw new Error("请填写豆包 3.0 的完整 streaming 地址或含 {voice_id} 的自定义地址");
           }
-          v30Url += (v30Url.indexOf("?") >= 0 ? "&" : "?") + "api_key=" + encodeURIComponent(vk);
-          var v30Lang = 直连日译回退 ? "zh" : (需日译 ? "ja" : (语音配置.lang === "en" ? "en" : (语音配置.lang === "zh" ? "zh" : "auto")));
+          var v30Request = new URL(v30Url);
+          if (!/^https?:$/.test(v30Request.protocol) || v30Request.origin !== v30Endpoint.origin || v30Request.username || v30Request.password) {
+            throw new Error("豆包 3.0 合成请求与已配置的连接地址不一致");
+          }
+          Array.from(v30Request.searchParams.keys()).forEach(function (key) {
+            if (/^(?:api[_-]?key|x-api-key)$/i.test(key)) v30Request.searchParams.delete(key);
+          });
+          var v30Headers = { "content-type": "application/json" };
+          if (v30Request.origin === v30官方源 && /^\/api\/v3\/text-to-speech\/[^/]+\/streaming\/?$/i.test(v30Request.pathname)) {
+            v30Request.searchParams.set("api_key", vk);
+          } else {
+            v30Headers["X-Api-Key"] = vk;
+          }
           var v30Spd = Math.max(0.5, Math.min(2.0, Number(spd) || 1.0));
-          var v30Inst = 情绪描述简表[mood] ? [情绪描述简表[mood]] : [];
-          var v30Resp = await fetch(v30Url, {
+          var v30InstTable = v30Lang === "ja" ? 情绪描述日表 : (v30Lang === "en" ? 情绪描述英表 : 情绪描述简表);
+          var v30Inst = v30InstTable[mood] ? [v30InstTable[mood]] : [];
+          var v30Resp = await fetch(v30Request, {
             method: "POST",
-            headers: { "content-type": "application/json" },
+            headers: v30Headers,
+            redirect: "error",
+            referrerPolicy: "no-referrer",
             signal: ac.signal,
             body: JSON.stringify({
               text: 读文,
@@ -16781,7 +16975,7 @@ function 挂Galgame() {
           var v30VoiceDenied = (v30Resp.status === 400 || v30Resp.status === 403 || v30Resp.status === 404) && /voice_access_denied|voice_not_found|invalid_voice_id/i.test(v30ErrMix);
           var v30RetryCnt = Number(选项._retried429 || 0);
           if (!v30Resp.ok || (v30Parsed.errMsg && !v30Parsed.chunks.length)) {
-            if (v30VoiceDenied && !选项._v30FallbackTried && !ac.signal.aborted) {
+            if (v30VoiceDenied && !hasCustomV30Voice && !选项._v30FallbackTried && !ac.signal.aborted) {
               var v30Fb = bind.gender === "男"
                 ? "multi_male_fanjuanqingnian_v3_uranus_bigtts"
                 : (v30Voice === "multi_female_shuangkuaisisi_v3_uranus_bigtts"
@@ -16804,19 +16998,21 @@ function 挂Galgame() {
               tts在途.delete(键);
               return 请求语音字节(名, 净, mood, { priority: 优先级, signal: 选项.signal, 已清洗: true, 严格报错: 选项.严格报错, _retried429: v30RetryCnt + 1, _v30FallbackTried: 选项._v30FallbackTried });
             }
-            var v30ErrText = String(v30Parsed.errMsg || ("HTTP " + v30Resp.status));
-            if (v30Resp.status === 401 || /Invalid X-Api-Key|invalid_api_key|unauthorized/i.test(v30ErrText)) {
+            var v30ErrText = 脱敏TTS文本(v30Parsed.errMsg || ("HTTP " + v30Resp.status));
+            if (v30VoiceDenied && hasCustomV30Voice) {
+              v30ErrText = "自定义音色「" + vExtra + "」不可用（" + (v30Parsed.errCode || v30Resp.status) + "）：请确认已在豆包 3.0 控制台开通且为 3.0 音色 ID（通常以 _v3_uranus_bigtts 结尾，不兼容 1.0/2.0 旧音色）";
+            } else if (v30Resp.status === 401 || /Invalid X-Api-Key|invalid_api_key|unauthorized/i.test(v30ErrText)) {
               v30ErrText += "（提示：豆包 3.0 需填写控制台「API Key 管理」生成的单个 API Key）";
             }
-            if (优先级 !== "prefetch") tts最近错误 = 名 + "（" + v30Voice + "）：" + v30ErrText.slice(0, 140);
+            if (优先级 !== "prefetch") tts最近错误 = 名 + "（" + v30Voice + "）：" + 脱敏TTS文本(v30ErrText).slice(0, 180);
             if (优先级 === "prefetch" || !选项.严格报错) return null;
-            throw new Error(v30ErrText.slice(0, 200));
+            throw new Error(脱敏TTS文本(v30ErrText).slice(0, 220));
           }
           if (!v30Parsed.chunks.length) {
             if (优先级 !== "prefetch") tts最近错误 = 名 + "（" + v30Voice + "）：火山豆包 3.0 未返回音频分片";
             throw new Error("火山豆包 3.0 未返回音频分片");
           }
-          tts最近错误 = "";
+          if (!(直连日译回退 || 直连英译回退)) tts最近错误 = "";
           buf = 拼接字节数组(v30Parsed.chunks).buffer;
           mime = "audio/mpeg";
           r = { ok: true, status: 200, headers: null };
@@ -17035,7 +17231,7 @@ function 挂Galgame() {
         if (优先级 === "prefetch" || !选项.严格报错) return null;
         throw new Error(错文.slice(0, 140) || ("HTTP " + 状态码));
       }
-      var 是回退中文 = 直连日译回退 || (r.headers && r.headers.get && r.headers.get("x-tts-translate-fallback") === "1");
+      var 是回退中文 = 直连日译回退 || 直连英译回退 || (r.headers && r.headers.get && r.headers.get("x-tts-translate-fallback") === "1");
       if (!buf) {
         buf = await r.arrayBuffer();
         mime = r.headers.get("content-type") || "audio/mpeg";
@@ -17688,54 +17884,67 @@ function 挂Galgame() {
     }) || candVoices[0] || null;
     try {
       for (var i = 0; i < 句们.length; i++) {
-        if (本次号 !== tts播放序号 || liveAC.signal.aborted) return;
+        if (本次号 !== tts播放序号 || liveAC.signal.aborted) return false;
         var origText = 句们[i];
-        var speakText = (wantLang === "ja" || wantLang === "en") ? await 直连轻译台词(origText, wantLang, liveAC.signal) : origText;
-        var usedZhFallback = (wantLang === "ja" && speakText === origText && /[\u4e00-\u9fff]/.test(origText));
-        if (本次号 !== tts播放序号 || liveAC.signal.aborted) return;
-        var utter = new SpeechSynthesisUtterance(speakText);
+        var 源句需译 = 直连台词需要翻译(origText, wantLang);
+        var speakText = 源句需译 ? await 直连轻译台词(origText, wantLang, liveAC.signal) : origText;
+        var usedZhFallback = 源句需译 && speakText === origText;
+        if (本次号 !== tts播放序号 || liveAC.signal.aborted) return false;
         if (usedZhFallback) {
-          utter.lang = "zh-CN";
-        } else {
-          utter.lang = wantLang === "ja" ? "ja-JP" : (wantLang === "en" ? "en-US" : "zh-CN");
-          if (pickedVoice) utter.voice = pickedVoice;
+          var 译错原生 = "在线翻译失败（Google/MyMemory 当前网络不可达），已中止以" + (wantLang === "ja" ? "日语" : "英语") + "朗读中文原句；请检查网络或改选「跟随正文/中文」";
+          tts最近错误 = 译错原生;
+          if (!静默失败) throw new Error(译错原生);
+          if ($("dlgvoice")) $("dlgvoice").title = 译错原生;
+          tts发声中 = false;
+          更新语音按钮态("idle");
+          调整页面场景音量();
+          if (!打字.进行中) 排自动();
+          return false;
         }
+        var utter = new SpeechSynthesisUtterance(speakText);
+        utter.lang = wantLang === "ja" ? "ja-JP" : (wantLang === "en" ? "en-US" : "zh-CN");
+        if (pickedVoice) utter.voice = pickedVoice;
         utter.rate = spd;
         utter.volume = vol;
         if (i === 0 && typeof 播后续载 === "function") 播后续载(true);
         tts发声中 = true;
         更新语音按钮态("speaking");
         调整页面场景音量();
-        await new Promise(function (resolve, reject) {
+        var 句子播完 = await new Promise(function (resolve, reject) {
           var settled = false;
           var done = function (fn, arg) {
             if (settled) return;
             settled = true;
+            liveAC.signal.removeEventListener("abort", 取消);
             fn(arg);
           };
-          utter.onend = function () { done(resolve); };
-          utter.onerror = function () { done(reject, new Error("设备原生语音播放失败")); };
-          liveAC.signal.addEventListener("abort", function () {
+          var 取消 = function () {
+            done(resolve, false);
             try { synth.cancel(); } catch (eC) {}
-            done(resolve);
-          }, { once: true });
+          };
+          utter.onend = function () { done(resolve, true); };
+          utter.onerror = function () { done(reject, new Error("设备原生语音播放失败")); };
+          if (i === 0 && typeof 播始回调 === "function") utter.onstart = 播始回调;
+          liveAC.signal.addEventListener("abort", 取消, { once: true });
           try { synth.cancel(); } catch (ePreC) {}
           synth.speak(utter);
-          if (i === 0 && typeof 播始回调 === "function") { try { 播始回调(); } catch (eCbN) {} }
         });
+        if (!句子播完) return false;
       }
-      if (本次号 !== tts播放序号) return;
+      if (本次号 !== tts播放序号 || liveAC.signal.aborted) return false;
       tts发声中 = false;
       更新语音按钮态("idle");
       调整页面场景音量();
       if (!打字.进行中) 排自动(true);
+      return true;
     } catch (err) {
-      if (本次号 !== tts播放序号) return;
+      if (本次号 !== tts播放序号) return false;
       tts发声中 = false;
       更新语音按钮态("idle");
       调整页面场景音量();
       if (!打字.进行中) 排自动();
       if (!静默失败) throw err;
+      return false;
     } finally {
       if (tts当前Live控制器 === liveAC) tts当前Live控制器 = null;
       if (本次号 === tts播放序号 && tts发声中) {
@@ -17750,17 +17959,17 @@ function 挂Galgame() {
   async function 播放合成语音(名, 文, mood, 静默失败, 播后续载, 播始回调) {
     var 本次号 = 0;
     var liveAC = null;
+    var 整段播完 = true;
     try {
       停止当前台词语音();
       var 句们 = 拆朗读分句(文);
       if (!句们.length) {
         if (!打字.进行中) 排自动();
-        return;
+        return false;
       }
       var bind = 确保人物声线绑定(名);
       if (语音配置.provider === "webspeech") {
-        await 播放设备原生语音(名, 句们, mood, bind, 静默失败, 播后续载, 播始回调);
-        return;
+        return await 播放设备原生语音(名, 句们, mood, bind, 静默失败, 播后续载, 播始回调);
       }
       var 首键 = 计算语音缓存键(名, 句们[0], mood);
       var 已命中缓存 = tts缓存.has(首键);
@@ -17781,7 +17990,7 @@ function 挂Galgame() {
 
       var 严格 = !静默失败;
       for (var idx = 0; idx < 句们.length; idx++) {
-        if (本次号 !== tts播放序号 || liveAC.signal.aborted) return;
+        if (本次号 !== tts播放序号 || liveAC.signal.aborted) return false;
         var 当前句 = 句们[idx];
         var 当前键 = 计算语音缓存键(名, 当前句, mood);
         var 本句已缓存 = tts缓存.has(当前键);
@@ -17794,7 +18003,7 @@ function 挂Galgame() {
           if (本次号 === tts播放序号 && !liveAC.signal.aborted && !是非致命异步取消(eFirst)) {
             if (!tts最近错误) tts最近错误 = 名 + "：" + 美化TTS错误(eFirst);
             if (严格) throw eFirst;
-          } else return;
+          } else return false;
         }
         if (!包 && 本次号 === tts播放序号 && !liveAC.signal.aborted) {
           try {
@@ -17803,7 +18012,7 @@ function 挂Galgame() {
             if (本次号 === tts播放序号 && !liveAC.signal.aborted && !是非致命异步取消(eSecond)) {
               if (!tts最近错误) tts最近错误 = 名 + "：" + 美化TTS错误(eSecond);
               if (严格) throw eSecond;
-            } else return;
+            } else return false;
           }
         }
         if (!包 || 本次号 !== tts播放序号 || liveAC.signal.aborted) {
@@ -17814,7 +18023,7 @@ function 挂Galgame() {
             更新语音按钮态("idle");
             if (!打字.进行中) 排自动();
           }
-          return;
+          return false;
         }
         tts合成中 = false;
         tts最近错误 = "";
@@ -17839,9 +18048,11 @@ function 挂Galgame() {
         更新语音按钮态("speaking");
         调整页面场景音量();
 
-        await 等待音频播完(音, tts当前BlobUrl, liveAC.signal, idx === 0 ? 播始回调 : null);
+        var 记播始 = idx === 0 && typeof 播始回调 === "function" ? 播始回调 : null;
+        var 句子播完 = await 等待音频播完(音, tts当前BlobUrl, liveAC.signal, 记播始);
+        if (!句子播完) 整段播完 = false;
       }
-      if (本次号 !== tts播放序号) return;
+      if (本次号 !== tts播放序号 || liveAC.signal.aborted) return false;
       tts发声中 = false;
       tts合成中 = false;
       if (tts当前BlobUrl) {
@@ -17850,9 +18061,10 @@ function 挂Galgame() {
       }
       更新语音按钮态("idle");
       调整页面场景音量();
-      if (!打字.进行中) 排自动(true);
+      if (!打字.进行中) 排自动(整段播完);
+      return 整段播完;
     } catch (err) {
-      if (本次号 !== tts播放序号) return;
+      if (本次号 !== tts播放序号) return false;
       tts发声中 = false;
       tts合成中 = false;
       var msgErr = String((err && err.message) || err || "");
@@ -17869,6 +18081,7 @@ function 挂Galgame() {
       调整页面场景音量();
       if (!打字.进行中) 排自动();
       if (!静默失败) throw new Error(美化TTS错误(err));
+      return false;
     } finally {
       if (tts当前Live控制器 === liveAC) tts当前Live控制器 = null;
       if (本次号 === tts播放序号 && (tts合成中 || tts发声中)) {
@@ -18123,24 +18336,47 @@ function 挂Galgame() {
       试钮.onclick = async function () {
         var 样 = 取试听样句(bind.voiceId, c.name, 语音配置.lang);
         var 状 = $("f-tts-status");
-        if (状) 状.textContent = "正在试听「" + c.name + "」…";
+        var 试听号 = ++tts测试面板序号;
+        var 更新试听状态 = function (文) {
+          if (状 && 试听号 === tts测试面板序号) 状.textContent = 文;
+        };
+        var 取消文字 = "「" + c.name + "」试听已取消";
+        更新试听状态("正在准备「" + c.name + "」试听…");
         try {
-          await 播放合成语音(c.name, 样, "平静", false);
-          if (状) 状.textContent = "✓ 「" + c.name + "」试听成功";
+          var 播完 = await 播放合成语音(c.name, 样, "平静", false, null, function () {
+            更新试听状态("正在播放「" + c.name + "」的试听…");
+          });
+          更新试听状态(播完 ? "✓ 「" + c.name + "」试听成功" : 取消文字);
         } catch (e) {
-          /* 若尚未启动 TTS 后端，优先播放卡内自含的 assets/voice_pack.json（支持日语双锚点），其次直连独立 8088 /v1/seed，全程零插件 */
-          if (/^(?:JA_)?[FM]\d{2}_/.test(bind.voiceId)) {
+          if (试听号 !== tts测试面板序号) return;
+          var 失败时序号 = tts播放序号;
+          var 仍可试听 = function () { return 试听号 === tts测试面板序号 && 失败时序号 === tts播放序号; };
+          var 播放母带 = async function (地址, 来源) {
+            var 音 = 确保TTS音频图(false, Math.abs(Number(bind && bind.eq) || 0) > 0.01);
+            var 控制器 = new AbortController();
+            tts当前Live控制器 = 控制器;
+            tts当前音频元 = 音;
+            应用实时声线滤波(bind, 音);
+            try {
+              var 播完母带 = await 等待音频播完(音, 地址, 控制器.signal, function () {
+                更新试听状态("正在播放" + 来源 + "…");
+              });
+              更新试听状态(播完母带 ? "♪ " + 来源 + "已播完" : 取消文字);
+            } finally {
+              if (tts当前Live控制器 === 控制器) tts当前Live控制器 = null;
+            }
+          };
+          /* 本地引擎或未填云端 Key 时可试听卡内母带。 */
+          if ((是本地语音引擎() || !String(语音配置.apiKey || "").trim()) && /^(?:JA_)?[FM]\d{2}_/.test(bind.voiceId)) {
             try {
               var 母带 = await 读取卡内声型母带(bind.voiceId, 语音配置.lang);
+              if (!仍可试听()) { 更新试听状态(取消文字); return; }
               if (母带 && 母带.dataUrl) {
-                var 音0 = 确保TTS音频图(false, Math.abs(Number(bind && bind.eq) || 0) > 0.01);
-                应用实时声线滤波(bind, 音0);
-                音0.src = 母带.dataUrl;
-                await 音0.play();
-                if (状) 状.textContent = "♪ 已播放卡内声型母带预览（填妥云端 Key 或启动独立本地语音后即可实时朗读台词）";
+                await 播放母带(母带.dataUrl, "卡内声型母带");
                 return;
               }
             } catch (eLocalPack) {}
+            if (!仍可试听()) { 更新试听状态(取消文字); return; }
             try {
               var 独立基 = String((语音配置.provider === "qwen_local" && 语音配置.baseUrl) || "http://127.0.0.1:8088").replace(/\/+$/, "");
               var 试种r = await fetch(独立基 + "/v1/seed?id=" + encodeURIComponent(bind.voiceId) + "&lang=" + encodeURIComponent(语音配置.lang || "auto"), {
@@ -18148,18 +18384,18 @@ function 挂Galgame() {
               });
               if (试种r && 试种r.ok) {
                 var 试种块 = await 试种r.blob();
+                if (!仍可试听()) { 更新试听状态(取消文字); return; }
                 var 试种址 = URL.createObjectURL(试种块);
-                var 音 = 确保TTS音频图(false, Math.abs(Number(bind && bind.eq) || 0) > 0.01);
-                应用实时声线滤波(bind, 音);
-                音.src = 试种址;
-                音.addEventListener("ended", function () { try { URL.revokeObjectURL(试种址); } catch (eR) {} }, { once: true });
-                await 音.play();
-                if (状) 状.textContent = "♪ 已从独立本地语音服务播放声型母带预览";
+                try { await 播放母带(试种址, "独立语音服务的声型母带"); }
+                finally { URL.revokeObjectURL(试种址); }
                 return;
               }
             } catch (eSeed8088) {}
+            if (!仍可试听()) { 更新试听状态(取消文字); return; }
           }
-          if (状) 状.textContent = "✗ 试听未接通（请先启动独立本地语音服务，或切换云端平台填写 API Key）：" + 美化TTS错误(e);
+          更新试听状态(!是本地语音引擎() && String(语音配置.apiKey || "").trim()
+            ? ("✗ 云端试听失败（" + c.name + "）：" + 美化TTS错误(e))
+            : ("✗ 试听未接通（请先启动独立本地语音服务，或切换云端平台填写 API Key）：" + 美化TTS错误(e)));
         }
       };
 
@@ -18235,12 +18471,7 @@ function 挂Galgame() {
     if ($("ttsmodal")) $("ttsmodal").className = "";
   }
   function 关闭TTS弹窗() {
-    if ($("f-tts-url")) 语音配置.baseUrl = $("f-tts-url").value.trim() || 语音配置.baseUrl;
-    if ($("f-tts-key")) {
-      var kw = $("f-tts-key").value.trim();
-      if (kw !== 语音配置.apiKey) 语音配置.apiKey = kw;
-    }
-    if ($("f-tts-extra")) 语音配置.extraParam = $("f-tts-extra").value.trim();
+    读取TTS连接输入();
     保存TTS设置();
     if ($("ttsmodal")) $("ttsmodal").className = "hide";
     if ($("f-tts-panel") && $("f-tts-box") && $("f-tts-panel").parentNode !== $("f-tts-box")) {
@@ -18259,9 +18490,7 @@ function 挂Galgame() {
     }
     if ($("f-tts-enable")) $("f-tts-enable").checked = !!语音配置.enabled;
     if ($("f-tts-provider")) $("f-tts-provider").value = 语音配置.provider || "qwen_local";
-    if ($("f-tts-url")) $("f-tts-url").value = 语音配置.baseUrl !== undefined ? 语音配置.baseUrl : (平台默认地址表[语音配置.provider] || "http://127.0.0.1:8088");
-    if ($("f-tts-key")) $("f-tts-key").value = 语音配置.apiKey || "";
-    if ($("f-tts-extra")) $("f-tts-extra").value = 语音配置.extraParam || "";
+    显示TTS连接();
     if ($("f-tts-lang")) $("f-tts-lang").value = 语音配置.lang || "auto";
     if ($("f-tts-batch")) $("f-tts-batch").value = 语音配置.batchSize || "auto";
     if ($("f-tts-protag")) $("f-tts-protag").checked = !!语音配置.speakProtagonist;
@@ -18356,9 +18585,8 @@ function 挂Galgame() {
     }
     if ($("f-tts-provider")) {
       $("f-tts-provider").onchange = function () {
-        语音配置.provider = this.value;
-        语音配置.baseUrl = 平台默认地址表[this.value] || "";
-        if ($("f-tts-url")) $("f-tts-url").value = 语音配置.baseUrl;
+        选择TTS连接(this.value);
+        显示TTS连接();
         tts显存已探 = false;
         void 自动探测本机显存档位();
         同步并行档位UI();
@@ -18366,13 +18594,19 @@ function 挂Galgame() {
       };
     }
     if ($("f-tts-url")) {
-      $("f-tts-url").onchange = function () { 语音配置.baseUrl = this.value.trim(); 同步并行档位UI(); 保存TTS设置(); };
+      $("f-tts-url").onchange = function () { 读取TTS连接输入(); 同步并行档位UI(); 保存TTS设置(); };
     }
     if ($("f-tts-key")) {
-      $("f-tts-key").onchange = function () { 语音配置.apiKey = this.value.trim(); 保存TTS设置(); };
+      $("f-tts-key").onchange = function () { 读取TTS连接输入(); 保存TTS设置(); };
     }
     if ($("f-tts-extra")) {
-      $("f-tts-extra").onchange = function () { 语音配置.extraParam = this.value.trim(); 保存TTS设置(); };
+      $("f-tts-extra").onchange = function () {
+        语音配置.extraParam = this.value.trim();
+        停止当前台词语音();
+        取消后台预取("");
+        tts本轮已流式预热.clear();
+        保存TTS设置();
+      };
     }
     if ($("f-tts-lang")) {
       $("f-tts-lang").onchange = function () {
@@ -18451,12 +18685,11 @@ function 挂Galgame() {
             tts检测推荐并行 = Math.min(6, Math.max(1, Number(hj.recommended_batch)));
           }
           tts显存已探 = true;
-          语音配置.provider = 命中.provider;
-          语音配置.baseUrl = 命中.baseUrl;
+          选择TTS连接(命中.provider, 命中.baseUrl);
           语音配置.enabled = true;
           if ($("f-tts-enable")) $("f-tts-enable").checked = true;
           if ($("f-tts-provider")) $("f-tts-provider").value = 命中.provider;
-          if ($("f-tts-url")) $("f-tts-url").value = 命中.baseUrl;
+          显示TTS连接();
           同步并行档位UI();
           保存TTS设置();
           if (命中.provider === "qwen_local") {
@@ -18539,11 +18772,10 @@ function 挂Galgame() {
     }
     if ($("f-tts-test")) {
       $("f-tts-test").onclick = async function () {
-        语音配置.baseUrl = ($("f-tts-url") && $("f-tts-url").value.trim()) || (语音配置.provider === "webspeech" ? "" : 语音配置.baseUrl);
-        语音配置.apiKey = ($("f-tts-key") && $("f-tts-key").value.trim()) || 语音配置.apiKey;
-        if ($("f-tts-extra")) 语音配置.extraParam = $("f-tts-extra").value.trim();
+        读取TTS连接输入();
         保存TTS设置();
         var 状 = $("f-tts-status");
+        var 测试号 = ++tts测试面板序号;
         if (状) 状.textContent = "正在测试语音合成连接…";
         var 首角 = 收集本卡角色表()[0] || { name: "试音角色" };
         try {
@@ -18565,7 +18797,7 @@ function 挂Galgame() {
           }
           var 测试已标通 = false;
           var 标通 = function () {
-            if (测试已标通) return;
+            if (测试已标通 || 测试号 !== tts测试面板序号) return;
             测试已标通 = true;
             语音配置.enabled = true;
             if ($("f-tts-enable")) $("f-tts-enable").checked = true;
@@ -18573,10 +18805,27 @@ function 挂Galgame() {
             保存TTS设置();
             if (状) 状.textContent = "✓ 语音合成发声正常，已自动开启角色配音！" + 旧服提醒;
           };
-          await 播放合成语音(首角.name, "你好，角色语音连接测试成功，祝你旅途愉快。", "微笑", false, null, 标通);
-          标通();
+          if (语音配置.provider !== "qwen_local" && (语音配置.lang === "ja" || 语音配置.lang === "en")) {
+            var 探译原 = "你好，语音连接测试。";
+            var 探译文 = await 直连轻译台词(探译原, 语音配置.lang);
+            if (探译文 === 探译原) {
+              var 语名测 = 语音配置.lang === "ja" ? "日语" : "英语";
+              if (状 && 测试号 === tts测试面板序号) 状.textContent = "✗ 当前网络无法访问在线翻译（Google/MyMemory），" + 语名测 + "配音无法自动翻译中文台词，未开启配音；请检查网络或先改选「跟随正文/中文」";
+              return;
+            }
+          }
+          if (测试号 !== tts测试面板序号) return;
+          var 测试样句 = 语音配置.lang === "ja"
+            ? "こんにちは、キャラクターボイスの接続テストに成功しました。良い旅を。"
+            : (语音配置.lang === "en"
+              ? "Hello, the character voice connection test succeeded. Enjoy your journey."
+              : "你好，角色语音连接测试成功，祝你旅途愉快。");
+          await 播放合成语音(首角.name, 测试样句, "微笑", false, null, 标通);
+          if (!测试已标通 && 测试号 === tts测试面板序号) {
+            if (状) 状.textContent = "✗ 连接测试未完成（可能已取消、未收到有效音频或播放未启动），未开启配音" + (tts最近错误 ? "：" + 脱敏TTS文本(tts最近错误) : "，请重试");
+          }
         } catch (e) {
-          if (状) 状.textContent = "✗ 连接失败：" + 美化TTS错误(e);
+          if (状 && 测试号 === tts测试面板序号) 状.textContent = "✗ 连接失败：" + 美化TTS错误(e);
         }
       };
     }

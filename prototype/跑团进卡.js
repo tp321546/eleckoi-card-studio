@@ -68,17 +68,25 @@
 
   function 守密人演法词条(pack) {
     var title = 文(pack && pack.名称) || '跑团冒险';
+    var allowStatic = !pack || !pack.规则 || pack.规则.staticStoryEvents !== false;
+    var grantMode = pack && pack.规则 && pack.规则.dynamicGrantMode;
+    var narrativeOnly = grantMode === 'narrative';
+    var allowDyn = grantMode !== 'disabled' && !narrativeOnly;
     var body = [
       '【守密人演法 · ' + title + '】\n',
       '一、程序硬结算：骰点/属性/资源归前端，正文禁写任何点数、属性、成功率或HP/SAN数字，禁剧透未揭真相。\n',
       '二、自由活人演出：禁锁有限选项或替玩家做决定。写清感官声色、人物顾虑与停顿动作，忌说教金句。\n',
-      '三、自动检定：对话主动涉险/查证/交涉/交锋时于悬念处停笔，末行写 @@CHK 技能|难度|事件|风险(low/mid/high)@@。\n',
+      '三、日常谈话直接演出。玩家主动查证或涉险时可提议 @@CHK 技能|难度|事件|风险|当前行动全名@@；通用检定省略行动名。等待玩家确认。\n',
       '四、剧情变量（末行独占，须合因果禁凭空外挂）：\n',
-      '- 场景|地名 / 外景|名|氛围(回写返回) / 线索|标题 / 目标|名|推进或完成\n',
-      '- 道具|名|obtain或consume / 新物品|名|效用 / 遭遇|名 / 突发遭遇|名|强中弱 / 脱战\n',
-      '- 血脉或天赋|名|正向/负面/正负共存|由头 / 特技|名|技能|强 / 技能或属性|名|微升小升微降|由头\n',
-      '- 入队|角色|简介 / 离队|角色 / 好感|角色|微升小升中升大升微降小降大降|由头(大升限救命大因果)\n',
-      '- 称号|名|由头 / 财富|加减或微增消耗|由头 / 结局|标题（@@EVT 类型|参1|参2|参3@@；可选 @@O 灵感1｜2｜3@@）'
+      allowStatic && !narrativeOnly
+        ? '- 场景|地名 / 线索|标题 / 道具|名|obtain或consume / 遭遇|名 / 脱战\n'
+        : '- 登记线索、道具、旗标、时钟、遭遇及结局由程序裁定，沿用契约确认的结果。场景切换遵循地图出口条件。\n',
+      allowDyn ? '- 外景|名|氛围(回写返回) / 目标|名|推进或完成 / 新物品|名|效用 / 突发遭遇|名|强中弱\n' : '',
+      narrativeOnly ? '- 玩家实际前往临时地点用 外景|名|氛围，达成约定用 目标|名|推进或完成。临时人物可自由交谈，场景和目标不给奖励或同伴。\n' : '',
+      allowDyn ? '- 血脉或天赋|名|正向/负面/正负共存|由头 / 特技|名|技能|强 / 技能或属性|名|微升小升微降|由头\n' : '',
+      (!narrativeOnly ? '- 入队|角色|简介 / 离队|角色 / 好感|角色|微升小升中升大升微降小降大降|由头(大升限救命大因果)\n' : ''),
+      (allowDyn ? '- 称号|名|由头 / 财富|加减或微增消耗|由头\n' : '') +
+        (allowStatic && !narrativeOnly ? '- 结局|标题（仅适用未配置程序触发条件的结局）\n' : '') + '（@@EVT 类型|参1|参2|参3@@；可选 @@O 灵感1｜2｜3@@）'
     ].join('');
     return {
       id: 'trpg-rule',
@@ -147,7 +155,7 @@
         short: 'E_TRPG_NPC_' + (idx + 1),
         title: '跑团公开人物·' + 文(npc.name),
         board: 'entity',
-        sub: 'character',
+        sub: 'person_minor',
         flags: ['keyword', 'public'],
         content: { mode: 'plain_text', role: 'standard' },
         hint: '',

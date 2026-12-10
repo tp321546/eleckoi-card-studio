@@ -27,6 +27,7 @@ function sha256File(filePath) {
 import {
   世界体量底线表,
   手机制卡步骤表,
+  手机制卡步骤元数据,
   校验世界与招式契约,
   自动修复世界与招式契约,
   创建事务任务仓,
@@ -198,6 +199,8 @@ export function 创建手机工作台路由(deps) {
     createAndSwitchProject,
     importCardIntoNewProject,
     exportCurrentProjectAsNativeZip,
+    保存跑团一键交付,
+    下载跑团一键交付,
     副本名,
     writeCharacterBundle,
     mountBuiltinSeasonalPack,
@@ -496,7 +499,7 @@ export function 创建手机工作台路由(deps) {
     }
   }
 
-  async function 调用已选模型({ system, prompt, sessionId, override = null, downgradeThinking = false, maxTokens = 8000, timeoutMs = 180000, signal }) {
+  async function 调用已选模型({ system, prompt, sessionId, override = null, downgradeThinking = false, preferNoThinking = false, maxTokens = 8000, timeoutMs = 180000, signal }) {
     signal?.throwIfAborted()
     const pref = 读偏好()
     if (Boolean(override?.provider) !== Boolean(override?.model)) {
@@ -581,17 +584,25 @@ export function 创建手机工作台路由(deps) {
     const msgs = system
       ? [{ role: 'system', content: String(system) }, { role: 'user', content: String(prompt) }]
       : [{ role: 'user', content: String(prompt) }]
+    const stream = target.provider === 'opencode-go' && target.model === 'deepseek-v4.1-flash' &&
+      /^https:\/\/opencode\.ai(?:\/|$)/i.test(target.baseURL)
+    const deepSeekToggle = stream || (/^https:\/\/api\.deepseek\.com(?:\/|$)/i.test(target.baseURL) &&
+      /^deepseek-(?:flash|v4(?:\.1)?-(?:flash|pro))$/i.test(target.model))
+    const directThinking = preferNoThinking && deepSeekToggle && !wantThinking ? 'off' : effectiveThinking
     let out = await 调模型({
       baseURL: target.baseURL,
       key: target.key,
       model: target.model,
       要会话头: target.要会话头,
       精确模型: true,
-      thinking: effectiveThinking,
+      thinking: directThinking,
+      兼容DeepSeek思考: deepSeekToggle,
+      流式: stream,
+      sessionId,
     }, msgs, 0.3, maxTokens, effectiveTimeoutMs, signal)
     signal?.throwIfAborted()
     let text = String(out?.文本 || out?.text || '').trim()
-    if (!text && effectiveThinking && effectiveThinking !== 'off') {
+    if (!text && directThinking && !/^(?:off|none|disabled)$/.test(directThinking)) {
       out = await 调模型({
         baseURL: target.baseURL,
         key: target.key,
@@ -599,11 +610,30 @@ export function 创建手机工作台路由(deps) {
         要会话头: target.要会话头,
         精确模型: true,
         thinking: 'off',
+        兼容DeepSeek思考: deepSeekToggle,
+        流式: stream,
+        sessionId,
       }, msgs, 0.3, Math.max(maxTokens, 12000), effectiveTimeoutMs, signal)
       signal?.throwIfAborted()
       text = String(out?.文本 || out?.text || '').trim()
     }
-    if (!text) throw new Error('模型返回空内容')
+    const usage = out?.用量 || {}
+    const tokenUse = [
+      ['输入', usage.prompt_tokens ?? usage.input_tokens],
+      ['输出', usage.completion_tokens ?? usage.output_tokens],
+      ['推理', usage.completion_tokens_details?.reasoning_tokens],
+    ].filter(([, count]) => Number.isSafeInteger(count) && count >= 0).map(([label, count]) => label + ' token ' + count)
+    if (!text) {
+      const finish = /^[a-z0-9_-]{1,48}$/i.test(out?.结束原因 || '') ? out.结束原因 : ''
+      const meta = []
+      if (Number.isInteger(out?.HTTP)) meta.push('HTTP ' + out.HTTP)
+      if (out?.传输 === 'JSON' || out?.传输 === 'SSE') meta.push(out.传输)
+      if (finish) meta.push('结束原因 ' + finish)
+      meta.push(...tokenUse)
+      throw Object.assign(new Error('模型返回空内容' + (meta.length ? '（' + meta.join('，') + '）' : '')), {
+        code: finish === 'length' || finish === 'max_tokens' ? 'THINKING_TRUNCATED' : 'BAD_JSON',
+      })
+    }
     return {
       text,
       provider: target.provider,
@@ -611,6 +641,7 @@ export function 创建手机工作台路由(deps) {
       requestedThinking: wantThinking,
       appliedThinking: out.appliedThinking ?? '',
       channel: 'direct',
+      tokenUse,
     }
   }
 
@@ -704,7 +735,7 @@ export function 创建手机工作台路由(deps) {
     const 装备们 = 合并修正表(战斗.装备们, 评审.fixedEquipment)
     const 道具们 = 合并修正表(战斗.道具们, 评审.fixedItems)
 
-    const workName = String(决策.workName || 架构.世界定义?.名 || '新建世界卡').replace(/[\\/:*?"<>|]/g, '_').trim().slice(0, 40) || '新建世界卡'
+    const workName = String(决策.workName || 架构.workName || 叙事.workName || 架构.世界定义?.名 || '新建世界卡').replace(/[\\/:*?"<>|]/g, '_').trim().slice(0, 40) || '新建世界卡'
     const 演法 = 判定题材演法({
       cardType: 决策.cardType || 'generic',
       baseArchetype: 决策.baseArchetype,
@@ -754,6 +785,7 @@ export function 创建手机工作台路由(deps) {
 
     const openingListRaw = Array.isArray(叙事.开场白列表) ? 叙事.开场白列表 : []
     const openingItems = []
+    const openingRoutes = {}
     const seenOpTitle = new Set()
     for (let i = 0; i < openingListRaw.length; i++) {
       const it = openingListRaw[i]
@@ -762,8 +794,10 @@ export function 创建手机工作台路由(deps) {
       const title = String(it?.标题 || it?.title || (i === 0 ? '默认开场' : `备选开场 ${i + 1}`)).trim()
       if (seenOpTitle.has(title)) continue
       seenOpTitle.add(title)
+      const openingId = !openingItems.length ? 'opening-main' : `opening-alt-${openingItems.length + 1}`
+      if (决策.trpgOneClickMode && typeof it?.sceneId === 'string' && it.sceneId.trim()) openingRoutes[openingId] = it.sceneId.trim()
       openingItems.push({
-        id: !openingItems.length ? 'opening-main' : `opening-alt-${openingItems.length + 1}`,
+        id: openingId,
         title,
         content,
         isDefault: !openingItems.length,
@@ -785,16 +819,17 @@ export function 创建手机工作台路由(deps) {
     if (卡片.cardType === 'trpg') {
       const trpgRes = 自动纠偏与构建跑团包(
         决策.trpgFramework || 请求跑团框架 || 'coc7e',
-        决策,
+        { ...决策, workName },
         架构,
-        叙事,
+        Object.keys(openingRoutes).length ? { ...叙事, trpgPatch: { ...叙事.trpgPatch, openingRoutes } } : 叙事,
         评审,
+        战斗.trpgPatch,
       )
       if (!trpgRes.check.ok) {
         const redMsgs = trpgRes.check.issues.filter(x => x.level === 'red').map(x => x.msg).slice(0, 6)
         throw Object.assign(new Error('跑团静态门禁未通过：' + redMsgs.join('；')), {
           retryStep: 'narrative_writer',
-          resetSteps: ['commit_project'],
+          resetSteps: 决策.trpgOneClickMode ? ['council_review', 'commit_project'] : ['commit_project'],
         })
       }
       const trpgEntries = trpgRes.plan.entries.map(en => ({
@@ -820,7 +855,7 @@ export function 创建手机工作台路由(deps) {
         '【玩家开局身份】',
         String(叙事.玩家身份 || '').replace(/[0-9０-９]+/g, ''),
       ].join('\n').trim()
-      if (summaryBody) {
+      if (summaryBody && !决策.trpgOneClickMode) {
         trpgEntries.push({
           id: 'trpg-world-lore',
           title: '跑团风物·世界总纲与规则基调',
@@ -837,6 +872,19 @@ export function 创建手机工作台路由(deps) {
         })
       }
       data.entries = trpgEntries
+      if (决策.trpgOneClickMode) {
+        const publicTexts = [...trpgRes.plan.entries,
+          ...data.openings.map(en => ({ title: en.title, body: en.content })),
+          { title: '作品公开简介', body: data.card.description }]
+        const check = 加载跑团模块().跑团内核.校验全部(trpgRes.pack, publicTexts, { strictExport: true })
+        if (!check.ok) {
+          const errors = check.issues.filter(x => x.level === 'red')
+          const storyIssue = errors.some(issue => issue.gate === 5)
+          throw Object.assign(new Error(errors.map(x => x.msg).slice(0, 6).join('；')), storyIssue ? {
+            retryStep: 'narrative_writer', resetSteps: ['council_review', 'commit_project'],
+          } : {})
+        }
+      }
       data.variables = trpgRes.plan.variables.map((v, idx) => ({
         id: v.id || ('trpg-var-' + (idx + 1)),
         name: v.title || v.名,
@@ -1153,10 +1201,42 @@ export function 创建手机工作台路由(deps) {
     })
   }
 
+  async function 调用跑团制作块(stepId, ctx, job, run) {
+    const { system, prompt } = 构造步骤提示词(stepId, ctx)
+    const model = job.modelInfo
+    const 续做原因 = job.error?.stepId === stepId ? job.error.message : ''
+    const required = stepId === 'world_architect' ? ['workName', '地点们', 'compactBrief']
+      : stepId === 'combat_designer' ? ['trpgPatch'] : (ctx.跑团一键模式 === 'simple' ? ['workName', '开场白', 'trpgPatch'] : ['开场白', 'trpgPatch'])
+    const { parsed, res } = await 调用并提取JSON({
+      system, prompt: 续做原因 ? prompt + '\n仅修正本块上次错误：' + 续做原因 : prompt,
+      override: model ? { provider: model.provider, model: model.model, reasoningEffort: model.requestedThinking ?? model.appliedThinking, channel: model.channel } : null,
+      signal: run.controller.signal,
+      sessionId: `mobile-world:${job.jobId}:g${job.generation}:${stepId}:t${Date.now()}`,
+      preferNoThinking: ctx.跑团一键模式 === 'simple',
+      maxTokens: stepId === 'world_architect' ? 5200 : (ctx.跑团一键模式 === 'simple' ? 6200 : 7800),
+      timeoutMs: 240000, 必填键: required, 允许截断抢救: true, 禁止隐式重调: true,
+    })
+    if (stepId === 'world_architect' && (!Array.isArray(parsed.地点们) || !parsed.地点们.length || !String(parsed.compactBrief || '').trim())) {
+      throw new Error('跑团场景与人物块缺少地点或后续创作摘要')
+    }
+    if (stepId === 'narrative_writer') {
+      const patch = parsed.trpgPatch
+      if (!String(parsed.开场白 || '').trim() || !Array.isArray(patch?.addClues) || !patch.addClues.length ||
+        !Array.isArray(patch?.addScenes) || !patch.addScenes.some(sc => Array.isArray(sc?.hotzones) && sc.hotzones.length) ||
+        !Array.isArray(patch?.addEndings) || !patch.addEndings.some(e => typeof e?.when === 'string' && e.when.trim())) {
+        throw new Error('跑团谜团与事件块需要有效开场、可操作热点、线索和一个按条件达成的结局')
+      }
+    }
+    const name = res.model || model?.model
+    const details = [name, res.appliedThinking === 'off' ? '普通正文模式' : '', ...(res.tokenUse || [])].filter(Boolean).join('，')
+    return { parsed, note: details ? `已完成独立上下文的本块创作（${details}）` : '已完成本块创作' }
+  }
+
   async function 跑世界构筑流水线(jobId, generation, run) {
     const job0 = jobStore.读取()
     if (!job0 || job0.jobId !== jobId || job0.generation !== generation) return
-    const { 输入, 世界模式, 卡型, 跑团框架 = '', 档位, 开启深度评审, 内置场景包 } = job0.params
+    const { 输入, 世界模式, 卡型, 跑团框架 = '', 跑团一键模式, 跑团主题, 档位, 开启深度评审, 内置场景包 } = job0.params
+    const 跑团提示上下文 = { 输入, 世界模式, 卡型, 跑团框架, 跑团一键模式, 档位, 内置场景包 }
 
     const 前置 = {}
     for (const s of 手机制卡步骤表) {
@@ -1171,13 +1251,58 @@ export function 创建手机工作台路由(deps) {
       if (!mark.accepted) return
 
       try {
+        if (跑团一键模式 && s.id === 'world_decision') {
+          const out = { cardType: 'trpg', mode: 世界模式 === 'expand_similar' ? 世界模式 : 'create_new_world',
+            trpgFramework: 跑团框架, trpgTheme: 跑团主题, trpgOneClickMode: 跑团一键模式 }
+          前置[s.id] = out
+          jobStore.提交步骤(jobId, generation, s.id, { status: 'done', output: out, councilNote: '已按作者所选框架立项，无模型调用' })
+          continue
+        }
+        if (跑团一键模式 === 'simple' && s.id === 'world_architect') {
+          const out = { reused: true }
+          前置[s.id] = out
+          jobStore.提交步骤(jobId, generation, s.id, { status: 'done', output: out, councilNote: '复用规则框架，将原文只交给模组写作' })
+          continue
+        }
+        if (跑团一键模式 === 'deep' && s.id === 'combat_designer') {
+          const blocks = [s.id]
+          if (cur.steps.narrative_writer?.status !== 'done') {
+            blocks.push('narrative_writer')
+            jobStore.提交步骤(jobId, generation, 'narrative_writer', { status: 'running' })
+          }
+          const ctx = { ...跑团提示上下文, 前置: { ...前置 } }
+          const settled = await Promise.allSettled(blocks.map(async id => {
+            const { parsed, note } = await 调用跑团制作块(id, ctx, job0, run)
+            if (activeRun !== run) return
+            前置[id] = parsed
+            jobStore.提交步骤(jobId, generation, id, { status: 'done', output: parsed, councilNote: note })
+          }))
+          if (activeRun !== run) return
+          for (let i = settled.length - 1; i >= 0; i--) {
+            if (settled[i].status === 'rejected') jobStore.提交步骤(jobId, generation, blocks[i], { status: 'error', error: 分类错因(settled[i].reason) })
+          }
+          if (settled.some(result => result.status === 'rejected')) return
+          continue
+        }
+        if (跑团一键模式 && (s.id === 'world_architect' || s.id === 'narrative_writer')) {
+          const { parsed, note } = await 调用跑团制作块(s.id, { ...跑团提示上下文, 前置 }, job0, run)
+          if (activeRun !== run) return
+          前置[s.id] = parsed
+          jobStore.提交步骤(jobId, generation, s.id, { status: 'done', output: parsed, councilNote: note })
+          continue
+        }
         if (s.id === 'commit_project') {
-          const out = 写入世界成品到工程(前置, 档位, 内置场景包, 跑团框架)
+          const out = (跑团一键模式 && cur.pendingProject) || 写入世界成品到工程(前置, 档位, 内置场景包, 跑团框架)
+          if (跑团一键模式) {
+            if (!jobStore.标记交付结果(jobId, generation, { pendingProject: out })) return
+            out.deliverables = await 保存跑团一键交付(out.projectName, out.projectInstance, jobId)
+            if (activeRun !== run) return
+          }
           const sceneNote = out.builtinScenes?.ok && out.builtinScenes.新增地点数 > 0
             ? ` · 已挂载内置四季场景 ${out.builtinScenes.新增地点数} 处`
             : ''
           const summaryMsg = out.isTrpg
-            ? `已写入跑团工程「${out.projectName}」：场景 ${out.stats.跑团场景} · 线索 ${out.stats.跑团线索} · 人物 ${out.stats.跑团人物} · 商铺 ${out.stats.跑团商铺}`
+            ? `已写入跑团工程「${out.projectName}」${out.deliverables ? '并生成玩家 PNG 与可编辑工程 ZIP' : ''}：场景 ${out.stats.跑团场景} · 线索 ${out.stats.跑团线索} · 人物 ${out.stats.跑团人物}`
             : `已写入工程「${out.projectName}」：职业 ${out.stats.职业} · 招式 ${out.stats.招式}（特殊规则 ${out.stats.特殊规则招式}）· 功法 ${out.stats.功法} · 装备 ${out.stats.装备} · 道具 ${out.stats.道具} · 人物 ${out.stats.人物}${sceneNote}`
           jobStore.提交步骤(jobId, generation, s.id, {
             status: 'done',
@@ -1210,6 +1335,7 @@ export function 创建手机工作台路由(deps) {
               前置.world_architect,
               前置.narrative_writer,
               {},
+              前置.combat_designer?.trpgPatch,
             )
             const out = { verdict: trpgRes.check.ok ? 'pass' : 'warnings', councilDiscussion: ['已按轻快档完成跑团 6 项静态门禁校验'], fixedMoves: [], fixedOpening: '', trpgCheck: trpgRes.check }
             前置[s.id] = out
@@ -1234,7 +1360,7 @@ export function 创建手机工作台路由(deps) {
           continue
         }
 
-        const { system, prompt } = 构造步骤提示词(s.id, { 输入, 世界模式, 卡型, 跑团框架, 档位, 内置场景包, 前置 })
+        const { system, prompt } = 构造步骤提示词(s.id, { ...跑团提示上下文, 前置 })
         const model = job0.modelInfo
         const 上轮契约失败 = job0.error?.stepId === s.id && job0.error?.code === 'CONTRACT' ? job0.error.message : ''
         const 上轮格式失败 = job0.error?.stepId === s.id && ['BAD_JSON', 'THINKING_LIMIT'].includes(job0.error?.code) ? job0.error.message : ''
@@ -1749,10 +1875,23 @@ export function 创建手机工作台路由(deps) {
         json(res, 200, {
           ok: true,
           job,
-          stepsMeta: 手机制卡步骤表,
+          stepsMeta: 手机制卡步骤元数据(job?.params),
           tiersMeta: 世界体量底线表,
           running: !!activeRun,
         })
+        return true
+      }
+
+      if (path === '/api/mobile/world-job/output' && req.method === 'GET') {
+        const job = jobStore.读取()
+        const type = url.searchParams.get('type')
+        const result = job?.resultProject
+        if (job?.status !== 'done' || job.jobId !== url.searchParams.get('jobId') || !result?.isTrpg ||
+          !result.deliverables || !['player', 'author'].includes(type)) {
+          json(res, 404, { ok: false, error: '本次跑团成品尚未就绪或任务已变更' })
+        } else {
+          await 下载跑团一键交付(res, result, job.jobId, type)
+        }
         return true
       }
 
@@ -1778,8 +1917,14 @@ export function 创建手机工作台路由(deps) {
         const 世界模式 = ['auto', 'expand_similar', 'create_new_world'].includes(body?.worldMode) ? body.worldMode : 'auto'
         const 卡型 = ['auto', 'generic', 'cultivation', 'galgame', 'pokemon', 'trpg', 'plain'].includes(body?.cardType) ? body.cardType : 'auto'
         const 跑团框架 = ['coc7e', 'dnd5e', 'bitd_horror', 'pbta_mystery'].includes(body?.trpgFramework) ? body.trpgFramework : 'coc7e'
+        const 跑团一键模式 = 卡型 === 'trpg' ? (body?.trpgOneClickMode === 'deep' ? 'deep' : 'simple') : ''
+        const 跑团主题 = 跑团一键模式 && 加载跑团模块().跑团规则库.主题列表().some(x => x.id === body?.trpgTheme) ? body.trpgTheme : ''
+        if (跑团一键模式 && 输入.length > 24000) {
+          json(res, 400, { ok: false, error: '本次跑团一键制卡最多读取 24000 字，请先保留与玩家可玩主线直接相关的原文' })
+          return true
+        }
         const 档位 = ['starter', 'standard', 'rich'].includes(body?.tier) ? body.tier : 'standard'
-        const 开启深度评审 = body?.enableCouncil !== false
+        const 开启深度评审 = 跑团一键模式 !== 'simple' && body?.enableCouncil !== false
         const 内置场景包 = ['campus_urban_compact', 'campus_town_seasons', 'campus', 'town', 'nature_seasons', 'none', ''].includes(String(body?.builtinScenePack || ''))
           ? String(body?.builtinScenePack || '')
           : ''
@@ -1795,7 +1940,7 @@ export function 创建手机工作台路由(deps) {
             json(res, 503, { ok: false, error: '未检测到可用 AI 模型，请先在手机 ElecKoi 底部「模型」页配置模型' })
             return true
           }
-          const job = jobStore.新建任务({ 输入, 世界模式, 卡型, 跑团框架, 档位, 开启深度评审, 内置场景包, 模型信息: cat.selected })
+          const job = jobStore.新建任务({ 输入, 世界模式, 卡型, 跑团框架, 跑团一键模式, 跑团主题, 档位, 开启深度评审, 内置场景包, 模型信息: cat.selected })
           开始运行(job, run)
           run.started = true
           json(res, 200, { ok: true, job })
