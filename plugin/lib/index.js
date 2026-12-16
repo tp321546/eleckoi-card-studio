@@ -1940,6 +1940,83 @@ function 注册回复偏好路由(ctx, 取产品数据) {
   ctx.effect(() => () => { if (typeof dispose === 'function') dispose() })
 }
 
+function 规范段落序号(order, fallback = 100) {
+  if (!Number.isFinite(order)) return fallback
+  return Object.is(order, -0) ? 0 : Number(order)
+}
+
+/* DSH 0.3.0-rc.2+ 的 systemPrompt.assemble 与 session-store snapshotJsonValue
+   要求每个 section 必须带有限数值 order（禁止 undefined / NaN / -0），且仅含无损 JSON 键值。 */
+function 造提示词段(name, text, order = 100) {
+  return {
+    name: String(name || ''),
+    order: 规范段落序号(order, 100),
+    text: String(text ?? ''),
+    interpolate: false,
+  }
+}
+
+/* ElecKoi 0.3.17+ 精确判定是否为真正的「AI 创作工作室（Creator Studio）」会话：
+   1. 绝不命中角色扮演会话（eleckoiRuntimeContexts 已登记，或带 roleplay 专用的 'eleckoi:creator-tools' 段）；
+   2. 优先读取官方会话投影 'eleckoiCreatorStudio' 及创作预设标识 'eleckoi-creator-active' / 'eleckoi/creator-studio' 事件；
+   3. 无 session 对象时仅回退匹配明确的 creator-studio 段名或官方创作工作室 session-instructions 结构签名。 */
+function 判定是创作工作室(结果, context, 宿主上下文) {
+  if (!Array.isArray(结果?.sections)) return false
+  const agent = context?.agent
+  const sid = agent?.id
+  const session = context?.session || agent?.session
+  try {
+    const rc = typeof 宿主上下文?.get === 'function'
+      ? 宿主上下文.get('eleckoiRuntimeContexts', false)
+      : 宿主上下文?.eleckoiRuntimeContexts
+    if (sid && rc && typeof rc.has === 'function' && rc.has(sid)) return false
+  } catch {}
+  if (结果.sections.some(s => String(s?.name || '') === 'eleckoi:creator-tools')) return false
+
+  if (session) {
+    try {
+      const proj = typeof 宿主上下文?.get === 'function'
+        ? 宿主上下文.get('sessionProjections', false)
+        : 宿主上下文?.sessionProjections
+      if (proj && typeof proj.stateOf === 'function') {
+        const studioState = proj.stateOf(session, 'eleckoiCreatorStudio')
+        if (studioState && typeof studioState === 'object') return true
+      }
+    } catch {}
+    try {
+      const headerPreset = String(session.header?.agentPreset || '')
+      if (/^eleckoi-creator-(?:active|[0-9a-f]{16,64})$/i.test(headerPreset)) return true
+      if (typeof session.snapshotEvents === 'function') {
+        const events = session.snapshotEvents()
+        if (Array.isArray(events)) {
+          for (let i = events.length - 1; i >= 0; i--) {
+            const ev = events[i]
+            if (ev?.type === 'eleckoi/creator-studio') return true
+            if (ev?.type === 'agent-preset/selected') {
+              const sel = String(ev.data?.agentPreset || '')
+              if (sel) return /^eleckoi-creator-(?:active|[0-9a-f]{16,64})$/i.test(sel)
+            }
+          }
+        }
+      }
+    } catch {}
+  }
+
+  return 结果.sections.some(s => {
+    const 段名 = String(s?.name || '')
+    if (/^(?:creator-studio|agent-preset-creator|eleckoi-creator-studio|eleckoi:creator-studio)(?:$|:)/i.test(段名)) {
+      return true
+    }
+    if (段名 === 'eleckoi:session-instructions') {
+      const 正文 = String(s?.text || '')
+      return /(?:^|\n)当前编辑目标：/.test(正文) ||
+        /创作工作室可以把用户发来的酒馆角色卡转换为\s*ElecKoi\s*角色卡/.test(正文) ||
+        /编辑角色扮演预设用\s*roleplayPresets/.test(正文)
+    }
+    return false
+  })
+}
+
 export function apply(ctx) {
   /* 2026-12-08 硬红线：本插件默认 100% 仅作「制卡 / 改卡工作台」，绝不参与任何角色卡的游玩过程。
      所有历史游玩期钩子（system-prompt/assemble 投影、session/event 记账、回合候选/正文兼容、
@@ -1991,11 +2068,11 @@ export function apply(ctx) {
           ].join('\n')
         : `完整分册文档位于本插件目录：\n  · 创世技能书：${技能路径}\n  · 世界构筑公开流程：${流程路径}`
       return [
-        '【ElecKoi 卡制作器 · 一键制卡、世界构筑与 AI 制卡作业总纲（v2.01.00321 · 创作工作室必读 · 插件零参与游玩）】',
+        '【ElecKoi 卡制作器 · 一键制卡、世界构筑与 AI 制卡作业总纲（v2.01.00337 · 创作工作室必读 · 插件零参与游玩）】',
         入口提示,
-        '当你在创作工作室协助用户从零造世界、扩展相似世界观、或诊断修改已有 ElecKoi 角色卡时，必须遵守以下核心规范（需要详细参数表、40 种效果原子或体量底线时，请直接阅读上述《创世技能书》与《世界构筑公开流程》）：',
+        '当你在创作工作室协助用户从零造世界、扩展相似世界观、或诊断修改已有 ElecKoi 角色卡时，必须遵守以下核心规范（需要详细参数表、40 种效果原子、跑团硬规则或体量底线时，请直接阅读上述《创世技能书》《跑团模组制作指南》与《世界构筑公开流程》）：',
         '1. **绝不覆盖原卡红线**：修改任何现有角色卡时，必须先做安全副本与差异说明，所有导入或写回操作必须由用户明确确认并优先「另存为新角色」，绝不静默覆盖原角色。',
-        '2. **世界构筑决策（扩展 vs 全新创世）**：先根据用户想法判定「相似世界观扩展」（在修仙/通用战斗/宝可梦/Galgame 基座上增补招式、功法、装备、道具、队友、事件）还是「全新造一个世界」（从零设计完整 eleckoi.free-world：成长段位、核心属性与派生、元素克制、品阶、职业、状态表、红线与特殊规则招式），并让用户确认或按需自动决策。',
+        '2. **世界构筑决策（扩展 vs 全新创世 vs 跑团模组）**：先根据用户想法判定「相似世界观扩展」（在修仙/通用战斗/宝可梦/Galgame 基座上增补招式、功法、装备、道具、队友、事件）、「跑团（TRPG）模组」（CoC 7e / D&D 5e / 规则怪谈 / 轻叙事等硬规则判定、零剧透玩家面、同源交付玩家 PNG + 作者工程 ZIP）还是「全新造一个世界」（从零设计完整 eleckoi.free-world：成长段位、核心属性与派生、元素克制、品阶、职业、状态表、红线与特殊规则招式），并让用户确认或按需自动决策。',
         '3. **多子智能体协作评审（World Council）**：面对中大型世界或深度造卡任务，优先调度同级模型子智能体分担 4 角色——①世界总架构师（法则/属性/地理）、②战斗与数值设计师（职业/招式/功法/装备/道具/特殊规则）、③叙事与活人编剧（有呼吸感的队友对手/开场/事件，禁 AI 模板腔）、④质检评审官（交叉核对冲突与引擎原子合法性），严禁降级模型代写文学与世界观。',
         '4. **真实引擎 40 效果原子与严格落点**：严禁编造引擎不认的假效果！必须严格区分落点——`伤害(必填标签:物攻/特攻/物攻破法/特攻破体/真伤)`、`连击/会心/命中/固定追加/百分比伤害/吸血/自伤/回复/回灵/护盾/防御/能力变化/附加状态/换人/天气/场地/无视免疫/禁疗/清空回复/无视增幅/一击必杀/自爆` 属【招式】；`属性加/属性乘/增伤/减伤/护盾系数/每回合回复/阵法/加速/瞬移/保命/福缘` 属【外物（装备/功法/天赋）】；`反伤/恢复灵力` 两者皆可；`经验效率/解毒` 属【使用（丹药）】。`天气`/`场地`/`附加状态` 必须先在世界定义表中存在。',
         '5. **四层注意力分散与十步交付**：常驻设定按总字数/Token 保持清爽（不按条数一刀切），大 cast（>12 NPC）普通好感合流单条动态 EJS，装备/招式/功法/商铺放程序数据；非宝可梦卡默认每轮正文末行带三项互异建议 `@@O 行动一｜行动二｜行动三@@` 并保留自由输入；BGM 一律纯器乐禁人声；所有前端样式必须兼容手机 WebView 110（竖屏全屏可滚）。',
@@ -2004,14 +2081,9 @@ export function apply(ctx) {
     }
     ctx.on('system-prompt/assemble', async function (_assembly, context, next) {
       const 结果 = await next()
-      if (!Array.isArray(结果?.sections)) return 结果
-      const 是创作工作室 = 结果.sections.some(s =>
-        /creator-studio|agent-preset-creator|eleckoi-creator|eleckoi:creator|创作工作室/i.test(String(s?.name || '')) ||
-        (String(s?.name || '') === 'eleckoi:session-instructions' && /创作工作室|创建角色卡|制作角色卡|角色卡作者/.test(String(s?.text || '')))
-      )
-      if (!是创作工作室) return 结果
+      if (!判定是创作工作室(结果, context, ctx)) return 结果
       if (结果.sections.some(s => s?.name === 创作流程段名)) return 结果
-      return { ...结果, sections: [...结果.sections, { name: 创作流程段名, text: 构造创作流程总纲(), interpolate: false }] }
+      return { ...结果, sections: [...结果.sections, 造提示词段(创作流程段名, 构造创作流程总纲(), 100)] }
     })
     if (启用游玩期旧钩子) {
     ctx.on('system-prompt/assemble', async function (_assembly, context, next) {
@@ -2032,7 +2104,7 @@ export function apply(ctx) {
         if (!characterId || info.runtimeSessionId !== sid ||
             !已原生回复偏好(回复偏好产品数据.readSettingLibrary(characterId))) return 结果
         const sections = 结果.sections.slice()
-        sections[位置] = { ...原段, text }
+        sections[位置] = { ...原段, order: 规范段落序号(原段?.order, 0), text }
         return { ...结果, sections }
       } catch (err) {
         warn('原生回复偏好提示更新失败：' + err.message)
@@ -2088,7 +2160,7 @@ export function apply(ctx) {
             const text = [length, voice].filter(Boolean).join('\n')
             if (text) {
               const sections = (Array.isArray(下?.sections) ? 下.sections : []).filter(section => section?.name !== 回复规则段名)
-              sections.push({ name: 回复规则段名, text, interpolate: false })
+              sections.push(造提示词段(回复规则段名, text, 110))
               下 = { ...下, sections }
             }
           }
@@ -2115,7 +2187,7 @@ export function apply(ctx) {
         if (!文) return 下
         const 段们 = (Array.isArray(下 && 下.sections) ? 下.sections : [])
           .filter(function (s) { return !(s && s.name === 阶段段名) })
-        段们.push({ name: 阶段段名, text: 文, interpolate: false })
+        段们.push(造提示词段(阶段段名, 文, 120))
         return Object.assign({}, 下, { sections: 段们 })
       } catch (err) {
         warn('关系阶段投影失败：' + ((err && err.message) || err))
@@ -2885,5 +2957,6 @@ export const __internals = {
      以及「只换本轮请求副本、不碰持久库」的 foreign 判定。 */
   账本在轮前: 账本在轮前, 账本清理: 账本清理, 分析会话面: 分析会话面,
   读可见会话: 读可见会话, 投影设定库副本: 投影设定库副本,
+  规范段落序号: 规范段落序号, 造提示词段: 造提示词段, 判定是创作工作室: 判定是创作工作室,
   深拷: 深拷
 }

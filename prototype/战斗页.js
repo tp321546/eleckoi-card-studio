@@ -6299,6 +6299,7 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       return await D.会话()===x.会话 && current['战斗_回合草稿']===JSON.stringify(x) && !资源差异(current,x.S.原值).length && end?.conversationId===x.会话 && end.active===false;
     }
     function 回合原话(x) {
+      if(x.r.类型==='结果' && x.C?.请求?.本场文字意图 && x.C.请求.自动演出===true)return x.C.数据.自然动作;
       return x.r.原话 || x.C && x.C.数据.自然动作 || '继续';
     }
     async function 回合用户(x,all,ctx){
@@ -6434,6 +6435,51 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       ctx.原生轮=JSON.stringify(['原生',t.runtimeSessionId,turn]);
       原生关联缓存.set(key,ctx.原生轮);return true;
     }
+    async function 证实同轮剧情时间(x,正式回复,当前变量,all,ctx){
+      const 键='剧情_时候', 工具='eleckoi_apply_variable_patch', 当前=当前变量[键];
+      if(x.S.模型?.模式!=='pokemon' || x.r.意图种类!=='宝可梦行动' ||
+         !x.r.行动线索 || !Object.hasOwn(x.r.行动线索,'备用招式') ||
+         x.r.停止===true || typeof 当前!=='string' || 当前===x.S.原值[键] ||
+         Object.hasOwn(x.C?.数据?.补 || {},键))return undefined;
+      try{
+        const 配置=await D.剧情变量配置();
+        const 定义=配置?.variables?.filter(v=>v.title===键 && v.objectId==='');
+        const 变量=定义?.length===1 && 定义[0], 规则=变量?.updateRule;
+        if(!配置?.activeVersionId || !变量?.enabled || 变量.type!=='string' ||
+           typeof 规则!=='string' || /不得|禁止/.test(规则) ||
+           !规则.includes(工具) || !规则.includes('/'+键))return undefined;
+        const 用户列=await 回合用户(x,all,ctx);
+        if(用户列.length!==1)return undefined;
+        const 用户=用户列[0], 轨迹=await (ctx.轨迹 || D.轨迹()), s=轨迹?.snapshot;
+        if(轨迹?.conversationId!==x.会话 || !轨迹.runtimeSessionId ||
+           x.r.回执 && x.r.回执.runId!==轨迹.runtimeSessionId ||
+           s?.partial || s?.runningTools?.length || !Array.isArray(s?.events))return undefined;
+        const 位置=s.locations?.get?.(用户.sequence);
+        const 正文序=window.玩家会话操作?.原生工具正文序号?.(正式回复,s,位置);
+        if(!Number.isSafeInteger(正文序) || 位置?.turnStatus!=='closed')return undefined;
+        const 事件=s.events.filter(e=>用户.sequence<e.seq && e.seq<正文序).sort((a,b)=>a.seq-b.seq);
+        let 已写;
+        for(const e of 事件){
+          if(e.kind!=='assistant' || e.interrupted || e.turn!==位置.turn)continue;
+          for(const b of e.blocks || []){
+            if(b.kind!=='tool-call' || b.name!==工具 || !b.callId)continue;
+            const 操作=JSON.parse(b.argsRaw).operations;
+            if(!Array.isArray(操作))return undefined;
+            const 命中=操作.filter(op=>op?.path==='/'+键);
+            if(!命中.length)continue;
+            if(命中.length!==1 || 命中[0].op!=='replace' || typeof 命中[0].value!=='string')return undefined;
+            const 成果=事件.filter(r=>r.kind==='tool-result' && r.seq>e.seq && r.callId===b.callId);
+            if(成果.length!==1 || 成果[0].isError!==false ||
+               成果[0].name && 成果[0].name!==工具 ||
+               成果[0].call && (成果[0].call.name!==工具 || 成果[0].call.argsRaw!==b.argsRaw))return undefined;
+            已写=命中[0].value;
+          }
+        }
+        if(已写!==当前 || (await D.快照(String(正式回复.id)))?.[键]!==当前 ||
+           await D.会话()!==x.会话)return undefined;
+        return 当前;
+      }catch(e){return undefined;}
+    }
     async function 本尝试消息(x,m,all,ctx){
       if(!m || !m.id || m.role!=='assistant' || m.conversationId!==x.会话 || x.r.基线.includes(String(m.id)))return false;
       var users=await 回合用户(x,all,ctx);
@@ -6462,46 +6508,10 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
     // A validated Pokémon switch signal needs its own result attempt.
     function 自动演出换人(req,模式){return 模式==='pokemon' && req.自动演出===true && !!req.信号消息 && !!req.换人;}
     function 自动演出宝可梦行动(req,模式){return 模式==='pokemon' && req.宝可梦确认===true && req.宝可梦信号动作===true && !!req.信号消息 && !!(req.动作 || req.换人 || req.Z || req.待命===true);}
-    function 需主动演出(req,模式){return 自动演出换人(req,模式) || 自动演出宝可梦行动(req,模式);}
-    function 同行动线索(a,b){return JSON.stringify(a || null)===JSON.stringify(b || null);}
-    function 结构换人(正文) {
-      var 分=正文.split(/[，,。！!、；;]/).map(function(x){return x.trim();}).filter(Boolean);
-      // 口令与完整点名之间的逗号是呼语停顿。
-      if(分.length>=2 && /^(?:请\s*)?(?:上(?:场|来)?吧|去吧|就决定是你了)$/.test(分[分.length-2])){
-        var 点名段=分.pop();
-        分[分.length-1]+=' '+点名段;
-      }
-      var 末=分.pop() || '',前=分.pop() || '',再前=分[分.length-1] || '';
-      var 召=/^(?:请\s*|(?:你\s*)?可以\s*)?(?:下来|下去|退下|回来)(?:吧|了)?$/;
-      var 呼令=/^(?:请\s*)?(上(?:场|来)?吧|去吧|就决定是你了)\s*([^，,。！？!?]{1,36})$/.exec(末);
-      var 直呼=呼令 && [末,呼令[2].replace(/就决定是你了$/,'').trim()];
-      if(!直呼)直呼=/^([^，,。！？!?]{1,24}?)\s*就决定是你了$/.exec(末);
-      var 前置=/^(?:请\s*)?(?:换上|换成|上场|上来|上)\s*([^，,。！？!?]{1,24})$/.exec(末);
-      var 连召=/^(?:请\s*)?(?:下来|下去|退下|回来)(?:吧|了)\s*([^，,。！？!?]{1,24})$/.exec(前);
-      var 后置=(召.test(前) || 连召) && /^([^，,。！？!?]{1,24}?)(?:上场|上)吧?$/.exec(末);
-      var 指派=/^(?:(?:请|现在|接下来|然后|接着)\s*)?(?:就\s*)?(?:让|派)\s*([^，,。！？!?]{1,24}?)(?:上场|上来|接替|来|上)吧?$/.exec(末);
-      var 呼名=/^([^，,。！？!?]{1,24}?)你(?:也)?休息好(?:了|吧)?$/.exec(前);
-      var 点名=/^(?:该|轮到)你(?:上场|上来|上)了$/.test(末) && (呼名 || /^([^，,。！？!?]{1,36})$/.exec(前));
-      var 明确=直呼 || 前置 || 后置 || 指派 || 点名;
-      if(!明确)return null;
-      var 现=D.页().态;
-      function 同名(x,n){
-        var d=x && (x.档 || x);
-        return !!d && [d.名,d.原名,d.昵称].concat(Array.isArray(d.别名)?d.别名:[]).includes(n.trim());
-      }
-      // 「上 X」须有召回上下文，「上吧 X」和「换上 X」可以独立成立。
-      if(前置 && !直呼 && !/^(?:请\s*)?换(?:上|成)/.test(末) && !召.test(前) && !召.test(再前))return null;
-      if(连召 && !同名(现 && 现.我,连召[1]))return {好:false,因:'收回对象不是当前在场的伙伴'};
-      if(召.test(再前) && !同名(现 && 现.我,前))return {好:false};
-      var q=D.本场换人项(现,明确[1],false);
-      // 「去吧」也能接招式。没有对应伙伴时，让招式识别器核对整条名称。
-      if(!q.好 && q.因==='本场队伍没有明确的对应伙伴' && 呼令 && 呼令[1]==='去吧')return null;
-      if(!q.好 && q.因==='本场队伍没有明确的对应伙伴' && /^(?:请\s*)?换成/.test(末) && !召.test(前) && !召.test(再前))return null;
-      var 混=分.concat([前]).some(function(句){var p=句 && D.识别(句);return !!(p && p.好) || /(?:用|施放|发动)/.test(句) && D.提到招式(句);});
-      if(混)return {好:false,因:'一句只能选择换人或出招'};
-      if(!q.好)return q;
-      return Object.assign(q,{战斗ID:现.战斗ID,回合:现.回合,现役ID:现.我.档.个体ID});
+    function 需主动演出(req,模式){
+      return (!req.本场文字意图 || req.自动演出===true) && (自动演出换人(req,模式) || 自动演出宝可梦行动(req,模式));
     }
+    function 同行动线索(a,b){return JSON.stringify(a || null)===JSON.stringify(b || null);}
     function classify(req,draft){
       var text=String(req.原话 || '').trim();
       var 引述=[];
@@ -6517,9 +6527,29 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
           !/(?:使用|使出|施放|释放|发动|改用|换上|换下|上场|撤离|逃跑)/.test(正文);
         var 问后动作=问投降 && 正文.split(/[?？]/).slice(1).some(function(句){return D.提到招式 && D.提到招式(句);});
         if(问投降 && !问后动作 && !req.按钮选择 && !draft?.C && !draft?.准备?.机制)return {好:true,日常:true};
+        var 自由文字=文本 && D.在战斗() && !req.按钮选择 && !req.动作 && !req.换人 && !req.信号消息 &&
+          !req.仅澄清 && !req.招式换人目标 && !req.机制 && !req.文字机制 && !req.Z && !draft?.准备?.机制 &&
+          !req.待命 && !req.认输 && req.守护目标==null && !D.文字道具命令(文本) &&
+          !/逃跑|撤离|撤退|脱离战斗|认输|投降|待命|取消|停止/.test(正文) && !/^(?:继续|休息)[。！!]*$/.test(正文);
+        if(自由文字){
+          var 备用=D.识别(文本,true);
+          if(备用?.有歧义)return {好:true,澄清:true,仅澄清:true,因:'请明确本轮行动。本轮未结算。'};
+          var 备用动作=备用?.好 && D.文字招式可备(备用.动作)?备用.动作:'';
+          if(备用动作 && D.己方换人招式(备用动作))
+            return {好:true,新行动:true,请求:Object.assign({},req,{动作:备用动作})};
+          var 中性线索=D.宝可梦行动线索(req,draft);
+          if(中性线索){
+            中性线索.备用招式=备用动作;
+            if(备用动作)中性线索.候选=中性线索.候选.filter(function(x){return x.类型==='换人';});
+            中性线索.事实.unshift(备用动作
+              ? '只有原话明确要换人才给出合法伙伴的换人信号。不换人时程序会采用现役已经识别的原招，本次自然回应即可，不另发动作信号，不演结算。'
+              : '程序没有记录现役的备用招式。只有确定一个真实候选时才给动作信号，不能确定时自然回应，不演结算。');
+            return {好:true,澄清:true,意图种类:'宝可梦行动',行动线索:中性线索};
+          }
+        }
         var 本地直招=D.在战斗() && !req.动作 && !req.按钮选择 && !req.换人 && req.待命!==true && !!(文本 && !/[?？]|还是|或者|或是|要么/.test(文本) && D.识别 && D.识别(文本)?.好);
         if(!本地直招&&!req.宝可梦信号动作&&!req.信号消息&&!req.仅澄清&&!req.招式换人目标&&!req.机制&&!req.文字机制&&!req.Z){
-          var 行动线索=D.宝可梦行动线索(req,draft,结构换人);
+          var 行动线索=D.宝可梦行动线索(req,draft);
           if(行动线索)return {好:true,澄清:true,意图种类:'宝可梦行动',行动线索:行动线索};
         }
         delete req.未手点道具;
@@ -6554,20 +6584,7 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
         if(明确逃 && (!req.按钮选择 || req.按钮选择==='逃跑'))return {好:true,新行动:true,请求:Object.assign({},req,{动作:'逃跑'})};
         if(明确逃 || req.按钮选择==='逃跑' && text && text!=='继续')return {好:false,因:'请先取消或明确一个本回合动作。'};
       }
-      var 结构=D.模型().模式==='pokemon'?结构换人(正文):null;
-      var 换人=/换上|换人|换下|上场|回来吧|就决定是你|上吧|(?:^|[，,])\s*(?:派|换|让)[^，,。！？]{1,24}(?:上|接替)/.test(正文);
-      var 简换=/^(?:请|我要|我想)?换(?:成|下)?\s*([^，,。！？!？?]+?)[！!。]*$/.exec(正文);
-      var 成对换=/^(?:请\s*)?(?:下去|退下|回来)吧?[，,、]\s*([^，,、。！？!?]{1,24})[，,、]\s*(?:上来|上场|上)吧?[，,、]\s*([^，,、。！？!?]{1,24})[。！!]*$/.exec(正文) || /(?:^|[，,。！!])\s*(?:下来|下去|退下|回来)吧?[，,、]\s*([^，,、。！？!?]{1,24})[。！!]\s*(?:请\s*)?(?:上来|上场|上)\s*([^，,、。！？!?]{1,24})[。！!]*$/.exec(正文);
-      function 名符(x, 名){
-        var d=x && (x.档 || x);
-        return d && [d.名,d.原名,d.昵称].concat(Array.isArray(d.别名)?d.别名:[]).includes(名.trim());
-      }
-      if((成对换 || !换人 && 简换) && D.模型().模式==='pokemon'){
-        var 现役=D.页().态;
-        var 目标=成对换 ? 成对换[2] : 简换[1];
-        换人=(!成对换 || 名符(现役 && 现役.我,成对换[1])) &&
-          (现役 && 现役.我方队 || []).some(function(x){return 名符(x,目标);});
-      }
+      var 换人=D.模型().模式!=='pokemon' && /换上|换人|换下|上场|回来吧|就决定是你|上吧|(?:^|[，,])\s*(?:派|换|让)[^，,。！？]{1,24}(?:上|接替)/.test(正文);
       var 选项句=/还是|或者|或是|要么|或(?!许)/.test(正文);
       var 引述动作=引述.some(function(t){return D.提到招式 ? D.提到招式(t) : /使用|施放|释放|发动|改用/.test(t);});
       if(引述动作)return {好:true,澄清:true,仅澄清:true,因:'引述中的招式没有执行，本轮未结算。'};
@@ -6579,14 +6596,6 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
         return !!(判 && (判.好 || 判.需澄清) || D.提到招式 && D.提到招式(t));
       });
       if(试探动作)return {好:true,澄清:true,仅澄清:true,因:'这句话是在询问招式，请明确选择。本轮未结算。'};
-      if(结构){
-        if(!draft && 结构.歧义项?.length && !否定 && !选项句 && !req.按钮选择 && !引述.length && !提及控制)return {好:true,本地换人选择:结构.歧义项};
-        if(!结构.好 || 否定 || 选项句 || req.按钮选择 || 引述.length || 提及控制)return {好:true,澄清:true,仅澄清:true,换人歧义:结构.歧义,换人澄清:结构.因 || '请明确一个可上场的伙伴',因:(结构.因 || '请明确一个可上场的伙伴')+'，本轮未换人。'};
-        if(draft && draft.准备 && draft.准备.机制)return {好:true,澄清:true,仅澄清:true,因:'请先取消已预选的特殊机制，再换人。'};
-        var 位=String(结构.位+1);
-        return {好:true,新行动:true,请求:Object.assign({},req,{动作:'换人:'+位,换人:位,本场文字换人:{战斗ID:结构.战斗ID,回合:结构.回合,现役ID:结构.现役ID,个体ID:结构.id}})};
-      }
-      if(D.模型().模式==='pokemon' && !否定 && 换人)return {好:true,澄清:true,意图种类:'换人'};
       if(D.模型().模式==='pokemon' && !提及控制 && !换人 && text){
         var 整句=D.识别(text);
         if(整句?.需澄清 || 整句?.好 && (否定 || 选项句 || 引述.length))
@@ -6636,6 +6645,31 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       重建基线: D.重建基线,
       判断:async function(req,draft){
         var g=await D.生成();if(!g || g.active!==false)return {好:false,阶段:'生成待核对',因:'上一生成尚未确认结束，输入和选择已保留'};
+        if(D.模型().模式==='pokemon' && req.本场文字意图){
+          var 回执=await 文字意图回执(req.信号消息);
+          if(!回执 || req.原话!==回执.尝试.原话)return {好:false,因:'当前宝可梦行动意图已失效，请重新输入'};
+          var 确认=D.解析文字换人回复(回执.消息.content),线索=回执.线索;
+          if(确认.种类!==req.本场文字意图)return {好:false,因:'正式回复与所请求的动作不一致'};
+          var 新请求={原话:req.原话,信号消息:req.信号消息,本场文字意图:确认.种类,
+            宝可梦确认:true,宝可梦信号动作:true,宝可梦确认动作:true};
+          if(确认.种类==='换人'){
+            var 态=D.页().态,q=D.本场换人项(态,确认.目标,true),位=String(q.位+1);
+            if(!q.好 || req.换人!==位 || req.动作!=='换人:'+位 || !线索.候选.some(function(c){return c.类型==='换人' && c.目标ID===q.id && c.动作===req.动作;}))
+              return {好:false,因:q.因 || '正式回复所选伙伴不属于本轮合法后备'};
+            新请求.动作=req.动作;
+            新请求.换人=位;
+            新请求.本场文字换人={战斗ID:线索.战斗ID,回合:线索.回合,现役ID:线索.现役ID,个体ID:q.id};
+          }else if(确认.种类==='招式'){
+            var 点招=确认.名称 && D.识别(确认.名称);
+            if(!线索.备用招式 || req.动作!==线索.备用招式 || !D.文字招式可备(req.动作) ||
+               确认.名称 && (!点招?.好 || 点招.动作!==req.动作))
+              return {好:false,因:'正式回复与现役此前可用的招式不一致'};
+            新请求.动作=req.动作;
+          }else return {好:false,因:'正式回复没有可采用的动作'};
+          return {好:true,新行动:true,请求:新请求,文字结果确认:{
+            意图尝试ID:回执.尝试.id,完成消息ID:String(回执.消息.id),正文:回执.消息.content
+          }};
+        }
         if(D.模型().模式==='pokemon' && (req.宝可梦确认===true || req.宝可梦信号动作===true || req.宝可梦确认动作===true)){
           if(req.宝可梦确认!==true || !req.信号消息 || !(req.动作 || req.换人 || req.Z || req.待命===true))
             return {好:false,因:'宝可梦行动信号不完整，请从当前行动意图重新确认'};
@@ -6646,7 +6680,11 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
         if(req.机制 && !(draft && draft.准备 && draft.准备.机制)){try{D.用机制(cp(D.页().态),cp(req));}catch(e){return {好:false,因:String(e.message || e)};}}
         var 判=classify(cp(req),draft);
         if(判.请求?.动作==='逃跑' && draft?.准备?.机制)return {好:false,因:'请先取消已预选的特殊机制，再尝试逃跑。'};
-        return 判.本地换人选择?{好:false,因:'请先在面板选定换上的伙伴'}:判;
+        return 判;
+      },
+      核对文字结果:async function(确认){
+        var 回执=await 文字意图回执(确认.完成消息ID);
+        return !!回执 && 回执.尝试.id===确认.意图尝试ID && 回执.消息.content===确认.正文;
       },
       计算:async function(S,req,pre,partial,random){
         var original=D.页(),shadow=cp(original),values=Object.assign({},S.原值,partial && partial.补 || {});
@@ -6654,6 +6692,11 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
         if(values['队伍_档'])shadow.队伍=JSON.parse(values['队伍_档']);if(values['盒子_档'])shadow.盒子=JSON.parse(values['盒子_档']);if(values['功法_档'])shadow.功法们=JSON.parse(values['功法_档']);
         D.换页(shadow);
         try{
+          if(req.本场文字意图==='招式'){
+            var 招式复判=D.识别(req.原话,true);
+            if(!招式复判?.好 || 招式复判.动作!==req.动作 || !D.文字招式可备(req.动作))
+              return {好:false,因:'本轮正式状态改变，先前的招式当前不可用'};
+          }
           if(req.本场文字换人){
             var 证=req.本场文字换人,s=shadow.态,q=D.本场换人项(s,证.个体ID,true);
             if(!q.好 || q.id!==证.个体ID || String(q.位+1)!==req.换人 || 证.战斗ID!==s.战斗ID ||
@@ -6668,6 +6711,8 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
           if(String(req.动作 || '').indexOf('捕:')===0 && !req.捕获操作ID)req=Object.assign({},req,{捕获操作ID:String(S.id)+':capture:'+String(req.动作)});
           var r=await D.结算(req);if(!r || !r.好)return r;
           var patch=cp(r.补), 复合=req.复合称呼 || partial && partial.复合称呼, 称呼事实;
+          if(req.本场文字意图 && Object.hasOwn(patch,'剧情_时候'))
+            return {好:false,因:'战斗结果不能覆盖本轮正式剧情时间'};
           if(复合){var 合=D.并入复合(S.原值,patch,复合);patch=合.补;称呼事实=合.事实;}
           var s=JSON.parse(patch['战斗_态']);
           if(req.待命 && req.未手点道具)s.上回合话='我方本轮待命，没有使用'+req.未手点道具+'。'+(s.上回合话?'\n'+s.上回合话:'');
@@ -6725,7 +6770,10 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
         // 同一尝试的再生可保留旧取消条；仅最后一个同快照的新complete可确认，旧候选永不匹配。
         var last=matches[matches.length-1];if(!last)return await 无回复终态(x,all,ctx);
         if(last.status==='cancelled'||last.status==='error')return {状态:last.status==='cancelled'?'取消':'失败',消息ID:last.id};
-        if(x.r.仅澄清===true || x.r.意图种类==='换人' || x.r.意图种类==='宝可梦行动')return {状态:'意图',消息ID:last.id};
+        if(x.r.仅澄清===true || x.r.意图种类==='换人' || x.r.意图种类==='宝可梦行动'){
+          var 本轮剧情时间=await 证实同轮剧情时间(x,last,stored,all,ctx);
+          return {状态:'意图',消息ID:last.id,本轮剧情时间:本轮剧情时间};
+        }
         var text=String(last.content || ''),pk=x.S && x.S.模型 && x.S.模型.模式==='pokemon';
         var 战斗文本 = window.__普通事件信号图 && D.协议.剥剧情控制 ? D.协议.剥剧情控制(text) : text;
         var 确认串=pk && x.C && x.r.类型==='结果'?D.协议.尝试确认串(JSON.stringify([x.r.id,x.C.id])):'';
@@ -6771,8 +6819,7 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
     控.意图合法=async function(id){var x=控.状态().草稿;if(!x || !x.C || !x.r)return false;if(x.r.仅澄清===true)return false;var all=await D.消息(),m=all.find(function(z){return String(z.id)===String(id);});return await 本尝试消息(x,m,all);};
     控.预判文字=function(原话,按钮选择,草稿){return classify({原话:原话,按钮选择:按钮选择},草稿 || null);};
     控.换人意图合法=function(id,targetID){var d=控.状态().草稿;return !!(d && d.r && d.r.类型==='意图' && d.r.仅澄清!==true && d.r.意图种类==='换人' && d.阶段==='待意图' && d.r.意图消息===String(id) && (targetID===undefined || !d.r.意图目标ID || d.r.意图目标ID===String(targetID)));};
-    控.宝可梦行动意图合法=async function(id){
-      var d=控.状态().草稿;
+    async function 同轮宝可梦意图消息(id,d){
       if(!(d && d.r && d.r.类型==='意图' && d.r.意图种类==='宝可梦行动' && d.r.行动线索 && d.阶段==='待意图' && d.r.意图消息===String(id)))return false;
       var cv=await D.会话();
       if(d.会话!==cv)return false;
@@ -6786,8 +6833,20 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       var 位=all.indexOf(m);
       if(位<0 || all.slice(位+1).some(function(z){return z.conversationId===cv && z.role==='user';}))return false;
       if(all.slice(位+1).some(function(z){return z.conversationId===cv && z.role==='assistant' && ['complete','cancelled','error'].includes(z.status) && !基线.includes(String(z.id));}))return false;
-      return true;
-    };
+      return m;
+    }
+    控.宝可梦行动意图合法=async function(id){return !!(await 同轮宝可梦意图消息(id,控.状态().草稿));};
+    async function 文字意图回执(id){
+      var d=控.状态().草稿,r=d?.r,线索=r?.行动线索;
+      if(!线索 || !Object.hasOwn(线索,'备用招式') || r.停止===true || r.阶段!=='意图')return null;
+      var m=await 同轮宝可梦意图消息(id,d);
+      var 当前=控.状态().草稿;
+      if(!m || 当前?.r?.id!==r.id || 当前?.r?.停止===true)return null;
+      var 复判=classify({原话:r.原话},d);
+      if(!同行动线索(线索,复判.行动线索))return null;
+      return {消息:m,尝试:r,线索:线索};
+    }
+    控.文字换人意图合法=async function(id){return !!(await 文字意图回执(id));};
     控.来源拒绝控制=async function(id,必须快照){
       try{
         var v=await D.快照(String(id));
@@ -8940,7 +8999,7 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "    else if(!e.shiftKey && document.activeElement===last && first){e.preventDefault();first.focus();}",
       "  });",
       "}",
-      "function 宝可梦行动线索(req,draft,结构换人){",
+      "function 宝可梦行动线索(req,draft){",
       "  req=req||{};draft=draft||{};const 态=页.态;if(!态||态.结束)return null;",
       "  if(req.信号消息||req.已验证AI||req.招式换人目标||req.Z||req.文字机制||req.机制||req.特殊机制)return null;",
       "  const 盘=对战槽.战斗盘(态,{驱动:'manual',名们:说名册()}),候选=[],事实=[];",
@@ -8991,16 +9050,6 @@ html[data-electheme="generic"] #bt-shell.bt-live #bt-say-row > div#bt-study-read
       "  const 逃=逃跑面板资格(态);if(逃?.可){加('逃',null,null,'逃跑','逃跑',null);事实.push('逃跑：可尝试，消耗本回合'+(逃.阻止?'（'+逃.阻止+'）':''));}else if(直==='逃跑')事实.push('逃跑：'+(逃?.因||'当前不可用'));",
       "  if(盘?.可动){加('认输',null,null,'认输','认输',null);事实.push('认输：我方训练家主动认输，标准玩家行动，不是宝可梦投降');}else if(直==='认输')事实.push('认输：当前场型不能行动');",
       "  if(req.待命||直==='待命'||!直)加('待命',null,null,'待命','待命',null);",
-      "  const 结构结果=typeof 结构换人==='function'?结构换人(String(req.原话||'')):null;",
-      "  if(结构结果!=null){",
-      "    const 结名=String(typeof 结构结果==='string'?结构结果:(结构结果.名??结构结果.名称??'')).trim(),位=Number(结构结果.位),有槽=结构结果.位!=null&&Number.isFinite(位),a=有槽&&态.我方队?态.我方队[位]:null,匹配=!!结名&&(态.我方队||[]).some(x=>x&&(名们(x)===结名||名们(x).split(' · ').includes(结名)));",
-      "    if(结构结果?.歧义||结构结果?.错名||结构结果?.错误)事实.push('结构换人：'+(结构结果.因||结构结果.原因||'名称有歧义或未匹配'));",
-      "    else if(结构结果?.未持有||(!匹配&&结名))事实.push('结构换人：'+(结名||'目标')+'（未持有或名称未精确匹配，未收录）');",
-      "    else if(匹配)事实.push('结构换人：'+结名+'（精确同名，仅写事实，不新增候选）');",
-      "    else if(a?.个体ID)事实.push('结构换人：'+(名们(a)||('队伍第'+(位+1)+'位'))+'（队伍第'+(位+1)+'位，仅写事实，不新增候选）');",
-      "    else if(结构结果?.因||结构结果?.原因)事实.push('结构换人：'+(结构结果.因||结构结果.原因));",
-      "    else 事实.push('结构换人：未匹配到队伍成员，未收录');",
-      "  }",
       "  const 有换=req.换人!=null&&String(req.换人)!=='',有选=!!(选动作||有换||req.待命);",
       "  let 所选=选动作?候选.find(x=>x.动作===选动作)||null:null;",
       "  if(!所选&&有换)所选=候选.find(x=>x.类型==='换人'&&(String(x.目标ID)===String(req.换人)||x.动作==='换人:'+req.换人))||null;",
@@ -11852,11 +11901,12 @@ async function 一键宝可梦中心恢复() {
       "  const 命令=原话 && 文字机制命令(原话);",
       "  const 判=(原话 || 选择) && !命令?动作事务.预判文字(原话,选择,草):null;",
       "  if(判?.需手点道具)return {状态:'unready',话:判.因,可取消:!!选择};",
-      "  if(判?.好 && 判.新行动 && 判.请求?.本场文字换人){const q=本场换人项(页.态,判.请求.本场文字换人.个体ID,true);return q.好?{状态:'ready',话:'READY · 换上'+q.名+' · 占用本回合行动',可取消:!!选择}:{状态:'invalid',话:q.因,可取消:!!选择};}",
-      "  if(判?.本地换人选择?.length)return {状态:'unready',话:'有同名伙伴 · 发送后选择队伍位置或昵称',可取消:!!选择};",
-      "  if(判?.意图种类==='换人')return {状态:'unready',话:'已识别换人意图 · 请明确要上场的伙伴',可取消:!!选择};",
       "  const 机制判=命令?文字机制可备(命令,选择,草):null;",
       "  const 待发=命令?(机制判?.动作 || ''):(选择 || (判?.好 && 判?.新行动 ? String(判?.请求?.动作 || '') : ''));",
+      "  if(判?.行动线索 && Object.hasOwn(判.行动线索,'备用招式')){",
+      "    const 招=判.行动线索.备用招式;",
+      "    return {状态:'ready',话:招?'已识别 '+玩家动作标签(招)+' · 发送后等待回复':'发送后由 AI 判断',可取消:!!选择};",
+      "  }",
       "  if(判?.好 && 判?.澄清 && 判?.意图种类===\"宝可梦行动\"){const 候选=判.行动线索?.所选;return {状态:\"ready\",话:(候选?\"已选 \"+(候选?.名||候选?.动作)+\" · \":\"\")+\"发送后由 AI 确认\",可取消:!!选择};}",
       "  const 消耗品=/^(物|捕):/.test(待发);",
       "  if(待发 && 玩家动作可备(待发,命令?.机制) && (!消耗品 || 已手点道具(待发)))return {状态:\"ready\",话:\"READY · \"+玩家动作标签(待发,草?.准备?.机制 || (命令?.机制 ? {机制:命令.机制,属性:命令.机制===\"tera\"?String(取(\"bt-terra-type\")?.value || \"\"):\"\"}:null)),球:待发.startsWith(\"捕:\")?待发.slice(2):\"\",可取消:!!选择};",
@@ -12772,7 +12822,7 @@ async function 一键宝可梦中心恢复() {
       "  const 档=u?.档 || u;",
       "  return [u?.名,档?.名,档?.原名,档?.昵称,...(Array.isArray(档?.别名)?档.别名:[])].map(归一行动原话).filter(Boolean);",
       "}",
-      "function 文字行动有歧义(文,态) {",
+      "function 文字行动有歧义(文,态,容许友方呼语) {",
       "  const 否定或引述=/[?“”「」『』\"'《》]|不要(?!怕(?=[,。!;、:?]|$))|(?:^|[,!。;、:]|先|再|请)\\s*别(?:再)?(?!留手|停|怕|犹豫|客气|放弃)|别(?:再)?(?:用|使|施|释|放|打|发动|进行|开启|超进化|极巨化|太晶化|mega|z)|拒绝|不是|不用|不(?:选|想|许|能|会|该|打算|使用|施放|释放|发动|进行|开启|放|打|超进化|极巨化|太晶化|mega|z)|没(?:有)?(?:再)?(?:用|使|施|释|放|打|发动)/;",
       "  const 条件或询问=/如果|假如|假设|要是|若是|除非|万一|是否|是不是|能否|可否|能不能|可不可以|行不行|好不好|要不要|还是|或者|或是|或(?!许)|要么|什么|多少|为何|(?:吗|么|怎么样|如何)(?=[,。!;、]|$)/;",
       "  const 讨论或回顾=/刚才|之前|上(?:一)?(?:次|轮|回合)|用过|曾经|已经|听说|提到|说道|回顾|回想|复盘|介绍|解释|讲解|说明|讨论|聊聊|说说|请教|了解一下|查一下|查看|我(?:们)?(?:很|最|挺|比较)?(?:喜欢|讨厌|知道|了解|记得|想了解)/;",
@@ -12786,11 +12836,15 @@ async function 一键宝可梦中心恢复() {
       "  }",
       "  if(/(?:^|[,!。;、]|\\s)(?:让|命令|叫|由)?(?:敌方|对方|对面|敌人)(?:的|[,:!。;\\s]|使用|用|释放|施放|发动|出招|打|超进化|超级进化|mega|极巨化|太晶化|z)/.test(文))return true;",
       "  const 我=new Set(文字个体称呼(态?.我));",
-      "  const 其余=[...(态?.我方队 || []).filter((_,i)=>i!==(态.我队号 || 0)),态?.敌,...(态?.敌方队 || [])];",
-      "  for(const 名 of new Set(其余.flatMap(文字个体称呼))){",
+      "  const 友方=new Set((态?.我方队 || []).filter((_,i)=>i!==(态.我队号 || 0)).flatMap(文字个体称呼));",
+      "  const 敌方=new Set([态?.敌,...(态?.敌方队 || [])].flatMap(文字个体称呼));",
+      "  for(const 名 of new Set([...友方,...敌方])){",
       "    if(我.has(名))continue;",
       "    for(let 位=文.indexOf(名);位>=0;位=文.indexOf(名,位+名.length)){",
       "      const 前=文.slice(0,位),后=文.slice(位+名.length);",
+      "      // 友方称呼不绑定行动者。明确以敌方身份点名时仍核对叙述。",
+      "      if(容许友方呼语 && 友方.has(名) &&",
+      "         !/(?:^|[,!。;、:]|\\s)(?:让|命令|叫|由)?(?:敌方|对方|对面|敌人|对手)(?:的)?\\s*$/.test(前))continue;",
       "      if(/(?:攻击|打|瞄准|对准|朝|给|向)\\s*$/.test(前))continue;",
       "      if(/^(?:\\s*[,、:!。;]|\\s*(?:快|先|也|来|去|使用|用|施放|释放|发动|出招|施展|使出|超进化|超级进化|mega|极巨化|太晶化|z|让|给我))/.test(后) ||",
       "         /(?:^|[,!。;、:]|让|命令|叫|就由)\\s*$/.test(前) && 后.trim())return true;",
@@ -12874,7 +12928,8 @@ async function 一键宝可梦中心恢复() {
       "  const 天气=态?.环境?.天气,归一天气=window.环境?.天气归一;",
       "  const 正文=背景 && 天气 && !态.天气无效 && 归一天气 && 归一天气(背景[1])===归一天气(天气) ? 文.slice(背景[0].length) : 文;",
       "  const 命中=文字招式命中(正文,项,态);",
-      "  if(文字行动有歧义(文,态) || 正文!==文 && !命中.length)return {好:false,需澄清:命中.length>0 || 正文!==文,因:'请明确选择一个当前可用的招式'};",
+      "  const 有歧义=文字行动有歧义(文,态,选项.容许友方呼语);",
+      "  if(有歧义 || 正文!==文 && !命中.length)return {好:false,需澄清:命中.length>0 || 正文!==文,因:'请明确选择一个当前可用的招式',有歧义};",
       "  if(!命中.length)return 识别提交动作(t,项,null,选项);",
       "  const 动作=new Set(命中.map(x=>x.动作));",
       "  if(命中.some(x=>x.歧义))return {好:false,需澄清:true,因:'同名招式，请说明原招或槽位'};",
@@ -15377,13 +15432,19 @@ function 匹配剧情伙伴目标(队, 盒, 目标词) {
       "async function 接收K首发(目标,消息,会话){",
       "  if(包模式()!=='pokemon')return true;",
       "  if(!消息 || 消息.角色!=='assistant' || 消息.状态!=='complete')return false;",
+      "  let 原话;",
       "  try {",
-      "    if(!await 本轮挑战原话(消息,会话))return false;",
+      "    原话=await 本轮挑战原话(消息,会话);",
       "    const [cv,g,m]=await Promise.all([动作会话(),桥.chat.getGenerationState(),拉最新()]);",
       "    if(!(cv===会话&&g?.active===false&&g.conversationId===会话&&m?.角色==='assistant'&&m.状态==='complete'&&String(m.id)===String(消息.id)&&m.文本===消息.文本))return false;",
       "  }catch{return false;}",
       "  const 待=页.日常待AI;",
       "  if(待 && String(待.会话||'')===String(会话) && Array.isArray(待.基线) && 待.基线.includes(String(消息.id)) && String(页.启动待开战消息||'')!==String(消息.id))return false;",
+      "  if(!原话){",
+      "    const 提示='已收到开战信号，仍在核对它是否对应本轮玩家指令。可以等待核对，或重新生成本轮回复。';",
+      "    if(页.动作提示话!==提示)动作提示(提示);",
+      "    return false;",
+      "  }",
       "  const 队=首发队();",
       "  const 可出战=(u)=>!!(u && !u.倒下 && !(u.当前生命!=null && Number(u.当前生命)<=0));",
       "  const 记录=页.本次发送记录;",
@@ -16934,12 +16995,21 @@ function 匹配剧情伙伴目标(队, 盒, 目标词) {
       " 提到招式:function(t){return 说名册().some(n=>n && t.includes(n));},",
       " 本场换人项:本场换人项,",
       " 宝可梦行动线索:宝可梦行动线索,",
-      " 识别:function(t){",
+      " 解析文字换人回复:解析文字换人回复,",
+      " 剧情变量配置:()=>桥.variables.getConfig(),",
+      " 文字招式可备:玩家动作可备,",
+      " 己方换人招式:function(动作){",
+      "  const 招=单位档案.取招(页.态?.我?.档,动作,'pokemon');",
+      "  // 复生祈祷的占位效果不表示现役离场。",
+      "  return !!招 && 招.id!=='mv_revivalblessing' && Array.isArray(招.效果) &&",
+      "    招.效果.some(e=>e?.类型==='换人' && e.对象==='自身');",
+      " },",
+      " 识别:function(t,容许友方呼语){",
       "  const p=对战槽.战斗盘(页.态,{驱动:'manual',名们:说名册()});",
       "  const 物品=包模式()==='pokemon'?[]:说道具们().map(n=>({名:n,动作:道具动作(n)}));",
       "  const 投掷=/^(?:投掷|抛出|丢出)\\s*(.+?)[！!。]*$/.exec(t);",
       "  if(投掷 && 物品.some(x=>x.动作==='捕:'+投掷[1]))t='使用'+投掷[1];",
-      "  const 招式=盘招式项(p),xs=招式.concat(物品),选项={出战名:页.态.我.名,昵称:页.态.我.档?.昵称,宝可梦:包模式()==='pokemon'};",
+      "  const 招式=盘招式项(p),xs=招式.concat(物品),选项={出战名:页.态.我.名,昵称:页.态.我.档?.昵称,宝可梦:包模式()==='pokemon',容许友方呼语};",
       "  return 文字招式原判(t,xs,选项);",
       " },",
       " 核验声明:AI声明权限,消息:卡消息列表,生成:async function(){if(!桥.chat||!桥.chat.getGenerationState)throw Error('无法核对生成状态');return await 桥.chat.getGenerationState();},快照:async function(id){return 拍平(await 桥.variables.getState({messageId:id}),'',{});},轨迹:async function(){if(!桥.chat||typeof 桥.chat.getAgentTrajectory!=='function')throw Error('当前宿主尚不能提供本轮原生关联');return await 桥.chat.getAgentTrajectory();},协议:输出协议,",
@@ -18099,6 +18169,63 @@ function 匹配剧情伙伴目标(队, 盒, 目标词) {
       "  解析.更新我级();",
       "  return 解析.摊队(n);",
       "}",
+      "function 解析文字换人回复(文本) {",
+      "  const 拒绝 = {种类:'拒绝', 因:'本轮回复的行动信号不完整或冲突，请重新确认。'};",
+      "  const 正文 = 输出协议.宿主正文(文本)?.trimEnd();",
+      "  if(!正文 || 输出协议.协议诊断(正文).length) return 拒绝;",
+      "  const 声明 = 输出协议.取声明(正文);",
+      "  if(声明.length>1) return 拒绝;",
+      "  const 单 = 声明[0];",
+      "  if(单 && (单.格式!=='@@' || (正文!==单.原文 && !正文.endsWith('\\n'+单.原文)))) return 拒绝;",
+      "  const 自然正文 = 单 ? 正文.slice(0,-单.原文.length).trimEnd() : 正文;",
+      "  if(/@@|＠＠|[%％]{2}|◎[a-z]|\\[宝可梦状态栏\\]|<(?:境|战|前|训|兽|敌|无)[\\s/>]|\\[\\[?(?:EV[+-]|GO:)/i.test(自然正文)) return 拒绝;",
+      "  if(!单 || (单.类型==='无' && 单.原文==='@@N@@')) return {种类:'招式'};",
+      "  if(单.类型!=='战') return 拒绝;",
+      "  const 目标 = 单.属性?.换, 名称 = 单.属性?.用;",
+      "  if(目标 && 单.原文==='@@F>'+目标+'@@') return {种类:'换人', 目标};",
+      "  if(名称 && 单.原文==='@@F '+名称+'@@') return {种类:'招式', 名称};",
+      "  const 属性 = 单.属性;",
+      "  if(!目标 && !名称 && 属性){",
+      "    if(属性.物 && 属性.目标) return {种类:'既有行动', 物品ID:属性.物, 目标ID:属性.目标};",
+      "    const 行动 = 属性.逃 ? '逃' : 属性.认输 ? '认输' : 属性.收手 ? '待命' : '';",
+      "    if(行动) return {种类:'既有行动', 行动};",
+      "  }",
+      "  return 拒绝;",
+      "}",
+      "",
+      "async function 收文字换人回复(消息, 草稿, 消息会话, 判断) {",
+      "  const id = String(消息.id);",
+      "  if(!await 动作事务.文字换人意图合法(id) || await 动作会话()!==消息会话 ||",
+      "     动作事务.状态().草稿?.r?.id!==草稿.r.id) return false;",
+      "  const 线索 = 草稿.r.行动线索;",
+      "  const 请求 = {信号消息:id, 原话:草稿.r.原话};",
+      "  if(判断.种类==='换人'){",
+      "    const 候选 = 本场换人项(页.态, 判断.目标, true);",
+      "    if(候选.好){",
+      "      const 位 = String(候选.位+1);",
+      "      return await 提交玩家动作({...请求, 本场文字意图:'换人', 换人:位, 动作:'换人:'+位,",
+      "        本场文字换人:{战斗ID:线索.战斗ID, 回合:线索.回合, 现役ID:线索.现役ID, 个体ID:候选.id}});",
+      "    }",
+      "    页.已吃 = 消息.id;",
+      "    return 动作提示(候选.因+'。本轮未结算。');",
+      "  }",
+      "  if(判断.种类==='招式' && 线索.备用招式){",
+      "    if(判断.名称){",
+      "      const 盘 = 对战槽.战斗盘(页.态,{驱动:'manual', 名们:说名册()});",
+      "      const 招式 = 文字招式原判(判断.名称,盘招式项(盘),{宝可梦:true});",
+      "      if(!招式?.好 || 招式.动作!==线索.备用招式){",
+      "        页.已吃 = 消息.id;",
+      "        return 动作提示('回复中的招式与玩家本轮指令不一致。本轮未结算。');",
+      "      }",
+      "    }",
+      "    return await 提交玩家动作({...请求, 本场文字意图:'招式', 动作:线索.备用招式});",
+      "  }",
+      "  页.已吃 = 消息.id;",
+      "  if(判断.种类==='拒绝') return 动作提示(判断.因+'本轮未结算。');",
+      "  if(判断.种类==='既有行动') return 动作提示('回复中的行动未匹配本次候选。本轮未结算。');",
+      "  return false;",
+      "}",
+      "",
       "async function 吃口水(来源) {",
       "  if (来源 === 摊队注册) { 摊队实现 = 创建训练家解析; return false; }",
       "  if(等待正式开场() || 包模式()==='pokemon' && 页.换对话中)return false;",
@@ -18142,6 +18269,18 @@ function 匹配剧情伙伴目标(队, 盒, 目标词) {
       "  if (页.已吃 && 页.已吃 === 消息.id) return false;",
       "  if (页.待遇 && 页.待遇.消息 === 消息.id) {记消息阶段(诊断号,'已有待开战消息',来源);return false;}",
       "  if (页.态 && 页.态.开战消息 === 消息.id) { 页.已吃 = 消息.id; return false; }",
+      "  if(包模式()==='pokemon'){",
+      "    const 草稿 = 动作事务.状态().草稿;",
+      "    const 线索 = 草稿?.r?.行动线索;",
+      "    if(草稿?.阶段==='待意图' && 线索 && Object.prototype.hasOwnProperty.call(线索,'备用招式') &&",
+      "       草稿.r.意图消息===String(消息.id)){",
+      "      const 判断 = 解析文字换人回复(消息.文本);",
+      "      const 沿用 = !线索.备用招式 && 判断.种类==='既有行动' && Array.isArray(线索.候选) &&",
+      "        线索.候选.some(候 => 判断.行动 ? 候?.类型===判断.行动 :",
+      "          (候?.类型==='物' || 候?.类型==='捕') && 候.物品ID===判断.物品ID && 候.目标ID===判断.目标ID);",
+      "      if(!沿用) return await 收文字换人回复(消息, 草稿, 消息会话, 判断);",
+      "    }",
+      "  }",
       "  吃剧情建议(消息,消息会话);",
       "  await 清理过期剧情补交(消息,消息会话);",
       "  const 日常码=包模式()==='pokemon'?日常信号码(消息.文本):'';",
@@ -18572,11 +18711,13 @@ function 匹配剧情伙伴目标(队, 盒, 目标词) {
        "        }",
        "        tp=await 训练家事务.准备(消息,训练家信号,训练家遭遇);",
        "      }catch(err){return 动作提示(err.message);}",
+       "      // 完成通知可能并行，训练家准备结束后紧邻候选登记再判重。",
+       "      try{if(await 动作会话()!==消息会话 || 在战斗() || 页.待遇?.消息===消息.id || 页.已吃===消息.id)return false;}catch(e){return false;}",
        '      if(!页.请求遭遇)页.请求遭遇={id:e.id,地区:e.地区,战斗ID:"battle-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2),快照:JSON.stringify(e)};',
        '      页.请求遭遇.所在=遭遇入口(e).剧情节点?String(账.剧情_所在 || ""):String(r.开[0].所在 || e.地区);',
        "      const 入口字段=遭遇入口(e);",
        "      页.敌训练家装=null; 页.待敌=JSON.parse(JSON.stringify(e.敌方队)); 页.待遇={消息:消息.id,敌:页.待敌,登记ID:e.id,登记训练家ID:String(入口字段.训练家ID||''),训练家:tp,会话:消息会话,来源:'登记遭遇',AI确认:true,作者预置:false,渠道:入口字段.类型,剧情节点:入口字段.剧情节点,按钮ID:入口字段.剧情按钮ID,赛事ID:入口字段.赛事ID,赛事身份:入口字段.赛事身份,身份来源:入口字段.身份来源,可一次性奖励:入口字段.可一次性奖励};",
-       "      try{await 存首发状态();}catch(err){return 动作提示('开战候选未确认保存，请点击首发重试：'+err.message);}await 开战(); 页.已吃=消息.id; return true;",
+       "      try{await 存首发状态();}catch(err){return 动作提示('开战候选未确认保存，请点击首发重试：'+err.message);}if((await 开战())!==true)return false; 页.已吃=消息.id; return true;",
        '    }',
        '    /* PK23-BATTLE P0/P1：旧写法先按训练家 ID 取整队；没有 ID 时才按唯一训练家名解析。',
        '       登记身份行级与 开赛.训练家ID 同源；物种不降级，重名/多登记沿既有歧义拒绝。 */',
@@ -19664,7 +19805,28 @@ function 匹配剧情伙伴目标(队, 盒, 目标词) {
       '',
       'function 听消息() {',
       o.Galgame舞台 ? '  function 唤醒(来源) { if (document.getElementById("root")?.dataset.windowSuspended === "true") return; 吃口水(来源).catch(function(){记消息阶段(0,"核对异常",来源);}); }' :
-      '  function 唤醒(来源) { 画聊天().catch(function(){记消息阶段(0,"画聊天异常",来源);});吃口水(来源).catch(function(){记消息阶段(0,"核对异常",来源);}).finally(function(){ if (window.__普通事件信号图 && window.剧情事件页) { window.剧情事件页.扫信号().then(function(r){if(r && !r.好)记消息阶段(0,"剧情信号暂未更新",来源);}); } else if (剧情桥 && typeof 剧情桥.应用完成信号 === "function") { 剧情桥.应用完成信号().catch(function(){}); } }); }',
+       [
+        "  let 消息核对中 = false, 待唤醒来源 = '';",
+        "  function 唤醒(来源) {",
+        "    画聊天().catch(function(){记消息阶段(0,'画聊天异常',来源);});",
+        "    const 串行 = 包模式() === 'pokemon';",
+        "    if (串行 && 消息核对中) { 待唤醒来源 = 来源; return; }",
+        "    if (串行) 消息核对中 = true;",
+        "    // 同一回复先处理战斗，再扫剧情；并发通知不能在候选保存时抢占剧情锁。",
+        "    const 核对 = 吃口水(来源).catch(function(){记消息阶段(0,'核对异常',来源);}).then(function(){",
+        "      if (window.__普通事件信号图 && window.剧情事件页) {",
+        "        return window.剧情事件页.扫信号().then(function(r){if(r && !r.好)记消息阶段(0,'剧情信号暂未更新',来源);});",
+        "      }",
+        "      if (剧情桥 && typeof 剧情桥.应用完成信号 === 'function') return 剧情桥.应用完成信号();",
+        "    }).catch(function(){记消息阶段(0,'剧情信号暂未更新',来源);});",
+        "    if (串行) void 核对.finally(function(){",
+        "      消息核对中 = false;",
+        "      const 后 = 待唤醒来源;",
+        "      待唤醒来源 = '';",
+        "      if (后) 唤醒(后);",
+        "    });",
+        "  }",
+       ].join('\n'),
       '  try {',
       '    if (桥 && 桥.events && typeof 桥.events.on === "function") {',
       '      ["agent.run.finished", "messages.changed"].forEach(function (名) {',

@@ -537,6 +537,14 @@
       }
       if(q.状态==='取消' || q.状态==='失败' || q.状态==='未收尾' || q.状态==='意图'){
         var next=q.状态==='意图'?'待意图':'可重演';
+        if(q.状态==='意图' && typeof q.本轮剧情时间==='string'){
+          var 下一稿=copy(x);
+          下一稿.S.原值['剧情_时候']=q.本轮剧情时间;
+          下一稿.r.阶段='意图';下一稿.r.意图消息=String(q.消息ID || '');下一稿.阶段=next;
+          await 存(x,下一稿);
+          x.S=下一稿.S;x.r=下一稿.r;x.阶段=下一稿.阶段;
+          return {好:false,阶段:x.阶段};
+        }
         if(x.r.阶段===q.状态 && x.阶段===next && (!q.原因 || x.r.原因===String(q.原因)) && (q.状态!=='意图' || x.r.意图消息===String(q.消息ID || '')))return {好:false,阶段:x.阶段};
         x.r.阶段=q.状态;if(q.原因)x.r.原因=String(q.原因);if(q.状态==='意图')x.r.意图消息=String(q.消息ID || '');x.阶段=q.状态==='意图'?'待意图':'可重演';
         if(q.状态==='取消'||q.状态==='失败')x.r.清理='待';
@@ -672,13 +680,41 @@
           }
           x.准备.机制=copy(判.机制);x.C=null;x.r=null;x.阶段='准备';await 存(x);return {好:true,阶段:'准备',候选:true};
         }
-        var 新请求=判.请求 || 请求;
-        if(判.续接 || 判.新行动 && (!x.C || 行动键(x.C.请求)!==行动键(新请求)) || !x.C && !判.澄清){
+        var 新请求=判.请求 || 请求,文字确认=判.文字结果确认;
+        if(x.C?.数据.暂停 && 判.意图种类==='宝可梦行动' && Object.hasOwn(判.行动线索,'备用招式'))
+          return {好:false,阶段:'待选择',因:'请先选择招式后的接替伙伴，本轮尚未结束'};
+        if(文字确认 && (!判.新行动 || 判.澄清 || 判.续接 || x.阶段!=='待意图' || x.r?.阶段!=='意图' ||
+           x.r.类型!=='意图' || x.r.停止===true || x.r.id!==文字确认.意图尝试ID ||
+           x.r.意图消息!==文字确认.完成消息ID || 新请求.信号消息!==文字确认.完成消息ID ||
+           x.r.候选ID!==(x.C && x.C.id) || x.C?.数据.暂停))
+          return {好:false,因:'本轮文字行动回执已失效，请重新核对'};
+        if(文字确认 || 判.续接 || 判.新行动 && (!x.C || 行动键(x.C.请求)!==行动键(新请求)) || !x.C && !判.澄清){
+          // 文字行动在同一份草稿内保存候选和已收回执，写入前不改动旧稿。
+          var 计算稿=文字确认?copy(x):x;
           var cursor=判.续接 && x.C ? Number(x.C.随机末位 || 0) : 0;
-          var random=function(){if(cursor===x.随机带.length){var z=x.随机状态;z^=z<<13;z^=z>>>17;z^=z<<5;x.随机状态=z>>>0;x.随机带.push(x.随机状态/4294967296);}var n=x.随机带[cursor++];if(!Number.isFinite(n)||n<0||n>=1)throw Error('随机抽样带无效');return n;};
-          var data=await 依赖.计算(copy(x.S),copy(判.请求 || 请求),copy(x.准备),判.续接 && x.C?copy(x.C.数据):null,random);
+          var random=function(){if(cursor===计算稿.随机带.length){var z=计算稿.随机状态;z^=z<<13;z^=z>>>17;z^=z<<5;计算稿.随机状态=z>>>0;计算稿.随机带.push(计算稿.随机状态/4294967296);}var n=计算稿.随机带[cursor++];if(!Number.isFinite(n)||n<0||n>=1)throw Error('随机抽样带无效');return n;};
+          var data=await 依赖.计算(copy(计算稿.S),copy(新请求),copy(计算稿.准备),判.续接 && x.C?copy(x.C.数据):null,random);
           await 同会话(x);if(!data || data.好===false){if(新建)草=null;return data || {好:false,因:'候选计算失败'};}
-          x.行动版本++;x.C={id:x.id+':C'+x.行动版本,请求:copy(判.请求 || 请求),数据:copy(data),随机末位:cursor};x.r=null;x.阶段=data.暂停?'待选择':'候选';await 存(x);
+          计算稿.行动版本++;
+          计算稿.C={id:x.id+':C'+计算稿.行动版本,请求:copy(新请求),数据:copy(data),随机末位:cursor};
+          if(文字确认){
+            if(!依赖.核对文字结果 || !await 依赖.核对文字结果(文字确认))
+              return {好:false,因:'同轮回复已改变，本轮未结算'};
+            await 同会话(x);
+            if(停止待办 || x.r.停止===true)return {好:false,因:'本轮已停止，未结算'};
+          }
+          if(文字确认 && !data.暂停){
+            计算稿.尝试版本++;
+            计算稿.r={id:x.id+':r'+计算稿.尝试版本,代:++尝试代,候选ID:计算稿.C.id,类型:'结果',
+              阶段:'提交待确认',原话:x.r.原话,基线:copy(x.r.基线),程序结算:true,
+              文字意图尝试ID:文字确认.意图尝试ID,完成消息:文字确认.完成消息ID};
+            计算稿.阶段='提交待确认';
+            await 存(x,计算稿);Object.assign(x,计算稿);
+            return await 提交正式(x);
+          }
+          计算稿.r=null;计算稿.阶段=data.暂停?'待选择':'候选';
+          if(文字确认){await 存(x,计算稿);Object.assign(x,计算稿);}
+          else await 存(x);
           if(data.暂停)return {好:true,阶段:'待选择',候选:true};
         }
         if(!x.C && !判.仅澄清 && !判.意图种类)return {好:false,因:'当前没有可演出的行动候选'};

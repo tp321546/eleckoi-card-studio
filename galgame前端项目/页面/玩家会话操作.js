@@ -2785,8 +2785,10 @@
     };
   };
   function 原生工具正文序号(m,s,位置){
-    if(m.status!=='complete' || !位置 || 位置.turnStatus!=='closed' || !Number.isSafeInteger(位置.turn) ||
-      m.id!=='dsh-'+m.conversationId+'-'+m.sequence+'-assistant' || !Array.isArray(m.process))return null;
+    // 宿主可采用产品消息 ID 或 DSH 节点键，同轮归属由下方的工具调用佐证。
+    if(m.role!=='assistant' || m.status!=='complete' || typeof m.id!=='string' || !m.id || !m.conversationId ||
+      !Number.isSafeInteger(m.sequence) || !位置 || 位置.turnStatus!=='closed' || !Number.isSafeInteger(位置.turn) ||
+      !Array.isArray(m.process))return null;
     var 工具='eleckoi_roleplay_reply';
     var 记录=m.process.filter(function(p){return p.kind==='tool' && p.toolName===工具 && p.status==='complete';});
     if(!记录.length || new Set(记录.map(function(p){return p.id;})).size!==记录.length)return null;
@@ -2795,8 +2797,11 @@
       if(typeof p.id!=='string' || !p.id || typeof p.arguments!=='string')return null;
       var 调用=s.events.filter(function(e){return e.kind==='assistant' && e.turn===位置.turn && !e.interrupted &&
         (e.blocks || []).some(function(b){return b.kind==='tool-call' && b.name===工具 && b.callId===p.id && b.argsRaw===p.arguments;});});
-      var 成果=s.events.filter(function(e){return e.kind==='tool-result' && e.name===工具 && e.callId===p.id &&
-        e.isError===false && e.meta?.source==='eleckoi-roleplay-reply';});
+      var 成果=s.events.filter(function(e){
+        if(e.kind!=='tool-result' || e.callId!==p.id || e.isError!==false || e.meta?.source!=='eleckoi-roleplay-reply')return false;
+        if(e.call==null)return e.name===工具;
+        return e.call.name===工具 && e.call.argsRaw===p.arguments && (e.name==null || e.name==='' || e.name===工具);
+      });
       if(调用.length!==1 || 成果.length!==1 || 前序>=调用[0].seq || 调用[0].seq>=成果[0].seq || 成果[0].seq>=m.sequence ||
         !s.requests.some(function(r){return r.purpose==='assistant' && r.turn===位置.turn && r.resultSeq===调用[0].seq && r.status==='complete';}))return null;
       var 参;
